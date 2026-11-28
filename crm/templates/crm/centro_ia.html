@@ -13,7 +13,7 @@
     <li class="orden-item {% if not f.activo %}off{% endif %}" draggable="true" data-id="{{ f.pk }}">
       <span class="orden-grip" title="Arrastra para reordenar">{% ico 'grip' %}</span>
       <span class="orden-num">{{ forloop.counter }}</span>
-      <div class="orden-txt"><a href="{% url 'crm:flujo_editar' f.pk %}"><b>{{ f.nombre }}</b></a><small>{{ f.disparador_texto }}</small></div>
+      <div class="orden-txt"><a href="{% url 'crm:flujo_editar' f.pk %}"><b>{{ f.nombre }}</b></a><small>{{ f.disparador_texto }}{% with n=f.por_completar %}{% if n %} · <b style="color:var(--warning)">⚠️ {{ n }} por completar</b>{% endif %}{% endwith %}</small></div>
       <button type="button" class="switch {% if f.activo %}on{% endif %}" data-activar="{% url 'crm:flujo_activar' f.pk %}"><i></i><span>{% if f.activo %}Activo{% else %}Borrador{% endif %}</span></button>
     </li>
     {% empty %}

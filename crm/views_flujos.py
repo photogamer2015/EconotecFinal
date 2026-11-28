@@ -124,6 +124,7 @@ def editar(request, pk):
         "flujo": f,
         "datos": f.datos or _nuevo_grafo(),
         "catalogo": catalogo,
+        "errores": flujos.validar(f.datos or _nuevo_grafo()),
     })
 
 

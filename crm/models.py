@@ -430,6 +430,13 @@ class Flujo(models.Model):
 
         return describir_disparador(self.datos)
 
+    @property
+    def por_completar(self):
+        """Cuántas cosas faltan para poder activarlo (0 = listo)."""
+        from .flujos import validar
+
+        return len(validar(self.datos))
+
 
 class EstadoFlujo(models.Model):
     """En qué paso de un flujo va cada chat (para continuar cuando el cliente responde o vence una espera)."""

@@ -90,7 +90,7 @@
     const n = datos.nodos[id];
     let el = mundo.querySelector(`.fx-nodo[data-id="${id}"]`);
     if (!el) { el = document.createElement("div"); el.className = "fx-nodo"; el.dataset.id = id; mundo.appendChild(el); }
-    el.className = `fx-nodo t-${n.tipo}${seleccion === id ? " sel" : ""}${el.classList.contains("actual") ? " actual" : ""}`;
+    el.className = `fx-nodo t-${n.tipo}${seleccion === id ? " sel" : ""}${el.classList.contains("actual") ? " actual" : ""}${el.classList.contains("con-error") ? " con-error" : ""}`;
     el.style.left = n.x + "px"; el.style.top = n.y + "px";
     const outs = salidas(n);
     el.innerHTML =
@@ -412,11 +412,33 @@
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) { toast(j.error || "No se pudo guardar.", "Error"); return false; }
     sucio = false;
-    $("#fxEstado").textContent = j.errores && j.errores.length ? "Guardado · revisar: " + j.errores.join(" ") : "Guardado";
-    $("#fxEstado").classList.remove("sucio");
+    $("#fxEstado").textContent = j.errores && j.errores.length ? `Guardado · ${j.errores.length} por completar` : "Guardado";
+    $("#fxEstado").classList.toggle("sucio", false);
     pintarActivo(j.activo);
-    toast(j.errores && j.errores.length ? "Guardado como borrador: " + j.errores.join(" ") : "Flujo guardado.", "Flujo");
+    pintarErrores(j.errores);
+    toast(j.errores && j.errores.length ? "Guardado como borrador: revisa lo que falta completar." : "Flujo guardado.", "Flujo");
     return true;
+  }
+
+  // ------------------------------------------------------------ lo que falta (validación del servidor)
+  const idDe = t => { const m = String(t).match(/\((n\d+)\)/); return m ? m[1] : ""; };
+  function pintarErrores(lista) {
+    const box = $("#fxErrores");
+    $$(".fx-nodo.con-error", mundo).forEach(el => el.classList.toggle("con-error", false));
+    if (!lista || !lista.length) { box.hidden = true; box.innerHTML = ""; return; }
+    box.hidden = false;
+    box.innerHTML = `<b>⚠️ Falta completar (${lista.length}) · no se puede activar hasta corregirlo:</b>` +
+      lista.map(t => `<button type="button" data-ir="${idDe(t)}">${esc(t)}</button>`).join("");
+    lista.forEach(t => { const el = idDe(t) && mundo.querySelector(`.fx-nodo[data-id="${idDe(t)}"]`); if (el) el.classList.add("con-error"); });
+    $$("[data-ir]", box).forEach(b => { b.onclick = () => irANodo(b.dataset.ir); });
+  }
+  function irANodo(id) {
+    const n = datos.nodos[id];
+    if (!n) return;
+    const r = lienzo.getBoundingClientRect();
+    vista.x = r.width / 2 - (n.x + 115) * vista.z;
+    vista.y = r.height / 2 - (n.y + 50) * vista.z;
+    aplicarVista(); pintarLineas(); seleccionar(id);
   }
   function pintarActivo(on) { const b = $("#fxActivo"); b.classList.toggle("on", on); b.querySelector("span").textContent = on ? "Activo" : "Borrador"; }
   $("#fxGuardar").onclick = guardar;
@@ -490,5 +512,5 @@
   document.body.appendChild(dl);
 
   pintarTodo();
-  setTimeout(ajustar, 30);
+  setTimeout(() => { ajustar(); pintarErrores(JSON.parse(($("#fx-errores") || {}).textContent || "[]")); }, 30);
 })();

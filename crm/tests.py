@@ -409,3 +409,100 @@ class UbicacionesFlujoTests(BaseCRM):
     def test_otra_pregunta_no_entra_al_flujo(self):
         r = self._llega("mi laptop no prende", "593997770003")
         self.assertFalse(r.get("flujo"))
+
+
+class PantallasCompletasTests(BaseCRM):
+    """Abre todas las pantallas del CRM con datos reales para detectar errores de plantilla o de vista."""
+
+    def setUp(self):
+        from . import flujo_ejemplo
+        from .models import Flujo, Seguimiento
+
+        Perfil.objects.filter(user=self.asesora2).update(recibe_leads=False)
+        self.conv, self.op, _ = services.registrar_entrante(Canal.WHATSAPP, "Marta Ruiz", "hola", telefono="0991112222")
+        Flujo.objects.filter(nombre=flujo_ejemplo.NOMBRE).update(activo=True)
+        from django.conf import settings
+
+        self.client.post(reverse("crm:api_whatsapp_qr"),
+                         json.dumps({"numero": "593991113333", "nombre": "Pepe", "texto": "hola", "id": "smoke-1"}),
+                         content_type="application/json", HTTP_X_BRIDGE_TOKEN=settings.WA_QR_TOKEN)
+        from django.utils import timezone
+
+        Seguimiento.objects.create(oportunidad=self.op, responsable=self.asesora, titulo="Llamar",
+                                   fecha_hora=timezone.now())
+        self.flujo = Flujo.objects.get(nombre=flujo_ejemplo.NOMBRE)
+        self.etiqueta = Etiqueta.objects.first()
+
+    def _rutas(self):
+        sin = ["dashboard", "clientes", "cliente_nuevo", "oportunidades", "bitacora", "actividad_nueva", "seguimientos",
+               "seguimiento_nuevo", "etiquetas", "whatsapp", "whatsapp_conexion", "bandeja", "notificaciones",
+               "usuarios", "integraciones", "flujos", "centro_ia", "respuesta_nueva", "categoria_nueva"]
+        con = [("oportunidad", self.op.pk), ("cliente_editar", self.op.pk), ("bandeja_conv", self.conv.pk),
+               ("etiqueta_editar", self.etiqueta.pk), ("flujo_editar", self.flujo.pk),
+               ("flujo_estadisticas", self.flujo.pk), ("usuario_editar", self.asesora2.pk),
+               ("categoria_editar", Categoria.objects.first().pk)]
+        return [reverse(f"crm:{n}") for n in sin] + [reverse(f"crm:{n}", args=[pk]) for n, pk in con]
+
+    def test_admin_abre_todo(self):
+        self.entrar(self.admin)
+        for url in self._rutas() + [reverse("crm:clientes") + "?etapa=nuevo&sede=quito&q=marta",
+                                    reverse("crm:bandeja") + "?f=sin_responder&modo=bot&q=pe",
+                                    reverse("crm:flujo_estadisticas", args=[self.flujo.pk]) + "?dias=0&nodo=n3",
+                                    reverse("crm:bitacora") + "?exportar=csv",
+                                    reverse("crm:seguimientos") + "?anio=2026&mes=2"]:
+            r = self.client.get(url)
+            self.assertIn(r.status_code, (200, 302), url)
+
+    def test_asesora_y_tecnico(self):
+        self.entrar(self.asesora)
+        solo_supervisor = ("usuarios", "integraciones", "flujos", "centro-ia", "whatsapp/", "categorias", "respuestas",
+                           f"etiquetas/{self.etiqueta.pk}/")
+        for url in self._rutas():
+            r = self.client.get(url)
+            if any(s in url for s in solo_supervisor):
+                self.assertIn(r.status_code, (200, 302, 403), url)
+            else:
+                self.assertIn(r.status_code, (200, 302), url)
+        self.entrar(self.tecnico)
+        for url in self._rutas():
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+
+class ValidacionFlujosTests(TestCase):
+    """Un flujo con cajas vacías no se puede activar y dice exactamente qué falta."""
+
+    def test_ejemplos_validos(self):
+        from . import flujo_ejemplo, flujos
+
+        self.assertEqual(flujos.validar(flujo_ejemplo.datos()), [])
+        self.assertEqual(flujos.validar(flujo_ejemplo.datos_ubicaciones()), [])
+
+    def test_detecta_lo_que_falta(self):
+        from . import flujos
+
+        datos = {"nodos": {
+            "n1": {"tipo": "disparador", "config": {"evento": "palabra", "palabras": ""}},
+            "n2": {"tipo": "mensaje", "config": {"modo": "opciones", "texto": "", "opciones": ["Sí", ""]}},
+            "n3": {"tipo": "condicion", "config": {"ramas": [{"tipo": "texto", "valor": ""}]}},
+            "n4": {"tipo": "accion", "config": {"acciones": [{"tipo": "etiqueta_agregar", "valor": ""},
+                                                             {"tipo": "guardar_campo", "campo": "", "valor": "x"}]}},
+            "n5": {"tipo": "espera", "config": {"cantidad": 0}},
+        }, "conexiones": [{"de": "n1", "salida": "sig", "a": "n2"}, {"de": "n2", "salida": "op0", "a": "n9"}]}
+        errores = " | ".join(flujos.validar(datos))
+        for esperado in ["(n1): escribe las palabras", "(n2): el mensaje está vacío", "(n2): hay una opción sin texto",
+                         "(n3): la rama 1", "(n4): la acción 1", "(n4): la acción 2", "(n5): la espera", "línea suelta"]:
+            self.assertIn(esperado, errores)
+
+    def test_no_se_activa_con_errores(self):
+        from .models import Flujo
+
+        admin = User.objects.create_superuser("jefe2", "j2@x.com", "clave-larga-123")
+        f = Flujo.objects.create(nombre="Vacío", datos={"nodos": {"n1": {"tipo": "disparador", "config": {}}},
+                                                        "conexiones": []})
+        self.client.force_login(admin)
+        r = self.client.post(reverse("crm:flujo_activar", args=[f.pk]), HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("conéctalo", r.json()["error"])
+        f.refresh_from_db()
+        self.assertFalse(f.activo)
+        self.assertContains(self.client.get(reverse("crm:flujos")), "1 por completar")

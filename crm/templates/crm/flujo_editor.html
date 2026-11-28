@@ -18,6 +18,7 @@
     <a class="small" id="fxEstLink" href="{% url 'crm:flujo_estadisticas' flujo.pk %}" hidden>Ver detalle de estadísticas →</a>
     <span class="fx-estado" id="fxEstado">Sin cambios</span>
   </div>
+  <div class="fx-errores" id="fxErrores" hidden></div>
   <div class="fx-cuerpo">
     <aside class="fx-paleta" aria-label="Agregar nodo">
       <div class="fx-paleta-t">Agregar</div>
@@ -60,6 +61,7 @@
 </div>
 {{ datos|json_script:"fx-datos" }}
 {{ catalogo|json_script:"fx-catalogo" }}
+{{ errores|json_script:"fx-errores" }}
 <script>window.FX_URLS = {guardar: "{% url 'crm:flujo_guardar' flujo.pk %}", probar: "{% url 'crm:flujo_probar' flujo.pk %}"};</script>
 {% endblock %}
 {% block scripts %}<script src="{% static 'crm/js/flujo_editor.js' %}"></script>{% endblock %}

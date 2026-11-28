@@ -122,22 +122,76 @@ def describir_disparador(datos):
     return " · ".join(partes) or "Sin disparador"
 
 
+def _nombre_caja(nid, nodo):
+    return f"{TIPOS_NODO.get(nodo.get('tipo'), 'Caja')} ({nid})"
+
+
 def validar(datos):
-    """Errores que impiden activar el flujo (lista vacía = listo)."""
+    """Lo que falta para que el flujo funcione (lista vacía = listo para activar)."""
+    from .models import Oportunidad
+
     g = Grafo(datos)
     errores = []
     if not g.disparadores():
-        errores.append("Falta un nodo Disparador.")
+        errores.append("Falta un Disparador.")
+    etapas = dict(Oportunidad.Etapa.choices)
     for k, n in g.nodos.items():
-        if n.get("tipo") not in TIPOS_NODO:
-            errores.append(f"Nodo {k}: tipo desconocido.")
-        cfg = n.get("config") or {}
-        if n.get("tipo") == "mensaje" and cfg.get("modo") == "opciones" and not cfg.get("opciones"):
-            errores.append(f"«{cfg.get('titulo') or k}»: agrega al menos una opción.")
+        tipo, cfg = n.get("tipo"), n.get("config") or {}
+        caja = _nombre_caja(k, n)
+        if tipo not in TIPOS_NODO:
+            errores.append(f"{k}: tipo de caja desconocido.")
+            continue
+        if tipo == "disparador":
+            if cfg.get("evento") == "palabra" and not lista(cfg.get("palabras", "")):
+                errores.append(f"{caja}: escribe las palabras clave.")
+        elif tipo == "mensaje":
+            modo = cfg.get("modo", "texto")
+            if modo == "plantilla" and not cfg.get("plantilla"):
+                errores.append(f"{caja}: elige el mensaje predeterminado.")
+            elif modo == "archivo" and not (cfg.get("url") or "").strip():
+                errores.append(f"{caja}: falta el enlace de la imagen o archivo.")
+            elif modo in ("texto", "opciones") and not (cfg.get("texto") or "").strip():
+                errores.append(f"{caja}: el mensaje está vacío.")
+            if modo == "opciones":
+                ops = cfg.get("opciones") or []
+                if not ops:
+                    errores.append(f"{caja}: agrega al menos una opción.")
+                elif any(not (o or "").strip() for o in ops):
+                    errores.append(f"{caja}: hay una opción sin texto.")
+        elif tipo == "condicion":
+            ramas = cfg.get("ramas") or []
+            if not ramas:
+                errores.append(f"{caja}: agrega al menos una rama.")
+            for i, r in enumerate(ramas, start=1):
+                if r.get("tipo") == "campo" and not r.get("campo"):
+                    errores.append(f"{caja}: la rama {i} no tiene campo.")
+                elif r.get("tipo") not in ("horario", "campo") and not (r.get("valor") or "").strip():
+                    errores.append(f"{caja}: la rama {i} no dice qué revisar.")
+        elif tipo == "accion":
+            acciones = cfg.get("acciones") or []
+            if not acciones:
+                errores.append(f"{caja}: agrega al menos una acción.")
+            for i, a in enumerate(acciones, start=1):
+                t, v = a.get("tipo"), (a.get("valor") or "").strip()
+                if t == "etapa" and v not in etapas:
+                    errores.append(f"{caja}: la acción {i} no tiene etapa.")
+                elif t in ("etiqueta_agregar", "etiqueta_quitar", "notificar") and not v:
+                    errores.append(f"{caja}: la acción {i} está incompleta.")
+                elif t == "guardar_campo" and (a.get("campo") not in CAMPOS_FICHA or not v):
+                    errores.append(f"{caja}: la acción {i} necesita campo y valor.")
+        elif tipo == "espera":
+            try:
+                if int(cfg.get("cantidad") or 0) < 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                errores.append(f"{caja}: la espera debe ser de 1 o más.")
     for c in g.conexiones:
         if c.get("de") not in g.nodos or c.get("a") not in g.nodos:
-            errores.append("Hay una conexión suelta.")
+            errores.append("Hay una línea suelta: vuelve a conectarla.")
             break
+    for nid, n in g.disparadores():
+        if not g.siguiente(nid, "sig"):
+            errores.append(f"{_nombre_caja(nid, n)}: conéctalo a la siguiente caja.")
     return errores
 
 

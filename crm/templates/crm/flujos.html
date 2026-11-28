@@ -14,7 +14,7 @@
     <tbody>
     {% for f in flujos %}
       <tr>
-        <td><a class="cli" href="{% url 'crm:flujo_editar' f.pk %}"><b>{{ f.nombre }}</b></a>{% if f.descripcion %}<div class="muted small">{{ f.descripcion }}</div>{% endif %}</td>
+        <td><a class="cli" href="{% url 'crm:flujo_editar' f.pk %}"><b>{{ f.nombre }}</b></a>{% if f.descripcion %}<div class="muted small">{{ f.descripcion }}</div>{% endif %}{% with n=f.por_completar %}{% if n %}<a class="chip warn" href="{% url 'crm:flujo_editar' f.pk %}" style="margin-top:4px">⚠️ {{ n }} por completar</a>{% endif %}{% endwith %}</td>
         <td>
           <form method="post" action="{% url 'crm:flujo_activar' f.pk %}" class="m0">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:flujos' %}">
             <button class="switch {% if f.activo %}on{% endif %}" title="{% if f.activo %}Apagar (pasa a borrador){% else %}Activar{% endif %}"><i></i><span>{% if f.activo %}Activo{% else %}Borrador{% endif %}</span></button>
