@@ -334,24 +334,11 @@ class FlujosTests(BaseCRM):
         self.assertEqual(self.client.get(reverse("crm:flujos")).status_code, 403)
 
 
-class FlujosFase2Tests(BaseCRM):
-    """Caja «Responder con IA» y estadísticas de flujos."""
+class EstadisticasFlujosTests(BaseCRM):
+    """Estadísticas de flujos: entradas, pasos por caja y salidas elegidas."""
 
     def setUp(self):
-        from .models import Flujo
-
         Perfil.objects.filter(user=self.asesora2).update(recibe_leads=False)
-        Flujo.objects.update(activo=False)
-        self.flujo = Flujo.objects.create(nombre="IA", activo=True, datos={
-            "nodos": {
-                "a": {"tipo": "disparador", "config": {"evento": "mensaje"}},
-                "ia": {"tipo": "ia", "config": {"prompt": "Ayuda con garantías", "turnos": 3,
-                                                 "mensaje_error": "Una asesora te responde"}},
-                "h": {"tipo": "accion", "config": {"acciones": [{"tipo": "pausar_bot"}]}},
-                "f": {"tipo": "mensaje", "config": {"modo": "texto", "texto": "¡Gracias por escribir!"}},
-            },
-            "conexiones": [{"de": "a", "salida": "sig", "a": "ia"}, {"de": "ia", "salida": "asesora", "a": "h"},
-                           {"de": "ia", "salida": "fin", "a": "f"}, {"de": "ia", "salida": "error", "a": "h"}]})
 
     def _llega(self, texto, i=[0]):
         from django.conf import settings
@@ -362,48 +349,6 @@ class FlujosFase2Tests(BaseCRM):
             json.dumps({"numero": "593996660001", "nombre": "Ana", "texto": texto, "id": f"f2-{i[0]}"}),
             content_type="application/json", HTTP_X_BRIDGE_TOKEN=settings.WA_QR_TOKEN,
         ).json()
-
-    def test_ia_conversa_y_termina(self):
-        respuestas = iter([("Claro, ¿cuál es el código de tu equipo?", ""), ("Listo, está en garantía 👍\n[FIN]", "")])
-
-        def falsa(cfg, historial, datos):
-            from .ia import separar_marca
-
-            return separar_marca(next(respuestas)[0])
-
-        with mock.patch("crm.ia.responder", side_effect=falsa) as llamada:
-            r1 = self._llega("hola, mi garantía")
-            r2 = self._llega("G1024")
-        self.assertEqual(r1["respuestas"], ["Claro, ¿cuál es el código de tu equipo?"])
-        self.assertEqual(r2["respuestas"], ["Listo, está en garantía 👍", "¡Gracias por escribir!"])
-        historial = llamada.call_args_list[1].args[1]
-        self.assertEqual(historial[-1], {"rol": "cliente", "texto": "G1024"})
-        from .models import EjecucionFlujo
-
-        e = EjecucionFlujo.objects.get()
-        self.assertEqual(e.estado, "terminado")
-        self.assertEqual(list(e.pasos.filter(nodo="ia", visita=False).values_list("salida", flat=True)), ["fin"])
-
-    def test_ia_pasa_a_asesora_si_piden_persona(self):
-        with mock.patch("crm.ia.responder", return_value=("¿En qué te ayudo?", "")):
-            self._llega("hola")
-        self._llega("quiero hablar con un asesor")
-        self.assertFalse(Conversacion.objects.get().bot_activo)
-        from .models import EjecucionFlujo
-
-        self.assertEqual(EjecucionFlujo.objects.get().estado, "asesora")
-
-    @override_settings(GEMINI_API_KEY="")
-    def test_sin_clave_de_ia_sale_por_sin_ia(self):
-        r = self._llega("hola")
-        self.assertEqual(r["respuestas"], ["Una asesora te responde"])
-        self.assertFalse(Conversacion.objects.get().bot_activo)
-
-    def test_marca_de_la_ia(self):
-        from .ia import separar_marca
-
-        self.assertEqual(separar_marca("Te comunico 🙌\n[ASESORA]"), ("Te comunico 🙌", "asesora"))
-        self.assertEqual(separar_marca("Hola"), ("Hola", ""))
 
     def test_estadisticas(self):
         from . import flujo_ejemplo
@@ -425,3 +370,42 @@ class FlujosFase2Tests(BaseCRM):
         self.assertContains(r, "2. Cotización")
         self.assertContains(r, "eligió «2. Cotización»")
         self.assertContains(self.client.get(reverse("crm:flujo_editar", args=[ej.pk])), "fxEst")
+
+
+class UbicacionesFlujoTests(BaseCRM):
+    """«Si dice esto → responde esto»: condición por texto, opciones y acciones, sin IA."""
+
+    def setUp(self):
+        from . import flujo_ejemplo
+        from .models import Flujo
+
+        Flujo.objects.update(activo=False)
+        Flujo.objects.filter(nombre=flujo_ejemplo.NOMBRE_UBICACIONES).update(activo=True)
+
+    def _llega(self, texto, numero, i=[0]):
+        from django.conf import settings
+
+        i[0] += 1
+        return self.client.post(
+            reverse("crm:api_whatsapp_qr"),
+            json.dumps({"numero": numero, "nombre": "Luis", "texto": texto, "id": f"ub-{i[0]}"}),
+            content_type="application/json", HTTP_X_BRIDGE_TOKEN=settings.WA_QR_TOKEN,
+        ).json()
+
+    def test_dice_la_ciudad_y_recibe_esa_ubicacion(self):
+        r = self._llega("¿Dónde están ubicados en Quito?", "593997770001")
+        self.assertIn("Torrenova", r["respuestas"][0])
+        op = Oportunidad.objects.get()
+        self.assertEqual(op.sede, "quito")
+        self.assertEqual(list(op.etiquetas.values_list("nombre", flat=True)), ["Quito"])
+
+    def test_sin_ciudad_pregunta_y_espera(self):
+        r = self._llega("cual es la dirección?", "593997770002")
+        self.assertIn("¿De qué ciudad", r["respuestas"][0])
+        r = self._llega("Guayaquil", "593997770002")
+        self.assertIn("Econotec Guayaquil", r["respuestas"][0])
+        self.assertEqual(Oportunidad.objects.get().sede, "guayaquil")
+
+    def test_otra_pregunta_no_entra_al_flujo(self):
+        r = self._llega("mi laptop no prende", "593997770003")
+        self.assertFalse(r.get("flujo"))

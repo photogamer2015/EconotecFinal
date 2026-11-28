@@ -48,3 +48,52 @@ def datos():
         ("n3", "otro", "n11"), ("n11", "sig", "n3"),
     ]
     return {"nodos": nodos, "conexiones": [{"de": a, "salida": s, "a": b} for a, s, b in c]}
+
+
+# ---------------------------------------------------------------- Ubicaciones: «si dice esto → responde esto»
+NOMBRE_UBICACIONES = "Ejemplo · Ubicaciones"
+
+
+def datos_ubicaciones():
+    """
+    Si el mensaje ya dice la ciudad, manda esa ubicación; si solo pregunta «dónde están», pregunta la ciudad,
+    espera la respuesta y manda la que corresponde. Guarda la sede y pone la etiqueta de la ciudad.
+    """
+    def n(tipo, x, y, **config):
+        return {"tipo": tipo, "x": x, "y": y, "config": config}
+
+    quito = ("📍 *Econotec Quito*\n*Edificio Torrenova*\nAv. de los Shyris N32-14 y Diego de Almagro, "
+             "piso 5, oficina 5B. Frente a Plaza Argentina, a una cuadra del parque La Carolina.\n\n"
+             "🗺️ Google Maps: https://maps.app.goo.gl/cnmYxfaiFuB3tjQT7\n\n"
+             "📞 Al llegar presenta tu cédula en recepción o llama al 098 398 9440 para ayudarte con el ingreso al edificio.")
+    gye = ("📍 *Econotec Guayaquil*\n[Escribe aquí la dirección de la oficina de Guayaquil]\n\n"
+           "🗺️ Google Maps: [enlace de Google Maps]\n\nAtendemos {horario}.")
+    nodos = {
+        "n1": n("disparador", 40, 220, evento="palabra",
+                palabras="ubicacion, ubicados, ubicadas, direccion, donde estan, donde quedan, donde se encuentran, "
+                         "local, oficina, sucursal, como llego, maps"),
+        "n2": n("condicion", 320, 200, ramas=[
+            {"nombre": "Dice Quito", "tipo": "texto", "valor": "quito, uio, norte de quito"},
+            {"nombre": "Dice Guayaquil", "tipo": "texto", "valor": "guayaquil, gye, guayas, samborondon, duran"},
+        ]),
+        "n3": n("mensaje", 620, 420, modo="opciones", texto="¡Claro! ¿De qué ciudad nos escribes?",
+                opciones=["Quito", "Guayaquil"], variable="ciudad"),
+        "n4": n("mensaje", 960, 40, modo="texto", texto=quito),
+        "n5": n("accion", 1260, 40, acciones=[{"tipo": "guardar_campo", "campo": "sede", "valor": "quito"},
+                                             {"tipo": "etiqueta_agregar", "valor": "Quito"}]),
+        "n6": n("mensaje", 960, 300, modo="texto", texto=gye),
+        "n7": n("accion", 1260, 300, acciones=[{"tipo": "guardar_campo", "campo": "sede", "valor": "guayaquil"},
+                                              {"tipo": "etiqueta_agregar", "valor": "Guayaquil"}]),
+        "n8": n("mensaje", 960, 560, modo="texto",
+                texto="Tenemos oficinas en *Quito* y *Guayaquil*. Escríbenos la ciudad y te enviamos la ubicación 😊"),
+        "n9": n("fin", 1560, 260),
+    }
+    c = [
+        ("n1", "sig", "n2"),
+        ("n2", "r0", "n4"), ("n2", "r1", "n6"), ("n2", "no", "n3"),
+        ("n3", "op0", "n4"), ("n3", "op1", "n6"), ("n3", "otro", "n8"),
+        ("n4", "sig", "n5"), ("n5", "sig", "n9"),
+        ("n6", "sig", "n7"), ("n7", "sig", "n9"),
+        ("n8", "sig", "n9"),
+    ]
+    return {"nodos": nodos, "conexiones": [{"de": a, "salida": s, "a": b} for a, s, b in c]}

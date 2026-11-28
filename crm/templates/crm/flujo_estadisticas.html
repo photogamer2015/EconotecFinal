@@ -32,7 +32,7 @@
         <tr class="{% if f.id == nodo %}fe-sel{% endif %}">
           <td><a class="fe-caja t-{{ f.tipo }}" href="?dias={{ dias }}&nodo={{ f.id }}"><b>{{ f.tipo_txt }}</b><span class="muted small">{{ f.detalle|default:f.id }}</span></a></td>
           <td class="num"><b>{{ f.visitas }}</b><div class="fe-barra"><i style="width:{{ f.pct }}%"></i></div><span class="muted small">{{ f.pct }}%</span></td>
-          <td>{% for r in f.reparto %}<div class="fe-op"><span>{{ r.nombre }}</span><div class="fe-barra {% if r.clave == 'otro' or r.clave == 'no' or r.clave == 'error' %}alt{% endif %}"><i style="width:{{ r.pct }}%"></i></div><b>{{ r.n }}</b></div>{% empty %}<span class="muted small">—</span>{% endfor %}</td>
+          <td>{% for r in f.reparto %}<div class="fe-op"><span>{{ r.nombre }}</span><div class="fe-barra {% if r.clave == 'otro' or r.clave == 'no' %}alt{% endif %}"><i style="width:{{ r.pct }}%"></i></div><b>{{ r.n }}</b></div>{% empty %}<span class="muted small">—</span>{% endfor %}</td>
         </tr>
       {% empty %}<tr><td colspan="3" class="empty">El flujo no tiene cajas.</td></tr>{% endfor %}</tbody>
     </table></div>

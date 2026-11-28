@@ -32,7 +32,6 @@ TIPOS_NODO = {
     "mensaje": "Mensaje",
     "esperar": "Esperar respuesta",
     "condicion": "Condición",
-    "ia": "Responder con IA",
     "accion": "Acción",
     "espera": "Espera / retraso",
     "fin": "Fin",
@@ -86,8 +85,6 @@ def salidas_de(nodo):
         return [f"op{i}" for i in range(len(cfg.get("opciones") or []))] + ["otro"]
     if tipo == "condicion":
         return [f"r{i}" for i in range(len(cfg.get("ramas") or []))] + ["no"]
-    if tipo == "ia":
-        return ["asesora", "fin", "error"]
     return ["sig"]
 
 
@@ -219,24 +216,6 @@ class Contexto:
         from .models import PasoFlujo
 
         PasoFlujo.objects.create(ejecucion=self.ejecucion, nodo=nodo, salida=salida or "", visita=visita)
-
-    def historial(self, limite=12):
-        """Conversación reciente para la IA: [{'rol': 'cliente'|'empresa', 'texto'}]."""
-        if self.simular:
-            h = list(self.sim.get("historial", []))
-        else:
-            msgs = list(self.conv.mensajes.order_by("-fecha", "-id")[:limite])[::-1]
-            h = [{"rol": "cliente" if m.entrante else "empresa", "texto": m.texto} for m in msgs]
-        h += [{"rol": "empresa", "texto": t} for t in self.salidas]
-        return h[-limite:]
-
-    def datos_cliente(self):
-        from .models import Oportunidad
-
-        etapas = dict(Oportunidad.Etapa.choices)
-        return {"nombre": self.campo("nombre") if self.simular else self.conv.contacto.nombre,
-                "etapa": etapas.get(self.etapa(), ""), "categoría": self.campo("servicio"),
-                "equipo": self.campo("equipo"), "sede": self.campo("sede")}
 
     def enviar(self, texto):
         texto = (texto or "").strip()
@@ -398,39 +377,6 @@ def guardar_campo(campo, dato, ctx):
 
 
 PAUSA = object()
-PIDE_PERSONA = ["asesor", "asesora", "humano", "una persona", "hablar con alguien", "agente"]
-
-
-def turno_ia(nid, nodo, flujo, ctx):
-    """Una respuesta de la IA. Devuelve 'asesora', 'fin', 'error' o (PAUSA, 'ia', None) para seguir conversando."""
-    from . import ia
-
-    cfg = nodo.get("config") or {}
-    clave = f"_ia_{nid}"
-    turnos = int(ctx.vars.get(clave, 0))
-    try:
-        texto, marca = ia.responder(cfg, ctx.historial(int(cfg.get("historial") or 12)), ctx.datos_cliente())
-    except RuntimeError as e:
-        ctx.registrar(flujo, f"IA no disponible ({e}): sigue por «Sin IA»")
-        if cfg.get("mensaje_error"):
-            ctx.enviar(_render(cfg["mensaje_error"], ctx))
-        ctx.vars.pop(clave, None)
-        return "error"
-    if texto:
-        ctx.enviar(texto)
-        ctx.registrar(flujo, f"IA respondió: {texto[:120]}")
-    turnos += 1
-    ctx.vars[clave] = turnos
-    if marca == "asesora":
-        ctx.registrar(flujo, "La IA pasa el chat a una asesora")
-        ctx.vars.pop(clave, None)
-        return "asesora"
-    if marca == "fin" or turnos >= int(cfg.get("turnos") or 6):
-        ctx.registrar(flujo, "La IA terminó la conversación" if marca == "fin" else f"La IA llegó a {turnos} respuestas")
-        ctx.vars.pop(clave, None)
-        return "fin"
-    return (PAUSA, "ia", None)
-
 
 def ejecutar_nodo(nid, nodo, flujo, ctx):
     """Corre un nodo. Devuelve la salida a seguir, None (termina) o (PAUSA, esperando, reanudar_en)."""
@@ -447,7 +393,9 @@ def ejecutar_nodo(nid, nodo, flujo, ctx):
         return "sig"
     if tipo == "esperar":
         if cfg.get("pregunta"):
-            ctx.enviar(_render(cfg["pregunta"], ctx))
+            pregunta = _render(cfg["pregunta"], ctx)
+            ctx.enviar(pregunta)
+            ctx.registrar(flujo, f"Envía mensaje: {pregunta[:120]}")
         ctx.registrar(flujo, "Espera la respuesta del cliente")
         return (PAUSA, "respuesta", None)
     if tipo == "condicion":
@@ -472,11 +420,6 @@ def ejecutar_nodo(nid, nodo, flujo, ctx):
             return "sig"
         ctx.registrar(flujo, f"Espera {etiqueta}")
         return (PAUSA, "espera", timezone.now() + delta)
-    if tipo == "ia":
-        if contiene(ctx.texto, lista(", ".join(PIDE_PERSONA))):
-            ctx.registrar(flujo, "El cliente pidió una persona: no responde la IA")
-            return "asesora"
-        return turno_ia(nid, nodo, flujo, ctx)
     if tipo == "fin":
         ctx.registrar(flujo, "Fin del flujo")
         return None
@@ -486,13 +429,6 @@ def ejecutar_nodo(nid, nodo, flujo, ctx):
 def resolver_respuesta(nodo, texto, ctx, nid="", flujo=None):
     """El cliente respondió a un nodo que esperaba: guarda el dato y elige la salida."""
     cfg = nodo.get("config") or {}
-    if nodo.get("tipo") == "ia":
-        ctx.texto = texto
-        if contiene(texto, lista(", ".join(PIDE_PERSONA))):
-            ctx.registrar(flujo, "El cliente pidió una persona")
-            ctx.vars.pop(f"_ia_{nid}", None)
-            return "asesora"
-        return turno_ia(nid, nodo, flujo, ctx)
     ctx.vars["respuesta"] = texto
     if cfg.get("variable"):
         ctx.vars[cfg["variable"]] = texto
@@ -584,7 +520,7 @@ def _limpiar(conv, ctx=None, abandonado=False):
     if abandonado and est.ejecucion_id:
         EjecucionFlujo.objects.filter(pk=est.ejecucion_id, estado=EjecucionFlujo.Estado.EN_CURSO).update(
             estado=EjecucionFlujo.Estado.ABANDONADO, fin=timezone.now())
-    variables = {k: v for k, v in (ctx.vars if ctx else est.variables or {}).items() if not str(k).startswith("_ia_")}
+    variables = dict(ctx.vars if ctx else est.variables or {})
     EstadoFlujo.objects.filter(pk=est.pk).update(
         flujo=None, nodo="", esperando="", reanudar_en=None, ejecucion=None, variables=variables)
 
@@ -622,7 +558,7 @@ def al_recibir(conv, texto, op=None, chat_nuevo=False):
     with transaction.atomic():
         if est and est.flujo_id and est.nodo:
             vencida = est.actualizado < timezone.now() - ESPERA_MAXIMA
-            if est.esperando in ("respuesta", "opciones", "ia") and not vencida and est.flujo.activo:
+            if est.esperando in ("respuesta", "opciones") and not vencida and est.flujo.activo:
                 _correr(est.flujo, est.nodo, ctx, respuesta=texto, ejecucion=est.ejecucion)
                 return _guardar_salidas(conv, ctx)
             if est.esperando == "espera" and not vencida:
@@ -739,7 +675,6 @@ def simular(datos, texto, estado=None, nombre="Prueba"):
     grafo = Grafo(datos)
     ctx = Contexto(simular=True, estado_sim=estado, chat_nuevo=not estado.get("iniciado"))
     ctx.texto = texto
-    ctx.sim.setdefault("historial", []).append({"rol": "cliente", "texto": texto})
     pausa = None
     if not ctx.sim.get("bot_activo", True):
         ctx.eventos.append("El bot está pausado: ahora responde una asesora (reinicia la prueba para empezar de nuevo).")
@@ -752,7 +687,6 @@ def simular(datos, texto, estado=None, nombre="Prueba"):
                 break
         else:
             ctx.eventos.append("Ningún disparador coincide con este mensaje: respondería EconoBot.")
-    ctx.sim["historial"] = (ctx.sim["historial"] + [{"rol": "empresa", "texto": t} for t in ctx.salidas])[-30:]
     estado.update(ctx.sim)
     estado["iniciado"] = True
     estado["nodo"] = pausa[0] if pausa else ""

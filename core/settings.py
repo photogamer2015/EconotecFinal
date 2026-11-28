@@ -23,8 +23,6 @@ if env_file.exists():
 SECRET_KEY = env('SECRET_KEY')
 DEBUG = env('DEBUG')
 GEMINI_API_KEY = env('GEMINI_API_KEY', default='')
-# Modelo de Gemini para la caja «Responder con IA» de los flujos del CRM.
-GEMINI_MODELO = env('GEMINI_MODELO', default='gemini-2.5-flash')
 
 # ── AWS S3 — Backup automático de la base de datos ──────────
 # Configura estas variables en tu archivo .env cuando tengas tus credenciales.

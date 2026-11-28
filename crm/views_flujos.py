@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import flujos, ia
+from . import flujos
 from . import notificaciones as notif
 from .models import Categoria, Configuracion, Etiqueta, Flujo, Oportunidad, Respuesta, Rol, SEDES_CRM
 from .roles import rol_requerido, usuarios_crm
@@ -119,7 +119,6 @@ def editar(request, pk):
         "plantillas": [{"id": r.pk, "titulo": r.titulo} for r in Respuesta.objects.filter(activa=True, palabras_clave="")],
         "asesoras": [{"id": u.pk, "nombre": notif.nombre(u)} for u in usuarios_crm()],
         "dias": flujos.DIAS,
-        "ia_activa": ia.activo(),
     }
     return render(request, "crm/flujo_editor.html", {
         "flujo": f,
@@ -175,8 +174,6 @@ def _titulo_nodo(nodo):
         det = cfg.get("texto") or ""
     elif tipo == "esperar":
         det = cfg.get("pregunta") or flujos.CAMPOS_FICHA.get(cfg.get("campo"), cfg.get("variable") or "")
-    elif tipo == "ia":
-        det = cfg.get("prompt") or ""
     elif tipo == "accion":
         det = ", ".join(a.get("tipo", "") for a in cfg.get("acciones") or [])
     else:
@@ -195,8 +192,6 @@ def _nombres_salidas(nodo):
         d = {f"r{i}": r.get("nombre") or r.get("tipo", "Rama") for i, r in enumerate(cfg.get("ramas") or [])}
         d["no"] = "Si no"
         return d
-    if nodo.get("tipo") == "ia":
-        return {"asesora": "Pasar a asesora", "fin": "Terminó", "error": "Sin IA"}
     return {}
 
 
