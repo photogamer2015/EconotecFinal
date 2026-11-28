@@ -274,6 +274,39 @@
     });
   }
 
+  // ---------- Centro de IA: arrastrar para ordenar los flujos y activarlos ----------
+  const oia = $("#ordenIA");
+  if (oia) {
+    let arrastrado = null;
+    const guardarOrden = () => {
+      const ids = $$(".orden-item[data-id]", oia).map(li => li.dataset.id);
+      $$(".orden-item[data-id] .orden-num", oia).forEach((n, i) => { n.textContent = i + 1; });
+      fetch(oia.dataset.url, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf() },
+        body: JSON.stringify({ orden: ids }) }).then(r => toast(r.ok ? "Orden guardado." : "No se pudo guardar el orden.", null, "Centro de IA"));
+    };
+    const limpiar = () => $$(".sobre", oia).forEach(x => x.classList.toggle("sobre", false));
+    $$(".orden-item[data-id]", oia).forEach(li => {
+      li.addEventListener("dragstart", e => { arrastrado = li; li.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; });
+      li.addEventListener("dragend", () => { li.classList.toggle("drag", false); limpiar(); });
+      li.addEventListener("dragover", e => { e.preventDefault(); if (li !== arrastrado) li.classList.add("sobre"); });
+      li.addEventListener("dragleave", () => li.classList.toggle("sobre", false));
+      li.addEventListener("drop", e => {
+        e.preventDefault(); limpiar();
+        if (!arrastrado || arrastrado === li) return;
+        const items = $$(".orden-item[data-id]", oia);
+        oia.insertBefore(arrastrado, items.indexOf(arrastrado) < items.indexOf(li) ? li.nextSibling : li);
+        guardarOrden();
+      });
+    });
+    $$("[data-activar]", oia).forEach(b => b.addEventListener("click", async () => {
+      const r = await fetch(b.dataset.activar, { method: "POST", headers: { "X-CSRFToken": csrf(), "x-requested-with": "fetch" } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) { toast(j.error || "No se pudo cambiar.", null, "Centro de IA"); return; }
+      b.classList.toggle("on", j.activo); b.querySelector("span").textContent = j.activo ? "Activo" : "Borrador";
+      b.closest(".orden-item").classList.toggle("off", !j.activo);
+    }));
+  }
+
   // ---------- Copiar al portapapeles ----------
   $$("[data-copy]").forEach(b => b.addEventListener("click", () => {
     const t = $(b.dataset.copy).innerText;

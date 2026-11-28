@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_admin, views_api, views_config, views_notif
+from . import views, views_admin, views_api, views_config, views_flujos, views_notif
 
 app_name = "crm"
 
@@ -35,6 +35,17 @@ urlpatterns = [
     path("whatsapp/respuestas/<int:pk>/borrar/", views_config.respuesta_borrar, name="respuesta_borrar"),
     path("whatsapp/categorias/nueva/", views_config.categoria_editar, name="categoria_nueva"),
     path("whatsapp/categorias/<int:pk>/", views_config.categoria_editar, name="categoria_editar"),
+
+    path("flujos/", views_flujos.lista, name="flujos"),
+    path("flujos/nuevo/", views_flujos.nuevo, name="flujo_nuevo"),
+    path("flujos/orden/", views_flujos.reordenar, name="flujos_orden"),
+    path("flujos/<int:pk>/", views_flujos.editar, name="flujo_editar"),
+    path("flujos/<int:pk>/guardar/", views_flujos.guardar, name="flujo_guardar"),
+    path("flujos/<int:pk>/probar/", views_flujos.probar, name="flujo_probar"),
+    path("flujos/<int:pk>/activar/", views_flujos.activar, name="flujo_activar"),
+    path("flujos/<int:pk>/duplicar/", views_flujos.duplicar, name="flujo_duplicar"),
+    path("flujos/<int:pk>/borrar/", views_flujos.borrar, name="flujo_borrar"),
+    path("centro-ia/", views_flujos.centro_ia, name="centro_ia"),
 
     path("notificaciones/", views_notif.notificaciones, name="notificaciones"),
     path("notificaciones/<int:pk>/", views_notif.notificacion_ir, name="notificacion_ir"),

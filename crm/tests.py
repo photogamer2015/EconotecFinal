@@ -177,3 +177,158 @@ class BandejaTests(BaseCRM):
         self.conv.refresh_from_db()
         self.assertEqual(self.conv.asignado, self.admin)
         self.assertFalse(self.conv.bot_activo)
+
+
+class FlujosTests(BaseCRM):
+    """Motor de flujos: disparadores, opciones, acciones, espera, orden y simulador."""
+
+    def setUp(self):
+        from . import flujo_ejemplo
+        from .models import Flujo
+
+        Perfil.objects.filter(user=self.asesora2).update(recibe_leads=False)
+        self.ejemplo = Flujo.objects.get(nombre=flujo_ejemplo.NOMBRE)
+        self.ejemplo.activo = True
+        self.ejemplo.save()
+
+    def _llega(self, texto, numero="593995550001", i=[0]):
+        from django.conf import settings
+
+        i[0] += 1
+        return self.client.post(
+            reverse("crm:api_whatsapp_qr"),
+            json.dumps({"numero": numero, "nombre": "Ana Cliente", "texto": texto, "id": f"t-{i[0]}"}),
+            content_type="application/json", HTTP_X_BRIDGE_TOKEN=settings.WA_QR_TOKEN,
+        ).json()
+
+    def test_menu_reparacion_cambia_etapa_etiqueta_y_guarda_equipo(self):
+        r = self._llega("Hola")
+        self.assertTrue(r.get("flujo"))
+        self.assertIn("Bienvenido", r["respuestas"][0])
+        self.assertIn("*3.* Hablar con asesora", r["respuestas"][1])
+        r = self._llega("1")
+        self.assertIn("marca y modelo", r["respuestas"][0])
+        op = Oportunidad.objects.get()
+        self.assertEqual(op.etapa, "contactado")
+        self.assertIn("Reparación", list(op.etiquetas.values_list("nombre", flat=True)))
+        r = self._llega("Epson L3250 no imprime")
+        self.assertIn("Epson L3250", r["respuestas"][0])
+        op.refresh_from_db()
+        self.assertEqual(op.equipo, "Epson L3250 no imprime")
+        conv = Conversacion.objects.get()
+        self.assertEqual(conv.estado_flujo.nodo, "")  # terminó
+        from .models import Actividad
+
+        self.assertTrue(Actividad.objects.filter(tipo="flujo", detalle__contains="Etapa → Contactado").exists())
+
+    def test_opcion_3_pausa_bot_y_asigna(self):
+        self._llega("buenas")
+        r = self._llega("3")
+        self.assertIn("asesora", r["respuestas"][0])
+        conv = Conversacion.objects.get()
+        self.assertFalse(conv.bot_activo)
+        self.assertTrue(conv.seguimiento)
+        self.assertEqual(conv.asignado, self.asesora)
+        # Con el bot pausado ya no responden ni flujos ni EconoBot
+        self.assertEqual(self._llega("hola otra vez")["respuestas"], [])
+
+    def test_respuesta_no_valida_vuelve_al_menu(self):
+        self._llega("hola")
+        r = self._llega("no sé")
+        self.assertIn("No te entendí", r["respuestas"][0])
+        self.assertIn("*1.* Reparación", r["respuestas"][1])
+        self.assertEqual(self._llega("Cotización")["respuestas"][0][:9], "Perfecto.")
+        self.assertEqual(Oportunidad.objects.get().etapa, "propuesta")
+
+    def test_sin_flujo_que_coincida_responde_econobot(self):
+        r = self._llega("mi consola no prende")
+        self.assertFalse(r.get("flujo"))
+        self.assertIn("Consolas", r["respuestas"][0])
+
+    def test_orden_del_centro_de_ia(self):
+        from .models import Flujo
+
+        primero = Flujo.objects.create(nombre="Todo", activo=True, orden=0, datos={
+            "nodos": {"a": {"tipo": "disparador", "config": {"evento": "mensaje"}},
+                      "b": {"tipo": "mensaje", "config": {"modo": "texto", "texto": "Primero"}}},
+            "conexiones": [{"de": "a", "salida": "sig", "a": "b"}]})
+        self.assertEqual(self._llega("hola")["respuestas"], ["Primero"])
+        primero.orden = 5
+        primero.save()
+        self.assertIn("Bienvenido", self._llega("hola", numero="593995550002")["respuestas"][0])
+
+    def test_condicion_y_espera_con_cron(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from . import flujos
+        from .models import EstadoFlujo, Flujo
+
+        self.ejemplo.activo = False
+        self.ejemplo.save()
+        Flujo.objects.create(nombre="Espera", activo=True, datos={
+            "nodos": {
+                "a": {"tipo": "disparador", "config": {"evento": "palabra", "palabras": "precio"}},
+                "c": {"tipo": "condicion", "config": {"ramas": [{"tipo": "texto", "valor": "impresora"}]}},
+                "m1": {"tipo": "mensaje", "config": {"modo": "texto", "texto": "Impresoras desde $15"}},
+                "m2": {"tipo": "mensaje", "config": {"modo": "texto", "texto": "Depende del equipo"}},
+                "e": {"tipo": "espera", "config": {"cantidad": 10, "unidad": "minutos"}},
+                "m3": {"tipo": "mensaje", "config": {"modo": "texto", "texto": "¿Te ayudo en algo más?"}},
+            },
+            "conexiones": [{"de": "a", "salida": "sig", "a": "c"}, {"de": "c", "salida": "r0", "a": "m1"},
+                           {"de": "c", "salida": "no", "a": "m2"}, {"de": "m1", "salida": "sig", "a": "e"},
+                           {"de": "e", "salida": "sig", "a": "m3"}]})
+        self.assertEqual(self._llega("precio de impresora")["respuestas"], ["Impresoras desde $15"])
+        est = EstadoFlujo.objects.get()
+        self.assertEqual(est.esperando, "espera")
+        self.assertEqual(self._llega("ok")["respuestas"], [])  # no interrumpe la espera
+        EstadoFlujo.objects.update(reanudar_en=timezone.now() - timedelta(seconds=1))
+        with mock.patch("crm.whatsapp_qr.enviar", return_value=(True, "enviado por WhatsApp")) as env:
+            self.assertEqual(flujos.procesar_pendientes(), 1)
+        env.assert_called_once()
+        self.assertEqual(Conversacion.objects.get().mensajes.last().texto, "¿Te ayudo en algo más?")
+        self.assertEqual(self._llega("precio", numero="593995550003")["respuestas"], ["Depende del equipo"])
+
+    def test_cambio_de_etapa_dispara_flujo(self):
+        from .models import Flujo
+
+        Flujo.objects.create(nombre="Cotizado", activo=True, datos={
+            "nodos": {"a": {"tipo": "disparador", "config": {"evento": "cambio_etapa", "etapa": "propuesta"}},
+                      "b": {"tipo": "mensaje", "config": {"modo": "texto", "texto": "Te enviamos la cotización"}}},
+            "conexiones": [{"de": "a", "salida": "sig", "a": "b"}]})
+        _, op, _ = services.registrar_entrante(Canal.WHATSAPP, "Leo", "hola", telefono="0993334444")
+        with mock.patch("crm.whatsapp_qr.enviar", return_value=(True, "enviado por WhatsApp")):
+            services.cambiar_etapa(op, "propuesta", self.admin)
+        self.assertEqual(Conversacion.objects.get().mensajes.last().texto, "Te enviamos la cotización")
+
+    def test_simulador_no_toca_nada(self):
+        from . import flujo_ejemplo, flujos
+
+        r = flujos.simular(flujo_ejemplo.datos(), "hola")
+        r = flujos.simular(flujo_ejemplo.datos(), "3", r["estado"])
+        self.assertFalse(r["estado"]["bot_activo"])
+        self.assertTrue(r["terminado"])
+        self.assertEqual(Conversacion.objects.count(), 0)
+        self.assertFalse(Etiqueta.objects.filter(nombre="Reparación").exists())
+
+    def test_pantallas_y_api_del_editor(self):
+        from .models import Flujo
+
+        self.entrar(self.admin)
+        for nombre in ["flujos", "centro_ia"]:
+            self.assertEqual(self.client.get(reverse(f"crm:{nombre}")).status_code, 200)
+        self.assertContains(self.client.get(reverse("crm:flujo_editar", args=[self.ejemplo.pk])), "fx-datos")
+        r = self.client.post(reverse("crm:flujo_probar", args=[self.ejemplo.pk]),
+                             json.dumps({"texto": "hola"}), content_type="application/json")
+        self.assertEqual(r.json()["nodo"], "n3")
+        r = self.client.post(reverse("crm:flujo_guardar", args=[self.ejemplo.pk]),
+                             json.dumps({"nombre": "Sin disparador", "datos": {"nodos": {}, "conexiones": []}}),
+                             content_type="application/json")
+        self.assertFalse(r.json()["activo"])  # con errores vuelve a borrador
+        nuevo = Flujo.objects.create(nombre="B", orden=9)
+        self.client.post(reverse("crm:flujos_orden"), json.dumps({"orden": [nuevo.pk, self.ejemplo.pk]}),
+                         content_type="application/json")
+        self.assertEqual(Flujo.objects.get(pk=nuevo.pk).orden, 1)
+        self.entrar(self.asesora)
+        self.assertEqual(self.client.get(reverse("crm:flujos")).status_code, 403)

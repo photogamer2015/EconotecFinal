@@ -222,6 +222,7 @@ class Actividad(models.Model):
         NOTA = "nota", "Nota"
         CAMBIO_ETAPA = "cambio_etapa", "Cambio de etapa"
         SISTEMA = "sistema", "Sistema"
+        FLUJO = "flujo", "Flujo automático"
 
     class Resultado(models.TextChoices):
         NUEVO = "nuevo", "Nuevo"
@@ -396,3 +397,51 @@ class Notificacion(models.Model):
 
     def __str__(self):
         return self.texto
+
+
+class Flujo(models.Model):
+    """Flujo automático de WhatsApp armado en el editor visual (nodos y conexiones en JSON).
+
+    datos = {"nodos": {"n1": {"tipo": "disparador", "x": 80, "y": 120, "config": {...}}, ...},
+             "conexiones": [{"de": "n1", "salida": "sig", "a": "n2"}, ...]}
+    Los flujos activos se revisan en el orden del Centro de IA (campo `orden`); corre el primero cuyo
+    disparador coincide. Si ninguno coincide, responde EconoBot como siempre.
+    """
+
+    nombre = models.CharField(max_length=120)
+    descripcion = models.CharField("descripción", max_length=255, blank=True)
+    activo = models.BooleanField(default=False, help_text="Si está apagado queda como borrador: solo se puede probar.")
+    orden = models.PositiveIntegerField(default=0, db_index=True)
+    datos = models.JSONField(default=dict, blank=True)
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+    actualizado_por = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["orden", "id"]
+        verbose_name = "flujo"
+
+    def __str__(self):
+        return self.nombre
+
+    @property
+    def disparador_texto(self):
+        from .flujos import describir_disparador
+
+        return describir_disparador(self.datos)
+
+
+class EstadoFlujo(models.Model):
+    """En qué paso de un flujo va cada chat (para continuar cuando el cliente responde o vence una espera)."""
+
+    conversacion = models.OneToOneField(Conversacion, on_delete=models.CASCADE, related_name="estado_flujo")
+    flujo = models.ForeignKey(Flujo, null=True, blank=True, on_delete=models.CASCADE, related_name="estados")
+    nodo = models.CharField(max_length=40, blank=True)
+    esperando = models.CharField(max_length=12, blank=True, help_text="respuesta, opciones o espera")
+    reanudar_en = models.DateTimeField(null=True, blank=True, db_index=True)
+    variables = models.JSONField(default=dict, blank=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "estado de flujo"
+        verbose_name_plural = "estados de flujo"

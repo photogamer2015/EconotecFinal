@@ -179,6 +179,16 @@ def procesar_whatsapp_entrante(numero, nombre, texto, externo_id, estado):
         externo_id=externo_id,
         avisar=not bot_atiende,
     )
+    # 1) Flujos automáticos (en el orden del Centro de IA)  2) si ninguno coincide, EconoBot.
+    from . import flujos
+
+    try:
+        del_flujo = flujos.al_recibir(conv, texto, op, chat_nuevo=previa is None)
+    except Exception:
+        log.exception("Error en flujos; responde EconoBot")
+        del_flujo = None
+    if del_flujo is not None:
+        return {"respuestas": del_flujo, "conversacion": conv.pk, "flujo": True}
     respuesta = bot.responder(conv, texto, op, estado=estado)
     return {"respuestas": [respuesta] if respuesta else [], "conversacion": conv.pk}
 

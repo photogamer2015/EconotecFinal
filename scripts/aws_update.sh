@@ -61,6 +61,12 @@ if command -v crontab >/dev/null 2>&1; then
     cron_actual="$(crontab -l 2>/dev/null | grep -vF "$CRON_MARCA" || true)"
     { if [ -n "$cron_actual" ]; then printf '%s\n' "$cron_actual"; fi; echo "$cron_linea"; } | crontab -
     echo "Cron de tareas diarias instalado."
+    # Flujos del CRM: esperas vencidas y «cliente sin responder» (cada minuto).
+    FLUJOS_MARCA="# econotec-crm-flujos"
+    flujos_linea="* * * * * cd \"$PROJECT_DIR\" && \"$VENV_DIR/bin/python\" manage.py procesar_flujos >> \"$PROJECT_DIR/flujos.log\" 2>&1 $FLUJOS_MARCA"
+    cron_actual="$(crontab -l 2>/dev/null | grep -vF "$FLUJOS_MARCA" || true)"
+    { if [ -n "$cron_actual" ]; then printf '%s\n' "$cron_actual"; fi; echo "$flujos_linea"; } | crontab -
+    echo "Cron de flujos del CRM instalado."
 else
     echo "Aviso: crontab no esta disponible; las tareas diarias no se programaron."
 fi

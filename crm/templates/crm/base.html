@@ -31,6 +31,11 @@
       </div>
       {% if es_supervisor %}
       <div class="nav-group">
+        <div class="nav-label">Automatización</div>
+        <a href="{% url 'crm:centro_ia' %}" class="{% if u == 'centro_ia' %}on{% endif %}">{% ico 'robot' %}<span>Centro de IA</span></a>
+        <a href="{% url 'crm:flujos' %}" class="{% if 'flujo' in u %}on{% endif %}">{% ico 'flow' %}<span>Flujos</span></a>
+      </div>
+      <div class="nav-group">
         <div class="nav-label">Administración</div>
         <a href="{% url 'crm:whatsapp' %}" class="{% if u == 'whatsapp' or 'respuesta' in u or 'categoria' in u %}on{% endif %}">{% wa_ico %}<span>Ajustes de WhatsApp</span></a>
         {% if es_admin %}<a href="{% url 'crm:usuarios' %}" class="{% if 'usuario' in u %}on{% endif %}">{% ico 'shield' %}<span>Usuarios y roles</span></a>{% endif %}

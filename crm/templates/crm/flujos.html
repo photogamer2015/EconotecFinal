@@ -1,0 +1,38 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Flujos · CRM Econotec{% endblock %}
+{% block crumb %}Automatización{% endblock %}
+{% block h1 %}Flujos{% endblock %}
+{% block acciones %}
+<a class="btn" href="{% url 'crm:centro_ia' %}">{% ico 'robot' %}Orden en el Centro de IA</a>
+<form method="post" action="{% url 'crm:flujo_nuevo' %}" class="m0">{% csrf_token %}<button class="btn pri">{% ico 'plus' %}Nuevo flujo</button></form>
+{% endblock %}
+{% block content %}
+<div class="card" style="padding:0">
+  <div class="tbl-wrap"><table class="tabla-flujos">
+    <thead><tr><th>Nombre</th><th>Estado</th><th>Disparador</th><th>Última edición</th><th></th></tr></thead>
+    <tbody>
+    {% for f in flujos %}
+      <tr>
+        <td><a class="cli" href="{% url 'crm:flujo_editar' f.pk %}"><b>{{ f.nombre }}</b></a>{% if f.descripcion %}<div class="muted small">{{ f.descripcion }}</div>{% endif %}</td>
+        <td>
+          <form method="post" action="{% url 'crm:flujo_activar' f.pk %}" class="m0">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:flujos' %}">
+            <button class="switch {% if f.activo %}on{% endif %}" title="{% if f.activo %}Apagar (pasa a borrador){% else %}Activar{% endif %}"><i></i><span>{% if f.activo %}Activo{% else %}Borrador{% endif %}</span></button>
+          </form>
+        </td>
+        <td class="small">{{ f.disparador_texto }}</td>
+        <td class="small nowrap">{{ f.actualizado|date:"d/m/Y H:i" }}<div class="muted">{{ f.actualizado_por|nombre }}</div></td>
+        <td class="num nowrap">
+          <a class="btn sm" href="{% url 'crm:flujo_editar' f.pk %}">{% ico 'edit' %}Editar</a>
+          <form method="post" action="{% url 'crm:flujo_duplicar' f.pk %}" class="m0" style="display:inline">{% csrf_token %}<button class="btn sm" title="Duplicar">{% ico 'copy' %}</button></form>
+          <form method="post" action="{% url 'crm:flujo_borrar' f.pk %}" class="m0" style="display:inline" onsubmit="return confirm('¿Eliminar el flujo «{{ f.nombre|escapejs }}»? No se puede deshacer.')">{% csrf_token %}<button class="btn sm danger" title="Eliminar">{% ico 'trash' %}</button></form>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="empty">Todavía no hay flujos. Crea el primero con «Nuevo flujo».</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+<p class="muted small">Los flujos activos se revisan en el orden del <a href="{% url 'crm:centro_ia' %}">Centro de IA</a> cada vez que llega un mensaje de WhatsApp: corre el primero cuyo disparador coincide. Si ninguno coincide, responde EconoBot. Los borradores solo se pueden probar en el editor.</p>
+{% endblock %}

@@ -314,7 +314,7 @@ def responder_conversacion(conv, usuario, texto, respuesta_id=None, enviar_qr=Tr
     return ok, estado
 
 
-def cambiar_etapa(op, etapa, usuario, motivo=""):
+def cambiar_etapa(op, etapa, usuario, motivo="", disparar_flujos=True):
     if op.etapa == etapa:
         return False
     anterior = op.get_etapa_display()
@@ -345,6 +345,13 @@ def cambiar_etapa(op, etapa, usuario, motivo=""):
         reverse("crm:oportunidad", args=[op.pk]),
         tambien=[op.responsable] if usuario and op.responsable_id != usuario.pk else [],
     )
+    if disparar_flujos:
+        try:
+            from .flujos import al_cambiar_etapa
+
+            al_cambiar_etapa(op, etapa)
+        except Exception:  # un flujo mal armado nunca debe impedir mover al cliente
+            log.exception("Error al correr flujos por cambio de etapa")
     return True
 
 
