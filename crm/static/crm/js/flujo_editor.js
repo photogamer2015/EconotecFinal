@@ -19,6 +19,7 @@
   let lineaSel = null;       // índice de conexión
   let sucio = false;
   let simEstado = null;
+  let est = null;            // estadísticas (visitas por caja y por salida)
 
   function toast(texto, titulo) {
     const box = $("#toasts"); if (!box) return;
@@ -31,12 +32,15 @@
   function marcarSucio() { sucio = true; $("#fxEstado").textContent = "Cambios sin guardar"; $("#fxEstado").classList.add("sucio"); }
 
   // ------------------------------------------------------------ catálogo de nodos
-  const ICONO = { disparador: "⚡", mensaje: "💬", esperar: "⏳", condicion: "🔀", accion: "⚙️", espera: "⏱", fin: "🏁" };
+  const ICONO = { disparador: "⚡", mensaje: "💬", esperar: "⏳", condicion: "🔀", ia: "✨", accion: "⚙️", espera: "⏱", fin: "🏁" };
   const DEFECTO = {
     disparador: () => ({ evento: "mensaje" }),
     mensaje: () => ({ modo: "texto", texto: "Hola {nombre} 👋" }),
     esperar: () => ({ pregunta: "", campo: "", variable: "" }),
     condicion: () => ({ ramas: [{ nombre: "Contiene", tipo: "texto", valor: "" }] }),
+    ia: () => ({ prompt: "Ayuda al cliente con su consulta sobre reparación de equipos y pídele marca, modelo y falla.",
+                 conocimiento: "", turnos: 6, historial: 12,
+                 mensaje_error: "En un momento una asesora te responde 🙌" }),
     accion: () => ({ acciones: [{ tipo: "etapa", valor: "contactado" }] }),
     espera: () => ({ cantidad: 5, unidad: "minutos" }),
     fin: () => ({}),
@@ -58,6 +62,8 @@
       return (c.opciones || []).map((o, i) => ({ id: "op" + i, label: `${i + 1}. ${o || "Opción"}` })).concat([{ id: "otro", label: "Otra respuesta" }]);
     if (n.tipo === "condicion")
       return (c.ramas || []).map((r, i) => ({ id: "r" + i, label: r.nombre || REGLAS[r.tipo] || "Rama" })).concat([{ id: "no", label: "Si no" }]);
+    if (n.tipo === "ia")
+      return [{ id: "asesora", label: "Pasar a asesora" }, { id: "fin", label: "Terminó" }, { id: "error", label: "Sin IA" }];
     return [{ id: "sig", label: "" }];
   }
 
@@ -77,6 +83,7 @@
       case "esperar":
         return (c.pregunta ? c.pregunta + "\n" : "") + "Guarda en: " + (c.campo ? CAT.campos[c.campo] : (c.variable ? "{" + c.variable + "}" : "{respuesta}"));
       case "condicion": return `${(c.ramas || []).length} regla(s)`;
+      case "ia": return (c.prompt || "(sin instrucciones)") + `\nHasta ${c.turnos || 6} respuestas`;
       case "accion": return (c.acciones || []).map(a => "• " + (ACCIONES[a.tipo] || a.tipo) + (a.valor && a.tipo !== "asignar" ? `: ${a.tipo === "etapa" ? CAT.etapas[a.valor] : a.valor}` : "")).join("\n") || "(sin acciones)";
       case "espera": return `Esperar ${c.cantidad || 1} ${c.unidad === "horas" ? "hora(s)" : "minuto(s)"}`;
       case "fin": return "Termina el flujo";
@@ -93,10 +100,11 @@
     el.style.left = n.x + "px"; el.style.top = n.y + "px";
     const outs = salidas(n);
     el.innerHTML =
+      (est ? `<span class="fx-badge" title="Pasaron por esta caja (30 días)">${est.visitas[id] || 0}</span>` : "") +
       `<div class="fx-nodo-h">${n.tipo !== "disparador" ? '<span class="fx-in" title="Entrada"></span>' : ""}` +
       `<span>${ICONO[n.tipo] || ""} ${esc(CAT.tipos[n.tipo] || n.tipo)}</span><button type="button" class="fx-x" title="Eliminar">×</button></div>` +
       `<div class="fx-nodo-b">${esc(corto(resumen(n), 180)).replace(/\n/g, "<br>")}</div>` +
-      (outs.length ? `<div class="fx-outs">${outs.map(o => `<div class="fx-out" data-salida="${o.id}"><span>${esc(corto(o.label, 34))}</span><i class="fx-port" data-salida="${o.id}"></i></div>`).join("")}</div>` : "");
+      (outs.length ? `<div class="fx-outs">${outs.map(o => `<div class="fx-out" data-salida="${o.id}">${est ? `<b class="fx-cnt">${((est.salidas[id] || {})[o.id]) || 0}</b>` : ""}<span>${esc(corto(o.label, 34))}</span><i class="fx-port" data-salida="${o.id}"></i></div>`).join("")}</div>` : "");
   }
 
   function puerto(id, salida) {
@@ -122,7 +130,7 @@
     datos.conexiones.forEach((c, i) => {
       const a = puerto(c.de, c.salida), b = entrada(c.a);
       if (!a || !b) return;
-      const rojo = c.salida === "otro" || c.salida === "no";
+      const rojo = c.salida === "otro" || c.salida === "no" || c.salida === "error";
       html += `<path class="fx-linea${rojo ? " alt" : ""}${lineaSel === i ? " sel" : ""}" data-i="${i}" d="${curva(a, b)}"/>` +
               `<path class="fx-linea-hit" data-i="${i}" d="${curva(a, b)}"/>`;
     });
@@ -317,6 +325,14 @@
           <select data-rama="${i}" data-rk="tipo">${opts(REGLAS, r.tipo || "texto")}</select>
           ${valorRegla(r, i)}</div>`).join("") +
         `</div><button type="button" class="btn sm" id="fxAddRama">+ Rama</button><small class="help">Si ninguna cumple, sigue por «Si no».</small></div>`;
+    } else if (n.tipo === "ia") {
+      if (!CAT.ia_activa) h += `<p class="fx-aviso">La IA no está conectada: falta <code>GEMINI_API_KEY</code> en el .env. Mientras tanto esta caja sigue por «Sin IA».</p>`;
+      h += campo("Instrucciones para la IA", `<textarea data-k="prompt" rows="5">${esc(c.prompt || "")}</textarea>`, "Qué debe hacer en esta parte de la conversación. Ej.: «Resuelve dudas de garantía y pide el código del equipo».");
+      h += campo("Información que puede usar", `<textarea data-k="conocimiento" rows="6" placeholder="Precios de diagnóstico, horarios, direcciones, garantías…">${esc(c.conocimiento || "")}</textarea>`, "La IA no inventa datos: solo usa lo que escribas aquí y los datos del cliente.");
+      h += campo("Máximo de respuestas seguidas", `<input type="number" min="1" max="30" data-k="turnos" value="${esc(c.turnos || 6)}">`, "Al llegar al máximo sale por «Terminó».");
+      h += campo("Mensajes de contexto", `<input type="number" min="2" max="30" data-k="historial" value="${esc(c.historial || 12)}">`, "Cuántos mensajes recientes del chat lee la IA.");
+      h += campo("Mensaje si la IA no responde", `<input data-k="mensaje_error" value="${esc(c.mensaje_error || "")}">`, "Se envía antes de seguir por «Sin IA». Déjalo vacío para no enviar nada.");
+      h += `<p class="muted small">Sale por <b>Pasar a asesora</b> si el cliente pide una persona o la IA no puede ayudar; por <b>Terminó</b> si resolvió la consulta.</p>`;
     } else if (n.tipo === "accion") {
       h += `<div class="field"><label>Acciones (se hacen todas, en orden)</label><div class="fx-lista">` +
         (c.acciones || []).map((a, i) => `<div class="fx-bloque">
@@ -464,6 +480,18 @@
       `<span>Bot: <b>${j.estado.bot_activo === false ? "pausado (asesora)" : "activo"}</b></span>` +
       (j.estado.seguimiento ? "<span>⭐ Seguimiento</span>" : "");
   });
+
+  // ------------------------------------------------------------ estadísticas sobre las cajas
+  $("#fxEst").onclick = async () => {
+    const fx = $("#fx");
+    if (fx.classList.contains("ver-est")) { fx.classList.remove("ver-est"); $("#fxEstLink").hidden = true; return; }
+    const r = await fetch($("#fxEst").dataset.url);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) { toast("No se pudieron cargar las estadísticas.", "Flujo"); return; }
+    est = j; fx.classList.add("ver-est"); $("#fxEstLink").hidden = false;
+    pintarTodo();
+    toast(j.total ? `${j.total} entrada(s) al flujo en los últimos 30 días.` : "Aún no hay datos: se llenan cuando el flujo está activo con chats reales.", "Estadísticas");
+  };
 
   // datalist de etiquetas para los campos de texto
   const dl = document.createElement("datalist"); dl.id = "fxEtiquetas";

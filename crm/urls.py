@@ -42,6 +42,7 @@ urlpatterns = [
     path("flujos/<int:pk>/", views_flujos.editar, name="flujo_editar"),
     path("flujos/<int:pk>/guardar/", views_flujos.guardar, name="flujo_guardar"),
     path("flujos/<int:pk>/probar/", views_flujos.probar, name="flujo_probar"),
+    path("flujos/<int:pk>/estadisticas/", views_flujos.estadisticas, name="flujo_estadisticas"),
     path("flujos/<int:pk>/activar/", views_flujos.activar, name="flujo_activar"),
     path("flujos/<int:pk>/duplicar/", views_flujos.duplicar, name="flujo_duplicar"),
     path("flujos/<int:pk>/borrar/", views_flujos.borrar, name="flujo_borrar"),

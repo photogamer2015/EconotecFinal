@@ -567,6 +567,9 @@ dl.datos dt{color:var(--muted)}dl.datos dd{margin:0;overflow-wrap:anywhere}
 .t-mensaje{border-top-color:#2f6f9f!important}.fx-paleta .t-mensaje{border-left-color:#2f6f9f}
 .t-esperar{border-top-color:#0f8a8a!important}.fx-paleta .t-esperar{border-left-color:#0f8a8a}
 .t-condicion{border-top-color:#6b4fa0!important}.fx-paleta .t-condicion{border-left-color:#6b4fa0}
+.t-ia{border-top-color:#c2410c!important}.fx-paleta .t-ia{border-left-color:#c2410c;background:linear-gradient(90deg,var(--brand-tint),var(--surface))}
+.fx-aviso{background:var(--warning-tint);color:var(--warning);border-radius:var(--r-sm);padding:8px 10px;font-size:12px;margin:0}
+.fx-out[data-salida="error"] .fx-port{background:#d9534f;box-shadow:0 0 0 1px #d9534f}
 .t-accion{border-top-color:#1b6f38!important}.fx-paleta .t-accion{border-left-color:#1b6f38}
 .t-espera{border-top-color:#9a5b00!important}.fx-paleta .t-espera{border-left-color:#9a5b00}
 .t-fin{border-top-color:#5b6866!important}.fx-paleta .t-fin{border-left-color:#5b6866}
@@ -601,3 +604,30 @@ dl.datos dt{color:var(--muted)}dl.datos dd{margin:0;overflow-wrap:anywhere}
 .fx-sim-form input{flex:1;min-width:0;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:8px 10px;background:var(--surface)}
 @media (max-width:1300px){.fx-cuerpo{grid-template-columns:150px minmax(0,1fr) 270px}.fx.con-sim .fx-cuerpo{grid-template-columns:150px minmax(0,1fr) 0 320px}.fx.con-sim .fx-panel{display:none}}
 @media (max-width:900px){.fx-cuerpo,.fx.con-sim .fx-cuerpo{grid-template-columns:1fr}.fx-paleta{flex-direction:row;flex-wrap:wrap}.fx-ayuda{display:none}.fx-lienzo{min-height:420px}.fx{height:auto}}
+
+/* ---------- Estadísticas de flujos ---------- */
+.sel-periodo{border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:7px 10px;background:var(--surface)}
+.fe-serie{display:flex;align-items:flex-end;gap:4px;height:120px}
+.fe-dia{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
+.fe-dia i{display:block;width:100%;max-width:26px;background:var(--brand);border-radius:4px 4px 0 0;min-height:2px}
+.fe-dia span{font-size:10px;color:var(--muted);height:12px}
+.fe-caja{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);border-left:4px solid var(--muted);padding-left:10px}
+.fe-caja.t-disparador{border-left-color:#f97618}.fe-caja.t-mensaje{border-left-color:#2f6f9f}.fe-caja.t-esperar{border-left-color:#0f8a8a}
+.fe-caja.t-condicion{border-left-color:#6b4fa0}.fe-caja.t-ia{border-left-color:#c2410c}.fe-caja.t-accion{border-left-color:#1b6f38}
+.fe-caja.t-espera{border-left-color:#9a5b00}.fe-caja.t-fin{border-left-color:#5b6866}
+tr.fe-sel td{background:var(--brand-tint)}
+.fe-barra{height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;min-width:60px;margin:3px 0}
+.fe-barra i{display:block;height:100%;background:#2e9e5b;border-radius:99px}
+.fe-barra.alt i{background:#d9534f}
+.fe-op{display:grid;grid-template-columns:minmax(90px,150px) 1fr 30px;gap:8px;align-items:center;font-size:12px}
+.fe-op span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fe-op b{text-align:right;font-variant-numeric:tabular-nums}
+.fe-chats{display:flex;flex-direction:column;gap:6px;max-height:560px;overflow:auto}
+.fe-chat{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line);border-radius:var(--r-sm);text-decoration:none;color:var(--ink)}
+.fe-chat:hover{border-color:var(--brand)}
+.fe-chat .wb-av{width:34px;height:34px;font-size:12px}
+.fe-chat .min0{flex:1;display:flex;flex-direction:column}
+.fx-badge{position:absolute;top:-10px;right:10px;background:var(--brand);color:var(--on-brand);font-size:11px;font-weight:800;border-radius:99px;padding:1px 8px;box-shadow:var(--shadow)}
+.fx-out .fx-cnt{background:var(--surface-2);border:1px solid var(--line-strong);border-radius:99px;padding:0 6px;font-size:10.5px;font-weight:700;margin-right:6px}
+.fx-nodo .fx-badge,.fx-out .fx-cnt{display:none}
+.fx.ver-est .fx-nodo .fx-badge,.fx.ver-est .fx-out .fx-cnt{display:inline-block}

@@ -436,8 +436,9 @@ class EstadoFlujo(models.Model):
 
     conversacion = models.OneToOneField(Conversacion, on_delete=models.CASCADE, related_name="estado_flujo")
     flujo = models.ForeignKey(Flujo, null=True, blank=True, on_delete=models.CASCADE, related_name="estados")
+    ejecucion = models.ForeignKey("EjecucionFlujo", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     nodo = models.CharField(max_length=40, blank=True)
-    esperando = models.CharField(max_length=12, blank=True, help_text="respuesta, opciones o espera")
+    esperando = models.CharField(max_length=12, blank=True, help_text="respuesta, opciones, ia o espera")
     reanudar_en = models.DateTimeField(null=True, blank=True, db_index=True)
     variables = models.JSONField(default=dict, blank=True)
     actualizado = models.DateTimeField(auto_now=True)
@@ -445,3 +446,40 @@ class EstadoFlujo(models.Model):
     class Meta:
         verbose_name = "estado de flujo"
         verbose_name_plural = "estados de flujo"
+
+
+class EjecucionFlujo(models.Model):
+    """Cada vez que un chat entra a un flujo (para las estadísticas)."""
+
+    class Estado(models.TextChoices):
+        EN_CURSO = "en_curso", "En curso"
+        TERMINADO = "terminado", "Terminado"
+        ASESORA = "asesora", "Pasó a asesora"
+        ABANDONADO = "abandonado", "Abandonado"
+
+    flujo = models.ForeignKey(Flujo, on_delete=models.CASCADE, related_name="ejecuciones")
+    conversacion = models.ForeignKey(Conversacion, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="ejecuciones_flujo")
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.EN_CURSO, db_index=True)
+    inicio = models.DateTimeField(default=timezone.now, db_index=True)
+    fin = models.DateTimeField(null=True, blank=True)
+    ultimo_nodo = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        ordering = ["-inicio"]
+        verbose_name = "ejecución de flujo"
+        verbose_name_plural = "ejecuciones de flujo"
+
+
+class PasoFlujo(models.Model):
+    """Un paso por una caja: `visita` al entrar y, en cajas que esperan, otra fila con la salida elegida."""
+
+    ejecucion = models.ForeignKey(EjecucionFlujo, on_delete=models.CASCADE, related_name="pasos")
+    nodo = models.CharField(max_length=40, db_index=True)
+    salida = models.CharField(max_length=20, blank=True)
+    visita = models.BooleanField(default=True)
+    fecha = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["fecha", "id"]
+        indexes = [models.Index(fields=["ejecucion", "nodo"])]

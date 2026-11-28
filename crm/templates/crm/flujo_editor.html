@@ -5,6 +5,7 @@
 {% block h1 %}Editor de flujo{% endblock %}
 {% block acciones %}
 <button type="button" class="switch {% if flujo.activo %}on{% endif %}" id="fxActivo" data-url="{% url 'crm:flujo_activar' flujo.pk %}"><i></i><span>{% if flujo.activo %}Activo{% else %}Borrador{% endif %}</span></button>
+<button type="button" class="btn" id="fxEst" data-url="{% url 'crm:flujo_estadisticas' flujo.pk %}?dias=30&formato=json" title="Ver cuántos chats pasaron por cada caja (últimos 30 días)">{% ico 'chart' %}Estadísticas</button>
 <button type="button" class="btn" id="fxProbar">{% ico 'play' %}Probar flujo</button>
 <button type="button" class="btn pri" id="fxGuardar">{% ico 'check' %}Guardar</button>
 {% endblock %}
@@ -14,6 +15,7 @@
     <input id="fxNombre" class="fx-nombre" value="{{ flujo.nombre }}" maxlength="120" aria-label="Nombre del flujo">
     <input id="fxDesc" class="fx-desc" value="{{ flujo.descripcion }}" maxlength="255" placeholder="Descripción (opcional)" aria-label="Descripción">
     <span class="grow"></span>
+    <a class="small" id="fxEstLink" href="{% url 'crm:flujo_estadisticas' flujo.pk %}" hidden>Ver detalle de estadísticas →</a>
     <span class="fx-estado" id="fxEstado">Sin cambios</span>
   </div>
   <div class="fx-cuerpo">
@@ -23,6 +25,7 @@
       <button type="button" data-nuevo="mensaje" class="t-mensaje">{% ico 'chat' %}Mensaje</button>
       <button type="button" data-nuevo="esperar" class="t-esperar">{% ico 'reply' %}Esperar respuesta</button>
       <button type="button" data-nuevo="condicion" class="t-condicion">{% ico 'flow' %}Condición</button>
+      <button type="button" data-nuevo="ia" class="t-ia">✨ Responder con IA</button>
       <button type="button" data-nuevo="accion" class="t-accion">{% ico 'tag' %}Acción</button>
       <button type="button" data-nuevo="espera" class="t-espera">{% ico 'cal' %}Espera / retraso</button>
       <button type="button" data-nuevo="fin" class="t-fin">{% ico 'check' %}Fin</button>

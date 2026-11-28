@@ -24,6 +24,7 @@
         <td class="small nowrap">{{ f.actualizado|date:"d/m/Y H:i" }}<div class="muted">{{ f.actualizado_por|nombre }}</div></td>
         <td class="num nowrap">
           <a class="btn sm" href="{% url 'crm:flujo_editar' f.pk %}">{% ico 'edit' %}Editar</a>
+          <a class="btn sm" href="{% url 'crm:flujo_estadisticas' f.pk %}" title="Estadísticas">{% ico 'chart' %}</a>
           <form method="post" action="{% url 'crm:flujo_duplicar' f.pk %}" class="m0" style="display:inline">{% csrf_token %}<button class="btn sm" title="Duplicar">{% ico 'copy' %}</button></form>
           <form method="post" action="{% url 'crm:flujo_borrar' f.pk %}" class="m0" style="display:inline" onsubmit="return confirm('¿Eliminar el flujo «{{ f.nombre|escapejs }}»? No se puede deshacer.')">{% csrf_token %}<button class="btn sm danger" title="Eliminar">{% ico 'trash' %}</button></form>
         </td>
