@@ -655,6 +655,149 @@ def _draw_paragraph(c, x, y, label, text, max_w=520, font_size=9, lines=3):
     return cy
 
 
+def _texto_una_linea(c, texto, font, size, max_w):
+    """Recorta un texto a una línea con «…» si no entra en el ancho."""
+    texto = ' '.join(str(texto or '').split()) or '—'
+    if c.stringWidth(texto, font, size) <= max_w:
+        return texto
+    while texto and c.stringWidth(f'{texto}…', font, size) > max_w:
+        texto = texto[:-1]
+    return f'{texto.rstrip()}…'
+
+
+def _draw_cliente_card(c, x, y, ancho, cliente):
+    """Cuadro con los datos del cliente tomados en la solicitud de ingreso.
+
+    Devuelve la coordenada y libre debajo del cuadro.
+    """
+    from reportlab.lib.colors import Color, black
+
+    naranja = Color(*ECO_NARANJA)
+    gris = Color(0.42, 0.42, 0.42)
+    borde = Color(0.93, 0.78, 0.66)
+    cabecera_h = 20
+    fila_h = 30
+    alto = cabecera_h + fila_h * 2 + 6
+
+    # Marco y cabecera
+    c.setLineWidth(0.9)
+    c.setStrokeColor(borde)
+    c.setFillColorRGB(1, 1, 1)
+    c.roundRect(x, y - alto, ancho, alto, 6, stroke=1, fill=1)
+    c.setFillColorRGB(1, 0.95, 0.90)
+    c.roundRect(x, y - cabecera_h, ancho, cabecera_h, 6, stroke=0, fill=1)
+    c.rect(x, y - cabecera_h, ancho, cabecera_h / 2, stroke=0, fill=1)
+    c.setStrokeColor(borde)
+    c.line(x, y - cabecera_h, x + ancho, y - cabecera_h)
+    c.setFillColor(naranja)
+    c.rect(x, y - cabecera_h + 5, 3, cabecera_h - 10, stroke=0, fill=1)
+    c.setFont('Helvetica-Bold', 9.5)
+    c.drawString(x + 11, y - 13.5, 'DATOS DEL CLIENTE')
+    c.setFillColor(gris)
+    c.setFont('Helvetica-Oblique', 7)
+    c.drawRightString(x + ancho - 10, y - 13, 'Tomados en la solicitud de ingreso')
+
+    nombre_w = ancho * 0.48
+    resto_w = (ancho - nombre_w) / 2
+    filas = [
+        [
+            ('NOMBRES DEL CLIENTE', cliente.nombres, nombre_w),
+            ('CÉDULA O RUC', cliente.cedula, resto_w),
+            ('WHATSAPP', cliente.whatsapp, resto_w),
+        ],
+        [
+            ('CORREO', cliente.correo, nombre_w),
+            ('SECTOR', cliente.sector_display if cliente.sector else '', ancho - nombre_w),
+        ],
+    ]
+    fila_y = y - cabecera_h
+    for indice_fila, celdas in enumerate(filas):
+        if indice_fila:
+            c.setStrokeColor(Color(0.95, 0.88, 0.82))
+            c.setLineWidth(0.6)
+            c.line(x + 8, fila_y, x + ancho - 8, fila_y)
+        celda_x = x
+        for indice, (etiqueta, valor, celda_w) in enumerate(celdas):
+            if indice:
+                c.setStrokeColor(Color(0.95, 0.88, 0.82))
+                c.setLineWidth(0.6)
+                c.line(celda_x, fila_y - 5, celda_x, fila_y - fila_h + 3)
+            c.setFillColor(gris)
+            c.setFont('Helvetica-Bold', 6.6)
+            c.drawString(celda_x + 10, fila_y - 11, etiqueta)
+            c.setFillColor(black)
+            c.setFont('Helvetica-Bold', 9.2)
+            c.drawString(
+                celda_x + 10,
+                fila_y - 24,
+                _texto_una_linea(c, valor, 'Helvetica-Bold', 9.2, celda_w - 18),
+            )
+            celda_x += celda_w
+        fila_y -= fila_h
+    return y - alto - 12
+
+
+def _draw_reporte_tecnico_card(c, x, y, ancho, ingreso, max_lineas=6):
+    """Cuadro con el reporte del técnico (lo que se le realizó al equipo).
+
+    Siempre se dibuja: si el técnico no escribió nada, lo dice claramente.
+    Devuelve la coordenada y libre debajo del cuadro.
+    """
+    from reportlab.lib.colors import Color, black
+    from reportlab.lib.utils import simpleSplit
+
+    naranja = Color(*ECO_NARANJA)
+    gris = Color(0.42, 0.42, 0.42)
+    font, size, leading = 'Helvetica', 8.6, 11
+    texto = (ingreso.reporte_tecnico or '').strip()
+    lineas = []
+    for parrafo in texto.splitlines():
+        if parrafo.strip():
+            lineas.extend(simpleSplit(parrafo.strip(), font, size, ancho - 22))
+    if len(lineas) > max_lineas:
+        lineas = lineas[:max_lineas]
+        lineas[-1] = f'{lineas[-1].rstrip()[:-1]}…'
+
+    autor = ''
+    if texto and ingreso.reporte_por_id:
+        usuario = ingreso.reporte_por
+        autor = (usuario.get_full_name() or usuario.username).strip()
+
+    cuerpo_h = max(len(lineas), 1) * leading
+    alto = 22 + cuerpo_h + 10
+    c.setLineWidth(0.9)
+    c.setStrokeColor(Color(0.93, 0.78, 0.66))
+    c.setFillColorRGB(1, 0.98, 0.96)
+    c.roundRect(x, y - alto, ancho, alto, 6, stroke=1, fill=1)
+    c.setFillColor(naranja)
+    c.rect(x, y - alto + 6, 3, alto - 12, stroke=0, fill=1)
+    c.setFont('Helvetica-Bold', 9.5)
+    c.drawString(x + 11, y - 14, 'REPORTE DEL TÉCNICO')
+    c.setFillColor(gris)
+    c.setFont('Helvetica', 7)
+    c.drawString(
+        x + 11 + c.stringWidth('REPORTE DEL TÉCNICO', 'Helvetica-Bold', 9.5) + 6,
+        y - 14,
+        '· lo que se le realizó al equipo',
+    )
+    if autor:
+        c.setFont('Helvetica-Oblique', 7)
+        c.drawRightString(x + ancho - 10, y - 14, f'Escrito por: {autor}')
+
+    linea_y = y - 28
+    if lineas:
+        c.setFillColor(black)
+        c.setFont(font, size)
+        for linea in lineas:
+            c.drawString(x + 11, linea_y, linea)
+            linea_y -= leading
+    else:
+        c.setFillColor(gris)
+        c.setFont('Helvetica-Oblique', size)
+        c.drawString(x + 11, linea_y, 'El técnico no registró un reporte para este equipo.')
+    return y - alto - 20
+
+
 PDF_INVENTARIO_CATEGORIAS = {
     'impresora': {
         'nombre': 'Impresora',
@@ -1416,14 +1559,8 @@ def generar_salida_domicilio_pdf_bytes(salida):
     )
     y -= 46
 
+    y = _draw_cliente_card(c, margen, y + 10, ancho, cliente)
     filas = [
-        ('Cliente:', cliente.nombres, 70),
-        ('Cédula / RUC:', cliente.cedula, 90),
-        ('WhatsApp:', cliente.whatsapp, 80),
-    ]
-    if cliente.sector:
-        filas.append(('Sector:', cliente.sector_display, 60))
-    filas += [
         ('Equipo:', f'{ingreso.tipo_equipo_display} — {ingreso.marca} {ingreso.modelo_serie_detalle}', 60),
         ('Técnico:', salida.tecnico_reparo_nombre or '— Sin técnico registrado —', 60),
     ]
@@ -1468,11 +1605,8 @@ def generar_salida_domicilio_pdf_bytes(salida):
     y = _draw_paragraph(c, margen, y, 'PROBLEMA REPORTADO ORIGINALMENTE',
                        ingreso.problema_reportado, max_w=ancho, lines=2)
     y -= 6
-    if ingreso.reporte_tecnico:
-        y = con_espacio(y, 60)
-        y = _draw_paragraph(c, margen, y, 'REPORTE DEL TÉCNICO',
-                           ingreso.reporte_tecnico, max_w=ancho, lines=3)
-        y -= 6
+    y = con_espacio(y, 70)
+    y = _draw_reporte_tecnico_card(c, margen, y + 6, ancho, ingreso)
     if salida.observaciones:
         y = con_espacio(y, 46)
         y = _draw_paragraph(c, margen, y, 'OBSERVACIONES',
@@ -1648,15 +1782,22 @@ def generar_salida_pdf_bytes(salida):
                    salida.fecha_salida.strftime('%d/%m/%Y'))
 
     margen = 50
-    y = body_y - 10
+    y = body_y - 4
     line_w = 380
+    limite_inferior = 60
 
-    _draw_label_value(c, margen, y, 'Cliente:', cliente.nombres, label_w=70, line_w=line_w + 50)
-    y -= 22
-    _draw_label_value(c, margen, y, 'Cédula / RUC:', cliente.cedula, label_w=90, line_w=line_w + 30)
-    y -= 22
-    _draw_label_value(c, margen, y, 'WhatsApp:', cliente.whatsapp, label_w=80, line_w=line_w + 40)
-    y -= 22
+    def con_espacio(y_actual, alto):
+        """Pasa a una página nueva si el bloque no entra en la actual."""
+        if y_actual - alto >= limite_inferior:
+            return y_actual
+        c.showPage()
+        y_nuevo = _draw_header_econotec(c, width, height, 'ACTA DE EQUIPO FINALIZADO')
+        c.setFillColorRGB(0.38, 0.38, 0.38)
+        c.setFont('Helvetica', 7.5)
+        c.drawRightString(margen + 500, y_nuevo + 2, f'Equipo {ingreso.codigo_equipo} · continuación')
+        return y_nuevo - 14
+
+    y = _draw_cliente_card(c, margen, y, 500, cliente)
     _draw_label_value(c, margen, y, 'Equipo:',
                      f'{ingreso.tipo_equipo_display} — {ingreso.marca} {ingreso.modelo_serie_detalle}',
                      label_w=60, line_w=line_w + 60)
@@ -1719,19 +1860,18 @@ def generar_salida_pdf_bytes(salida):
     y -= 36
 
     # ── Reporte del técnico (del ingreso) ──
-    if ingreso.reporte_tecnico:
-        y = _draw_paragraph(c, margen, y, 'REPORTE DEL TÉCNICO (DEL INGRESO)',
-                           ingreso.reporte_tecnico, max_w=500, lines=3)
-        y -= 8
+    y = con_espacio(y, 70)
+    y = _draw_reporte_tecnico_card(c, margen, y, 500, ingreso)
 
     # ── Observaciones del cierre ──
     if salida.observaciones:
+        y = con_espacio(y, 46)
         y = _draw_paragraph(c, margen, y, 'OBSERVACIONES DEL CIERRE',
                            salida.observaciones, max_w=500, lines=2)
         y -= 8
 
     if salida.estado_reparacion == 'cortesia':
-        y -= 48
+        y = con_espacio(y - 48, 30)
         c.setStrokeColor(Color(0.4, 0.4, 0.4))
         firma_x = margen + 145
         _draw_static_image(c, 'firma_tecnico_recibe.png', firma_x + 52, y + 4, 112, 28)
@@ -1752,6 +1892,7 @@ def generar_salida_pdf_bytes(salida):
         return texto if len(texto) <= max_len else f'{texto[:max_len - 1]}…'
 
     if salida.factura_realizada == 'si':
+        y = con_espacio(y, 78)
         c.setStrokeColor(naranja)
         c.setLineWidth(0.8)
         c.rect(margen, y - 62, 500, 62, stroke=1, fill=0)
@@ -1774,6 +1915,7 @@ def generar_salida_pdf_bytes(salida):
         y -= 78
 
     # ── Cierre económico ──
+    y = con_espacio(y, 70 + (70 if salida.tiene_valor_acordado_adicional else 0))
     c.setFillColor(naranja)
     c.setFont('Helvetica-Bold', 11)
     c.drawString(margen, y, 'CIERRE ECONÓMICO')
@@ -1842,6 +1984,7 @@ def generar_salida_pdf_bytes(salida):
     y -= 48
 
     if pagos_detallados:
+        y = con_espacio(y, 40)
         c.setFillColor(black)
         c.setFont('Helvetica-Bold', 8.5)
         c.drawString(margen, y, 'Pagos / abonos registrados')
@@ -1884,6 +2027,10 @@ def generar_salida_pdf_bytes(salida):
                 len(metodo_lineas),
                 len(detalle_lineas),
             )
+            if y - (filas * leading) < limite_inferior:
+                y = con_espacio(y, filas * leading + limite_inferior)
+                c.setFillColor(black)
+                c.setFont(font_name, font_size)
 
             for idx, texto in enumerate(fecha_lineas):
                 c.drawString(margen, y - (idx * leading), texto)
@@ -1911,7 +2058,7 @@ def generar_salida_pdf_bytes(salida):
         c.drawString(margen, y, 'Este equipo no registra pagos ni abonos previos.')
         y -= 12
 
-    y -= 48
+    y = con_espacio(y - 48, 30)
     # ── Firmas ──
     c.setStrokeColor(Color(0.4, 0.4, 0.4))
     firma_x = margen + 145
