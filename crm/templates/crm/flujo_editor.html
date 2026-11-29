@@ -1,0 +1,67 @@
+{% extends "crm/base.html" %}
+{% load static crm_tags %}
+{% block title %}{{ flujo.nombre }} · Flujos · CRM Econotec{% endblock %}
+{% block crumb %}<a href="{% url 'crm:flujos' %}">Flujos</a>{% endblock %}
+{% block h1 %}Editor de flujo{% endblock %}
+{% block acciones %}
+<button type="button" class="switch {% if flujo.activo %}on{% endif %}" id="fxActivo" data-url="{% url 'crm:flujo_activar' flujo.pk %}"><i></i><span>{% if flujo.activo %}Activo{% else %}Borrador{% endif %}</span></button>
+<button type="button" class="btn" id="fxEst" data-url="{% url 'crm:flujo_estadisticas' flujo.pk %}?dias=30&formato=json" title="Ver cuántos chats pasaron por cada caja (últimos 30 días)">{% ico 'chart' %}Estadísticas</button>
+<button type="button" class="btn" id="fxProbar">{% ico 'play' %}Probar flujo</button>
+<button type="button" class="btn pri" id="fxGuardar">{% ico 'check' %}Guardar</button>
+{% endblock %}
+{% block content %}
+<div class="fx" id="fx">
+  <div class="fx-top">
+    <input id="fxNombre" class="fx-nombre" value="{{ flujo.nombre }}" maxlength="120" aria-label="Nombre del flujo">
+    <input id="fxDesc" class="fx-desc" value="{{ flujo.descripcion }}" maxlength="255" placeholder="Descripción (opcional)" aria-label="Descripción">
+    <span class="grow"></span>
+    <a class="small" id="fxEstLink" href="{% url 'crm:flujo_estadisticas' flujo.pk %}" hidden>Ver detalle de estadísticas →</a>
+    <span class="fx-estado" id="fxEstado">Sin cambios</span>
+  </div>
+  <div class="fx-errores" id="fxErrores" hidden></div>
+  <div class="fx-cuerpo">
+    <aside class="fx-paleta" aria-label="Agregar nodo">
+      <div class="fx-paleta-t">Agregar</div>
+      <button type="button" data-nuevo="disparador" class="t-disparador">{% ico 'bolt' %}Disparador</button>
+      <button type="button" data-nuevo="mensaje" class="t-mensaje">{% ico 'chat' %}Mensaje</button>
+      <button type="button" data-nuevo="esperar" class="t-esperar">{% ico 'reply' %}Esperar respuesta</button>
+      <button type="button" data-nuevo="condicion" class="t-condicion">{% ico 'flow' %}Condición</button>
+      <button type="button" data-nuevo="accion" class="t-accion">{% ico 'tag' %}Acción</button>
+      <button type="button" data-nuevo="espera" class="t-espera">{% ico 'cal' %}Espera / retraso</button>
+      <button type="button" data-nuevo="fin" class="t-fin">{% ico 'check' %}Fin</button>
+      <p class="fx-ayuda">Arrastra el fondo para moverte, la rueda para el zoom. Une cajas tirando del punto de una salida hasta otra caja. Clic en una línea y <kbd>Supr</kbd> para borrarla.</p>
+    </aside>
+    <div class="fx-lienzo" id="fxLienzo">
+      <div class="fx-mundo" id="fxMundo">
+        <svg class="fx-lineas" id="fxLineas" width="6000" height="4000"></svg>
+      </div>
+      <div class="fx-zoom">
+        <button type="button" id="fxMenos" title="Alejar">−</button>
+        <span id="fxPct">100%</span>
+        <button type="button" id="fxMas" title="Acercar">+</button>
+        <button type="button" id="fxAjustar" title="Ver todo">⤢</button>
+      </div>
+    </div>
+    <aside class="fx-panel" id="fxPanel">
+      <div class="fx-panel-vacio">
+        <h3>Propiedades</h3>
+        <p class="muted small">Selecciona una caja para editarla. Usa <b>Probar flujo</b> para hablar con el flujo como si fueras el cliente: no se envía nada real.</p>
+        <p class="muted small">Variables en los textos: <code>{nombre}</code> <code>{equipo}</code> <code>{servicio}</code> <code>{horario}</code> <code>{asesor}</code> <code>{respuesta}</code> y las que guardes.</p>
+      </div>
+    </aside>
+    <aside class="fx-sim" id="fxSim" hidden>
+      <div class="fx-sim-h"><b>{% wa_ico %} Probar flujo</b><span class="grow"></span>
+        <button type="button" class="btn sm" id="fxSimReset">Reiniciar</button>
+        <button type="button" class="wb-ic" id="fxSimCerrar" title="Cerrar">×</button></div>
+      <div class="fx-sim-ficha" id="fxSimFicha"></div>
+      <div class="fx-sim-msgs" id="fxSimMsgs"><p class="muted small">Escribe como si fueras el cliente (por ejemplo «hola»). Se usa lo que ves en el editor, aunque no lo hayas guardado.</p></div>
+      <form class="fx-sim-form" id="fxSimForm"><input id="fxSimTexto" placeholder="Mensaje del cliente…" autocomplete="off" aria-label="Mensaje de prueba"><button class="btn wa sm">Enviar</button></form>
+    </aside>
+  </div>
+</div>
+{{ datos|json_script:"fx-datos" }}
+{{ catalogo|json_script:"fx-catalogo" }}
+{{ errores|json_script:"fx-errores" }}
+<script>window.FX_URLS = {guardar: "{% url 'crm:flujo_guardar' flujo.pk %}", probar: "{% url 'crm:flujo_probar' flujo.pk %}"};</script>
+{% endblock %}
+{% block scripts %}<script src="{% static 'crm/js/flujo_editor.js' %}"></script>{% endblock %}

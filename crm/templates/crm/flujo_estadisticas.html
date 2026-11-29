@@ -1,0 +1,56 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Estadísticas · {{ flujo.nombre }} · CRM Econotec{% endblock %}
+{% block crumb %}<a href="{% url 'crm:flujos' %}">Flujos</a> · {{ flujo.nombre }}{% endblock %}
+{% block h1 %}Estadísticas del flujo{% endblock %}
+{% block acciones %}
+<form method="get" class="m0">{% if nodo %}<input type="hidden" name="nodo" value="{{ nodo }}">{% endif %}
+  <select name="dias" onchange="this.form.submit()" aria-label="Periodo" class="sel-periodo">{% for v, n in periodos %}<option value="{{ v }}" {% if v == dias %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+</form>
+<a class="btn" href="{% url 'crm:flujo_editar' flujo.pk %}">{% ico 'edit' %}Abrir en el editor</a>
+{% endblock %}
+{% block content %}
+<div class="grid g4">
+  <div class="card kpi"><div class="lbl">Entradas al flujo</div><div class="val">{{ est.resumen.total }}</div><div class="delta muted">{{ est.resumen.chats }} chat{{ est.resumen.chats|pluralize }} distinto{{ est.resumen.chats|pluralize }}</div></div>
+  <div class="card kpi"><div class="lbl">Llegaron al final</div><div class="val">{{ est.resumen.pct_terminado }}%</div><div class="delta muted">{{ est.resumen.terminado }} terminaron solos · {{ est.resumen.asesora }} pasaron a asesora</div></div>
+  <div class="card kpi"><div class="lbl">En curso</div><div class="val">{{ est.resumen.en_curso }}</div><div class="delta muted">Esperando respuesta del cliente</div></div>
+  <div class="card kpi"><div class="lbl">Abandonados</div><div class="val">{{ est.resumen.abandonado }}</div><div class="delta {% if est.resumen.abandonado %}down{% else %}muted{% endif %}">Dejaron de responder a la mitad</div></div>
+</div>
+
+{% if est.serie %}
+<div class="card"><h3>Entradas por día</h3><p class="sub">{% for v, n in periodos %}{% if v == dias %}{{ n }}{% endif %}{% endfor %}</p>
+  <div class="fe-serie">{% for s in est.serie %}<div class="fe-dia" title="{{ s.dia|date:'d/m' }}: {{ s.n }}"><i style="height:{{ s.alto }}%"></i><span>{% if forloop.first or forloop.last or s.n %}{{ s.dia|date:"d" }}{% endif %}</span></div>{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="grid g21">
+  <div class="card" style="padding:0">
+    <div style="padding:16px 18px 6px"><h3>Por caja</h3><p class="sub">Cuántas entradas pasaron por cada caja y qué camino tomaron. Toca una caja para ver sus chats.</p></div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Caja</th><th class="num">Pasaron</th><th>Salidas</th></tr></thead>
+      <tbody>{% for f in est.filas %}
+        <tr class="{% if f.id == nodo %}fe-sel{% endif %}">
+          <td><a class="fe-caja t-{{ f.tipo }}" href="?dias={{ dias }}&nodo={{ f.id }}"><b>{{ f.tipo_txt }}</b><span class="muted small">{{ f.detalle|default:f.id }}</span></a></td>
+          <td class="num"><b>{{ f.visitas }}</b><div class="fe-barra"><i style="width:{{ f.pct }}%"></i></div><span class="muted small">{{ f.pct }}%</span></td>
+          <td>{% for r in f.reparto %}<div class="fe-op"><span>{{ r.nombre }}</span><div class="fe-barra {% if r.clave == 'otro' or r.clave == 'no' %}alt{% endif %}"><i style="width:{{ r.pct }}%"></i></div><b>{{ r.n }}</b></div>{% empty %}<span class="muted small">—</span>{% endfor %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="3" class="empty">El flujo no tiene cajas.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  <div class="card">
+    {% if fila_nodo %}
+      <h3>Chats en «{{ fila_nodo.tipo_txt }}»</h3><p class="sub">{{ fila_nodo.detalle|default:fila_nodo.id }} · últimos {{ chats|length }}</p>
+      <div class="fe-chats">{% for e in chats %}
+        {% if e.conversacion %}<a class="fe-chat" href="{% url 'crm:bandeja_conv' e.conversacion.pk %}">{% else %}<div class="fe-chat">{% endif %}
+          <span class="wb-av">{{ e.conversacion.contacto.iniciales|default:"?" }}</span>
+          <span class="min0"><b>{{ e.conversacion.contacto.nombre|default:"Chat eliminado" }}</b><small class="muted">{{ e.inicio|date:"d/m H:i" }}{% if e.salida_txt %} · eligió «{{ e.salida_txt }}»{% endif %}</small></span>
+          <span class="chip {% if e.estado == 'terminado' %}ok{% elif e.estado == 'asesora' %}warn{% elif e.estado == 'abandonado' %}bad{% endif %}">{{ e.get_estado_display }}</span>
+        {% if e.conversacion %}</a>{% else %}</div>{% endif %}
+      {% empty %}<p class="muted">Ningún chat pasó por esta caja en el periodo.</p>{% endfor %}</div>
+    {% else %}
+      <h3>Chats por caja</h3><p class="muted small">Elige una caja de la tabla para ver qué chats pasaron por ella, qué eligieron y cómo terminaron.</p>
+    {% endif %}
+  </div>
+</div>
+{% if not est.resumen.total %}<p class="muted small">Aún no hay datos: las estadísticas se llenan cuando el flujo está <b>activo</b> y responde chats reales («Probar flujo» no cuenta).</p>{% endif %}
+{% endblock %}

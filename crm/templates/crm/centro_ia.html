@@ -1,0 +1,38 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Centro de IA · CRM Econotec{% endblock %}
+{% block crumb %}Automatización{% endblock %}
+{% block h1 %}Centro de IA{% endblock %}
+{% block acciones %}<a class="btn" href="{% url 'crm:flujos' %}">{% ico 'flow' %}Ver flujos</a>{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-h"><h3>Orden de respuesta</h3></div>
+  <p class="sub">Cuando llega un mensaje de WhatsApp, Econotec revisa estos flujos de arriba hacia abajo y corre el primero cuyo disparador coincide. Arrastra para cambiar la prioridad y usa el interruptor para activar o apagar cada uno.</p>
+  <ol class="orden-ia" id="ordenIA" data-url="{% url 'crm:flujos_orden' %}">
+    {% for f in flujos %}
+    <li class="orden-item {% if not f.activo %}off{% endif %}" draggable="true" data-id="{{ f.pk }}">
+      <span class="orden-grip" title="Arrastra para reordenar">{% ico 'grip' %}</span>
+      <span class="orden-num">{{ forloop.counter }}</span>
+      <div class="orden-txt"><a href="{% url 'crm:flujo_editar' f.pk %}"><b>{{ f.nombre }}</b></a><small>{{ f.disparador_texto }}{% with n=f.por_completar %}{% if n %} · <b style="color:var(--warning)">⚠️ {{ n }} por completar</b>{% endif %}{% endwith %}</small></div>
+      <button type="button" class="switch {% if f.activo %}on{% endif %}" data-activar="{% url 'crm:flujo_activar' f.pk %}"><i></i><span>{% if f.activo %}Activo{% else %}Borrador{% endif %}</span></button>
+    </li>
+    {% empty %}
+    <li class="empty">No hay flujos todavía. <a href="{% url 'crm:flujos' %}">Crear uno</a>.</li>
+    {% endfor %}
+    <li class="orden-item final">
+      <span class="orden-grip">{% ico 'robot' %}</span>
+      <span class="orden-num">∞</span>
+      <div class="orden-txt"><b>EconoBot (respuesta por defecto)</b><small>Si ningún flujo coincide: menú de categorías, respuestas por palabra clave y pase a asesora.</small></div>
+      <a class="chip {% if cfg.bot_activo %}ok{% else %}bad{% endif %}" href="{% url 'crm:whatsapp' %}">{% if cfg.bot_activo %}Activo{% else %}Apagado{% endif %} · ajustar</a>
+    </li>
+  </ol>
+</div>
+<div class="card"><h3>Cómo decide</h3>
+  <ol class="small" style="padding-left:18px;display:flex;flex-direction:column;gap:5px;margin:8px 0 0">
+    <li>Si el chat va a la mitad de un flujo (esperando que el cliente responda), continúa ese flujo.</li>
+    <li>Si no, revisa los flujos activos en este orden y corre el primero que coincide.</li>
+    <li>Si ninguno coincide, responde EconoBot.</li>
+    <li>Si una asesora tomó el chat (bot pausado), ni los flujos ni el bot responden.</li>
+  </ol>
+</div>
+{% endblock %}
