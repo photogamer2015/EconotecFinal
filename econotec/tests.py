@@ -3902,6 +3902,7 @@ class VentasTests(TestCase):
             'cliente_no_acepta': 1,
             'no_reparable': 2,
             'revision_no_reparable': 0,
+            'revision_sin_repuesto': 0,
             'revision_cliente_no_acepta': 0,
             'revision': 1,
             'cortesia': 1,
@@ -3920,7 +3921,8 @@ class VentasTests(TestCase):
             [[parte['clave'] for parte in grupo['partes']] for grupo in fila['grupos']],
             [
                 ['reparado', 'cliente_no_acepta', 'revision_cliente_no_acepta'],
-                ['garantia', 'garantia_fallos_adicionales', 'no_reparable', 'revision_no_reparable'],
+                ['garantia', 'garantia_fallos_adicionales', 'no_reparable', 'revision_no_reparable',
+                 'revision_sin_repuesto'],
                 ['revision', 'cortesia', 'chatarrerizacion'],
             ],
         )
@@ -12744,6 +12746,7 @@ class VentasTests(TestCase):
             'retirado': 3,
             'cliente_no_acepta': 1,
             'no_reparable': -1,
+            'sin_repuesto': -1,
             'garantia': -4,
             'garantia_fallos_adicionales': -4,
         })
@@ -12891,10 +12894,12 @@ class VentasTests(TestCase):
             'pendiente_retiro',
             'revision:equipo_prueba',
             'revision:no_reparable',
+            'revision:sin_repuesto',
             'revision:cliente_no_acepta',
         ])
         self.assertContains(response, '🔎 Revisión — 🧪 Equipo en prueba (test)')
         self.assertContains(response, '🔎 Revisión — ❌ No se pudo reparar')
+        self.assertContains(response, '🔎 Revisión — 📦 No se pudo reparar por falta de repuesto')
         self.assertContains(response, '🔎 Revisión — 🚫 Cliente no quiso reparar')
         self.assertNotContains(response, 'name="subestado_revision"')
         # La ayuda explica cada Revisión sin hablar de puntos.
@@ -12995,6 +13000,72 @@ class VentasTests(TestCase):
         self.assertEqual(fila['puntos'], 3)
         self.assertContains(response, '<span>Revisión — No se pudo reparar</span>')
         self.assertContains(response, '<td>Revisión — No se pudo reparar</td><td>−1</td>')
+
+    def test_revision_sin_repuesto_se_guarda_y_cobra_como_no_se_pudo_reparar(self):
+        ingreso = self.crear_ingreso_reparacion(valor_acordado=Decimal('40.00'))
+
+        self.client.post(
+            reverse('econotec:salida_registrar', kwargs={'ingreso_pk': ingreso.pk}),
+            self.salida_post_data(
+                estado_reparacion='revision:sin_repuesto',
+                metodo_pago_final='sin_pago',
+                asesora_notificacion=str(self.vendedor.pk),
+            ),
+        )
+
+        salida = SalidaEquipo.objects.get(ingreso=ingreso)
+        self.assertEqual((salida.estado_reparacion, salida.subestado_revision), ('revision', 'sin_repuesto'))
+        self.assertEqual(salida.subestado_revision_texto, 'No se pudo reparar por falta de repuesto')
+        # Igual que «No se pudo reparar»: el valor acordado queda en $0.
+        self.assertTrue(salida.revision_sin_valor_acordado)
+        self.assertTrue(salida.sin_reparar_por_retirar)
+        ingreso.refresh_from_db()
+        self.assertEqual(ingreso.valor_servicio_a_cobrar, Decimal('0.00'))
+        aviso = NotificacionRevisionAdmin.objects.get(salida=salida)
+        self.assertIn('en Revisión — No se pudo reparar por falta de repuesto', aviso.mensaje)
+
+    def test_revision_sin_repuesto_resta_como_no_se_pudo_reparar(self):
+        tecnico = self.crear_tecnico_ranking('SinRepuestoRanking')
+        self.crear_salida_ranking(tecnico, date(2026, 8, 10), 'pendiente_retiro')
+        self.crear_salida_revision('sin_repuesto', tecnico=tecnico)
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse('econotec:salida_totales'), {
+            'desde': '2026-08-01',
+            'hasta': '2026-08-31',
+        })
+
+        fila = self.ranking_por_tecnico(response)[tecnico.pk]
+        self.assertEqual(fila['resultados']['revision_sin_repuesto'], 1)
+        self.assertEqual((fila['salidas_positivas'], fila['salidas_negativas']), (1, 1))
+        # Puntos 3 − 1 = 2.
+        self.assertEqual(fila['puntos'], 2)
+        self.assertContains(
+            response, '<td>Revisión — No se pudo reparar por falta de repuesto</td><td>−1</td>',
+        )
+
+        self.client.force_login(tecnico)
+        data = self.client.get(reverse('econotec:api_perfil')).json()
+        self.assertEqual(data['salidas_malas'], 1)
+
+    def test_hoja_del_equipo_finalizado_muestra_la_subcategoria_de_revision(self):
+        salida = self.crear_salida_revision('sin_repuesto')
+
+        response = self.client.get(reverse('econotec:salida_imprimir', kwargs={'pk': salida.pk}))
+        self.assertContains(response, '🔎 REVISIÓN — NO SE PUDO REPARAR POR FALTA DE REPUESTO')
+
+        from reportlab.pdfgen.canvas import Canvas
+        textos = []
+        original = Canvas.drawString
+
+        def capturar(canvas, x, y, texto, *args, **kwargs):
+            textos.append(texto)
+            return original(canvas, x, y, texto, *args, **kwargs)
+
+        with patch.object(Canvas, 'drawString', capturar):
+            pdf_response = self.client.get(reverse('econotec:salida_pdf', kwargs={'pk': salida.pk}))
+        self.assertEqual(pdf_response.status_code, 200)
+        self.assertIn('Revisión — No se pudo reparar por falta de repuesto', textos)
 
     def test_observacion_en_equipo_en_revision_avisa_al_admin(self):
         salida = self.crear_salida_revision('equipo_prueba')

@@ -1962,6 +1962,7 @@ class SalidaEquipo(RetencionFactura):
     SUBESTADO_REVISION = [
         ('equipo_prueba', '🧪 Equipo en prueba (test)'),
         ('no_reparable', '❌ No se pudo reparar'),
+        ('sin_repuesto', '📦 No se pudo reparar por falta de repuesto'),
         ('cliente_no_acepta', '🚫 Cliente no quiso reparar'),
     ]
 
@@ -2386,7 +2387,7 @@ class SalidaEquipo(RetencionFactura):
     def sin_reparar_por_retirar(self):
         """¿Quedó sin reparar (también como subcategoría de Revisión) y sigue en la oficina?"""
         estado = self.subestado_revision if self.estado_reparacion == 'revision' else self.estado_reparacion
-        return estado in ('no_reparable', 'cliente_no_acepta') and not self.cliente_ya_retiro
+        return estado in ('no_reparable', 'sin_repuesto', 'cliente_no_acepta') and not self.cliente_ya_retiro
 
     @property
     def en_equipo_prueba(self):
@@ -2676,7 +2677,7 @@ class SalidaEquipo(RetencionFactura):
     # En Revisión con estas subcategorías el valor acordado (o el de revisión
     # anterior) queda en $0; se cobra el valor adicional, si lo agregan, más el
     # domicilio (envío), menos lo ya pagado.
-    SUBESTADOS_REVISION_SIN_VALOR_ACORDADO = ('no_reparable', 'cliente_no_acepta')
+    SUBESTADOS_REVISION_SIN_VALOR_ACORDADO = ('no_reparable', 'sin_repuesto', 'cliente_no_acepta')
 
     @property
     def revision_sin_valor_acordado(self):

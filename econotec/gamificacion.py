@@ -20,6 +20,7 @@ PUNTOS_POR_ESTADO_SALIDA = {
     'retirado': 3,                      # Reparado y retirado por el cliente
     'cliente_no_acepta': 1,             # Cliente no quiso reparar
     'no_reparable': -1,                 # No se pudo reparar
+    'sin_repuesto': -1,                 # Revisión — No se pudo reparar por falta de repuesto
     'garantia': -4,                     # Garantía finalizada
     'garantia_fallos_adicionales': -4,  # Garantía + fallos adicionales
 }
@@ -28,10 +29,11 @@ PUNTOS_VENTA_PRODUCTO = 1
 # «Reacondicionar»: los puntos van al técnico responsable elegido en esa ventana.
 PUNTOS_EQUIPO_REACONDICIONADO = 3
 
-# Revisión es neutra (0), pero su subcategoría «No se pudo reparar» o
-# «Cliente no quiso reparar» cuenta como ese estado. «Equipo de prueba» y
-# las revisiones antiguas sin subcategoría siguen en 0.
-SUBESTADOS_REVISION_CON_PUNTOS = ('no_reparable', 'cliente_no_acepta')
+# Revisión es neutra (0), pero su subcategoría «No se pudo reparar» (también
+# «por falta de repuesto», que vale igual) o «Cliente no quiso reparar» cuenta
+# como ese estado. «Equipo de prueba» y las revisiones antiguas sin
+# subcategoría siguen en 0.
+SUBESTADOS_REVISION_CON_PUNTOS = ('no_reparable', 'sin_repuesto', 'cliente_no_acepta')
 
 
 def estado_para_puntos(estado, subestado_revision=''):

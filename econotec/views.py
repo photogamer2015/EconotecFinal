@@ -5155,6 +5155,12 @@ _RESULTADOS_RANKING = (
         ('revision:no_reparable',),
     ),
     (
+        'revision_sin_repuesto',
+        'Revisión — No se pudo reparar por falta de repuesto',
+        'resta',
+        ('revision:sin_repuesto',),
+    ),
+    (
         'revision_cliente_no_acepta',
         'Revisión — Cliente no quiso reparar',
         'suma',

@@ -369,7 +369,7 @@
         </div>
         <div class="checkbox-item-l {% if salida.estado_reparacion == 'revision' %}activo{% endif %}">
             <span class="check-box">{% if salida.estado_reparacion == 'revision' %}X{% endif %}</span>
-            🔎 REVISIÓN
+            🔎 REVISIÓN{% if salida.estado_reparacion == 'revision' and salida.subestado_revision %} — {{ salida.subestado_revision_texto|upper }}{% endif %}
         </div>
         <div class="checkbox-item-l {% if salida.estado_reparacion == 'reparado_parcial' %}activo{% endif %}">
             <span class="check-box">{% if salida.estado_reparacion == 'reparado_parcial' %}X{% endif %}</span>
