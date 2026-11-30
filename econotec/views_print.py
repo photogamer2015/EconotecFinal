@@ -1823,7 +1823,14 @@ def generar_salida_pdf_bytes(salida):
         else [
             ('pendiente_retiro', 'Reparado — pendiente de retiro'),
             ('retirado', 'Salió de la oficina'),
-            ('revision', 'Revisión'),
+            # En Revisión se muestra la subcategoría elegida, p. ej.
+            # «Revisión — No se pudo reparar por falta de repuesto».
+            (
+                'revision',
+                f'Revisión — {salida.subestado_revision_texto}'
+                if salida.estado_reparacion == 'revision' and salida.subestado_revision
+                else 'Revisión',
+            ),
             ('reparado_parcial', 'Reparado parcialmente'),
             ('no_reparable', 'No se pudo reparar'),
             ('cliente_no_acepta', 'Cliente no quiso reparar'),

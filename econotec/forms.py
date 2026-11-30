@@ -2298,7 +2298,8 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
                     self.add_error(
                         'estado_reparacion',
                         'Elige la Revisión con su subcategoría: Equipo en prueba (test), '
-                        'No se pudo reparar o Cliente no quiso reparar.',
+                        'No se pudo reparar, No se pudo reparar por falta de repuesto '
+                        'o Cliente no quiso reparar.',
                     )
             # Se cobra el valor acordado del equipo + el valor adicional
             # opcional. Una revisión anterior con «valor acordado por

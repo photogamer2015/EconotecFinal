@@ -523,11 +523,12 @@
                 <ul class="revision-subcategorias-ayuda">
                     <li><b>🧪 Equipo en prueba (test):</b> el equipo queda en prueba. Si sigue así 5 días o más, se avisa al admin.</li>
                     <li><b>❌ No se pudo reparar:</b> se revisó el equipo y no se pudo reparar. El valor acordado queda en $0.</li>
+                    <li><b>📦 No se pudo reparar por falta de repuesto:</b> se revisó el equipo y no se pudo reparar porque no hay repuesto. El valor acordado queda en $0.</li>
                     <li><b>🚫 Cliente no quiso reparar:</b> se revisó el equipo y el cliente decidió no repararlo. El valor acordado queda en $0.</li>
                 </ul>
                 <small style="display:block; color:#856404; font-weight:700; line-height:1.35;">
                     En Equipo en prueba (test) se cobra el valor acordado del equipo y, si agregas un valor adicional, se suma.
-                    En No se pudo reparar y Cliente no quiso reparar el valor acordado queda en $0: se cobra el valor adicional, si lo agregas (por ejemplo, el mantenimiento), más el envío a domicilio si lo tiene, menos lo que el cliente ya pagó.
+                    En No se pudo reparar (también por falta de repuesto) y Cliente no quiso reparar el valor acordado queda en $0: se cobra el valor adicional, si lo agregas (por ejemplo, el mantenimiento), más el envío a domicilio si lo tiene, menos lo que el cliente ya pagó.
                     Al guardar se avisa al admin.
                 </small>
                 {% if salida and salida.estado_reparacion == 'revision' and salida.valor_acordado_revision is not None %}
@@ -903,7 +904,8 @@
             // No se pudo / Cliente no quiso reparar: el valor acordado (o el de
             // revisión anterior) queda en $0; se cobra adicional + domicilio.
             var revisionSinValorAcordado = v === 'revision'
-                && (subRevision === 'no_reparable' || subRevision === 'cliente_no_acepta');
+                && (subRevision === 'no_reparable' || subRevision === 'sin_repuesto'
+                    || subRevision === 'cliente_no_acepta');
             var notaValorRevisionAnterior = document.getElementById('nota-valor-revision-anterior');
             if (notaValorRevisionAnterior) {
                 notaValorRevisionAnterior.style.display = revisionSinValorAcordado ? 'none' : 'block';

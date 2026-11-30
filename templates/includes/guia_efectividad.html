@@ -30,7 +30,7 @@
                 </tr>
                 <tr class="resta">
                     <td><span class="efecto-icono resta" aria-hidden="true">−</span> Restan</td>
-                    <td>{{ resumen.resultados.no_reparable }} no se pudo + {{ resumen.resultados.garantia }} garantía + {{ resumen.resultados.garantia_fallos_adicionales }} garantía con fallos{% if resumen.resultados.revision_no_reparable %} + {{ resumen.resultados.revision_no_reparable }} no se pudo en revisión{% endif %}</td>
+                    <td>{{ resumen.resultados.no_reparable }} no se pudo + {{ resumen.resultados.garantia }} garantía + {{ resumen.resultados.garantia_fallos_adicionales }} garantía con fallos{% if resumen.resultados.revision_no_reparable %} + {{ resumen.resultados.revision_no_reparable }} no se pudo en revisión{% endif %}{% if resumen.resultados.revision_sin_repuesto %} + {{ resumen.resultados.revision_sin_repuesto }} sin repuesto en revisión{% endif %}</td>
                     <td><b>{{ resumen.salidas_negativas }}</b></td>
                 </tr>
                 <tr class="neutro">
