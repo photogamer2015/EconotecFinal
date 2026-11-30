@@ -1,0 +1,176 @@
+{% comment %}
+Ventana «¿Está seguro?» para eliminar productos del inventario.
+Cualquier <form data-confirmar-eliminar data-producto="..." data-codigo="..."> la abre
+en lugar de enviarse directo; el formulario solo se envía al pulsar «Sí, eliminar».
+{% endcomment %}
+<style>
+    .inv-confirm {
+        position: fixed;
+        inset: 0;
+        z-index: 6000;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: rgba(17, 24, 39, 0.55);
+        backdrop-filter: blur(2px);
+    }
+    .inv-confirm.show { display: flex; animation: invConfirmFade .14s ease-out; }
+    .inv-confirm-box {
+        width: min(100%, 420px);
+        border-radius: 16px;
+        background: var(--card-bg, #fff);
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
+        padding: 26px 24px 22px;
+        text-align: center;
+        animation: invConfirmPop .16s ease-out;
+    }
+    .inv-confirm-icon {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #fee2e2;
+        color: #b91c1c;
+        font-size: 26px;
+        font-weight: 900;
+    }
+    .inv-confirm-box h3 {
+        margin: 0 0 8px;
+        color: var(--text-main, #111827);
+        font-size: 20px;
+        font-weight: 900;
+        line-height: 1.2;
+    }
+    .inv-confirm-box p {
+        margin: 0;
+        color: var(--text-muted, #6b7280);
+        font-size: 14px;
+        line-height: 1.45;
+        font-weight: 650;
+    }
+    .inv-confirm-producto {
+        margin: 14px 0 4px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--hover-bg, #f3f4f6);
+        text-align: left;
+    }
+    .inv-confirm-producto strong {
+        display: block;
+        color: var(--text-main, #111827);
+        font-size: 14px;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+    .inv-confirm-producto small {
+        display: block;
+        margin-top: 2px;
+        color: var(--text-muted, #6b7280);
+        font-size: 12px;
+        font-weight: 800;
+    }
+    .inv-confirm-aviso { margin-top: 10px !important; font-size: 12px !important; }
+    .inv-confirm-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 20px;
+    }
+    .inv-confirm-actions button {
+        min-height: 44px;
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 850;
+        cursor: pointer;
+    }
+    .inv-confirm-si { background: #dc2626; border: 1px solid #dc2626; color: #fff; }
+    .inv-confirm-si:hover, .inv-confirm-si:focus-visible { background: #b91c1c; }
+    .inv-confirm-no {
+        background: var(--card-bg, #fff);
+        border: 1px solid var(--border-color, #d1d5db);
+        color: var(--text-main, #111827);
+    }
+    .inv-confirm-no:hover, .inv-confirm-no:focus-visible { background: var(--hover-bg, #f3f4f6); }
+    @keyframes invConfirmFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes invConfirmPop { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (max-width: 420px) {
+        .inv-confirm-actions { grid-template-columns: 1fr; }
+    }
+</style>
+
+<div class="inv-confirm" id="invConfirmEliminar" role="alertdialog" aria-modal="true"
+     aria-labelledby="invConfirmTitulo" aria-describedby="invConfirmTexto" aria-hidden="true">
+    <div class="inv-confirm-box">
+        <div class="inv-confirm-icon" aria-hidden="true">!</div>
+        <h3 id="invConfirmTitulo">¿Está seguro que desea eliminar?</h3>
+        <p id="invConfirmTexto">Este producto se quitará del inventario.</p>
+        <div class="inv-confirm-producto">
+            <strong id="invConfirmProducto">—</strong>
+            <small id="invConfirmCodigo">—</small>
+        </div>
+        <p class="inv-confirm-aviso">Esta acción no se puede deshacer.</p>
+        <div class="inv-confirm-actions">
+            <button type="button" class="inv-confirm-no" id="invConfirmNo">No, cancelar</button>
+            <button type="button" class="inv-confirm-si" id="invConfirmSi">Sí, eliminar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var modal = document.getElementById('invConfirmEliminar');
+        if (!modal) return;
+        var producto = document.getElementById('invConfirmProducto');
+        var codigo = document.getElementById('invConfirmCodigo');
+        var botonSi = document.getElementById('invConfirmSi');
+        var botonNo = document.getElementById('invConfirmNo');
+        var formPendiente = null;
+        var focoAnterior = null;
+
+        function abrir(form) {
+            formPendiente = form;
+            focoAnterior = document.activeElement;
+            producto.textContent = form.getAttribute('data-producto') || 'Producto';
+            codigo.textContent = form.getAttribute('data-codigo') || '';
+            modal.classList.add('show');
+            modal.setAttribute('aria-hidden', 'false');
+            botonNo.focus();
+        }
+
+        function cerrar() {
+            modal.classList.remove('show');
+            modal.setAttribute('aria-hidden', 'true');
+            formPendiente = null;
+            if (focoAnterior && focoAnterior.focus) focoAnterior.focus();
+        }
+
+        document.querySelectorAll('form[data-confirmar-eliminar]').forEach(function (form) {
+            form.addEventListener('submit', function (event) {
+                if (form.dataset.confirmado === '1') return;
+                event.preventDefault();
+                abrir(form);
+            });
+        });
+
+        botonSi.addEventListener('click', function () {
+            if (!formPendiente) return;
+            var form = formPendiente;
+            form.dataset.confirmado = '1';
+            botonSi.disabled = true;
+            botonSi.textContent = 'Eliminando…';
+            form.submit();
+        });
+        botonNo.addEventListener('click', cerrar);
+        modal.addEventListener('click', function (event) {
+            if (event.target === modal) cerrar();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && modal.classList.contains('show')) cerrar();
+        });
+    })();
+</script>

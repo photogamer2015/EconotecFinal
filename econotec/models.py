@@ -258,9 +258,30 @@ class InventarioItem(models.Model):
                 return codigo
         return f'INV-{uuid.uuid4().hex[:12].upper()}'
 
+    def sincronizar_estado_con_stock(self):
+        """Sin unidades no se puede vender: el producto queda «No disponible»
+        (causa Agotado). Al reponer stock, si estaba agotado vuelve a
+        «Disponible». Otras causas (defectuoso, obsoleto, bajo pedido) las
+        decide la persona y no se tocan. Devuelve True si cambió algo."""
+        antes = (self.estado, self.causa_no_disponible)
+        if (self.cantidad or 0) <= 0:
+            if self.estado != 'no_disponible':
+                self.estado = 'no_disponible'
+                self.causa_no_disponible = 'agotado'
+            elif not self.causa_no_disponible:
+                self.causa_no_disponible = 'agotado'
+        elif self.estado == 'no_disponible' and self.causa_no_disponible in ('agotado', ''):
+            self.estado = 'disponible'
+            self.causa_no_disponible = ''
+        return antes != (self.estado, self.causa_no_disponible)
+
     def save(self, *args, **kwargs):
         if not self.codigo:
             self.codigo = self._generar_codigo_unico()
+        if self.sincronizar_estado_con_stock():
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'estado', 'causa_no_disponible'}
         super().save(*args, **kwargs)
 
     def __str__(self):

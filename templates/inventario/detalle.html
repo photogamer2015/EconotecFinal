@@ -176,7 +176,8 @@
         .inventario-detalle-hero h2 {
             font-size: 24px;
         }
-        .inventario-detalle-actions .btn {
+        .inventario-detalle-actions .btn,
+        .inventario-detalle-actions form {
             width: 100%;
             display: inline-flex;
             justify-content: center;
@@ -238,6 +239,15 @@
                 <a href="{% url 'econotec:inventario_qr_imprimir' codigo=item.codigo %}" class="btn btn-primary" target="_blank" rel="noopener">Imprimir QR</a>
                 {% if puede_gestionar_inventario %}
                     <a href="{% url 'econotec:inventario_editar' codigo=item.codigo %}" class="btn btn-secondary">Editar producto</a>
+                    <form method="post"
+                          action="{% url 'econotec:inventario_eliminar' codigo=item.codigo %}"
+                          data-confirmar-eliminar
+                          data-producto="{{ item.producto }}"
+                          data-codigo="{{ item.codigo }}"
+                          style="margin: 0;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger">Eliminar</button>
+                    </form>
                 {% endif %}
                 <a href="{{ inv_urls.tabla }}" class="btn btn-secondary">Volver a tabla</a>
             </div>
@@ -331,4 +341,5 @@
         updateDisabled(initialValue);
     })();
 </script>
+{% if puede_gestionar_inventario %}{% include 'inventario/_confirmar_eliminar.html' %}{% endif %}
 {% endblock %}

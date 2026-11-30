@@ -340,9 +340,15 @@
         </a>
 
         <a href="#" class="card-box inventario-card categoria-link" style="border-left-color: #db2777;" data-target-template="{{ categoria_urls.otros_equipos_materiales }}">
+            {% if linea.slug == 'reacondicionado' %}
             <img src="{% static 'inventario/otros-equipos-materiales.png' %}" alt="Otros equipos y materiales" class="inventario-photo">
             <div class="inventario-content">
                 <h3>Otros equipos/materiales</h3>
+            {% else %}
+            <img src="{% static 'inventario/venta-productos.jpg' %}" alt="Venta de productos: cables y accesorios" class="inventario-photo">
+            <div class="inventario-content">
+                <h3>Venta de productos</h3>
+            {% endif %}
             </div>
         </a>
     </div>

@@ -1302,8 +1302,9 @@ class VentasTests(TestCase):
         self.assertContains(response, 'Celular')
         self.assertContains(response, 'Tablet')
         self.assertContains(response, 'Mando')
-        self.assertContains(response, 'Otros equipos/materiales')
-        self.assertContains(response, 'inventario/otros-equipos-materiales.png')
+        self.assertContains(response, 'Venta de productos')
+        self.assertNotContains(response, 'Otros equipos/materiales')
+        self.assertContains(response, 'inventario/venta-productos.jpg')
         self.assertContains(
             response,
             reverse('econotec:inventario_categoria', kwargs={
@@ -1311,7 +1312,58 @@ class VentasTests(TestCase):
                 'categoria': 'otros-equipos-materiales',
             }),
         )
-        self.assertNotContains(response, 'Venta de Producto')
+
+    def test_inventario_reacondicionado_conserva_otros_equipos_materiales(self):
+        response = self.client.get(reverse('econotec:inventario_reacondicionado'))
+        self.assertContains(response, 'Otros equipos/materiales')
+        self.assertNotContains(response, 'Venta de productos')
+
+    def _crear_item_stock(self, cantidad, **extra):
+        datos = dict(
+            linea='producto', sede='guayaquil', categoria='otros-equipos-materiales',
+            tipo='otros-equipos-materiales', producto='Banda de motor', marca='X',
+            modelo='Y', cantidad=cantidad, ubicacion='guayaquil_norte',
+        )
+        datos.update(extra)
+        return InventarioItem.objects.create(**datos)
+
+    def test_inventario_sin_stock_queda_no_disponible(self):
+        item = self._crear_item_stock(0)
+        self.assertEqual(item.estado, 'no_disponible')
+        self.assertEqual(item.causa_no_disponible, 'agotado')
+
+        item.cantidad = 3
+        item.save(update_fields=['cantidad', 'actualizado'])
+        item.refresh_from_db()
+        self.assertEqual(item.estado, 'disponible')
+        self.assertEqual(item.causa_no_disponible, '')
+
+        item.cantidad = 0
+        item.save(update_fields=['cantidad', 'actualizado'])
+        item.refresh_from_db()
+        self.assertEqual(item.estado, 'no_disponible')
+        self.assertEqual(item.causa_no_disponible, 'agotado')
+
+    def test_inventario_reponer_stock_no_toca_otras_causas(self):
+        item = self._crear_item_stock(2, estado='no_disponible', causa_no_disponible='defectuoso')
+        item.refresh_from_db()
+        self.assertEqual(item.estado, 'no_disponible')
+        self.assertEqual(item.causa_no_disponible, 'defectuoso')
+
+    def test_inventario_tabla_muestra_no_disponible_y_confirmacion(self):
+        item = self._crear_item_stock(0)
+        response = self.client.get(reverse('econotec:inventario_tabla', kwargs={
+            'sede': 'guayaquil',
+            'categoria': 'otros-equipos-materiales',
+            'tipo': 'otros-equipos-materiales',
+        }))
+        self.assertNotContains(response, 'Sin stock')
+        self.assertContains(response, 'No disponible')
+        self.assertContains(response, 'data-confirmar-eliminar')
+        self.assertContains(response, '¿Está seguro que desea eliminar?')
+        self.assertNotContains(response, "return confirm(")
+        detalle = self.client.get(reverse('econotec:inventario_detalle_item', args=[item.codigo]))
+        self.assertContains(detalle, 'data-confirmar-eliminar')
 
     def test_inventario_otros_equipos_materiales_usa_flujo_completo(self):
         categoria_url = reverse('econotec:inventario_categoria', kwargs={
@@ -1335,7 +1387,7 @@ class VentasTests(TestCase):
         formulario = self.client.get(registrar_url)
         self.assertEqual(formulario.status_code, 200)
         self.assertContains(formulario, 'Ingresar')
-        self.assertContains(formulario, 'Otros equipos/materiales')
+        self.assertContains(formulario, 'Venta de productos')
         self.assertContains(formulario, 'Producto')
         self.assertContains(formulario, 'Ubicación')
 
@@ -1421,7 +1473,7 @@ class VentasTests(TestCase):
         self.assertContains(response, 'Acción')
         self.assertNotContains(response, 'Marca / Modelo')
         self.assertContains(response, 'Observación')
-        self.assertContains(response, 'Sin registros todavía para PC en Guayaquil.')
+        self.assertContains(response, 'Todavía no hay productos en PC — Guayaquil.')
 
     def test_inventario_tabla_filtra_por_texto_estado_y_ubicacion(self):
         item_norte = InventarioItem.objects.create(

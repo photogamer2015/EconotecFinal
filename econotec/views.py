@@ -1100,10 +1100,11 @@ INVENTARIO_CATEGORIAS = {
             ('mando', 'Mando'),
         ),
     },
+    # El slug se conserva (direcciones y registros viejos); solo cambia el nombre.
     'otros-equipos-materiales': {
-        'nombre': 'Otros equipos/materiales',
+        'nombre': 'Venta de productos',
         'tipos': (
-            ('otros-equipos-materiales', 'Otros equipos/materiales'),
+            ('otros-equipos-materiales', 'Venta de productos'),
         ),
     },
 }
@@ -1111,8 +1112,15 @@ INVENTARIO_CATEGORIAS = {
 
 # El inventario reacondicionado no se divide por tipo: cada categoría tiene una
 # sola tabla (Impresora, Computadora, Consola...), sin láser/inyección ni PC/laptops.
+# En reacondicionado la última categoría sigue llamándose «Otros equipos/materiales».
+INVENTARIO_NOMBRES_REACONDICIONADO = {
+    'otros-equipos-materiales': 'Otros equipos/materiales',
+}
 INVENTARIO_CATEGORIAS_REACONDICIONADO = {
-    slug: {'nombre': info['nombre'], 'tipos': ((slug, info['nombre']),)}
+    slug: {
+        'nombre': INVENTARIO_NOMBRES_REACONDICIONADO.get(slug, info['nombre']),
+        'tipos': ((slug, INVENTARIO_NOMBRES_REACONDICIONADO.get(slug, info['nombre'])),),
+    }
     for slug, info in INVENTARIO_CATEGORIAS.items()
 }
 
@@ -1401,6 +1409,10 @@ def inventario_tabla(request, sede, categoria, tipo, linea='producto'):
         item.qr_data_uri = _inventario_item_contexto(request, item, box_size=3)['qr_data_uri']
 
     items_bajo_stock = [item for item in items_filtrados if item.cantidad == 1]
+    unidades_disponibles = sum(
+        item.cantidad for item in items_filtrados if item.estado == 'disponible'
+    )
+    total_no_disponibles = sum(1 for item in items_filtrados if item.estado == 'no_disponible')
     for item in items_bajo_stock:
         item.detalle_url = reverse('econotec:inventario_detalle_item', kwargs={'codigo': item.codigo})
     notificados_ids = set()
@@ -1428,6 +1440,8 @@ def inventario_tabla(request, sede, categoria, tipo, linea='producto'):
         'puede_gestionar_inventario': _puede_gestionar_inventario(request.user),
         'puede_notificar_admin_inventario': _puede_notificar_admin_inventario(request.user),
         'items_bajo_stock': items_bajo_stock,
+        'unidades_disponibles': unidades_disponibles,
+        'total_no_disponibles': total_no_disponibles,
         'filtro_q': listado['filtro_q'],
         'estado_filtro': listado['estado_filtro'],
         'ubicacion_filtro': listado['ubicacion_filtro'],

@@ -213,9 +213,56 @@
     .inventario-empty-row {
         text-align: center;
         color: var(--text-muted);
-        padding: 34px 18px;
+        padding: 40px 18px;
         white-space: normal;
         font-weight: 750;
+    }
+    .inventario-empty-row strong {
+        display: block;
+        color: var(--text-main);
+        font-size: 15px;
+        margin-bottom: 4px;
+    }
+    .inventario-empty-row span {
+        display: block;
+        font-size: 13px;
+    }
+    .inventario-empty-row .btn {
+        display: inline-flex;
+        margin-top: 14px;
+        min-height: 40px;
+        align-items: center;
+        font-weight: 850;
+    }
+    .inventory-overview.inventario-overview-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .inventario-overview-4 strong em {
+        font-style: normal;
+        font-size: 16px;
+        color: var(--text-muted);
+        font-weight: 600;
+    }
+    .inventario-metric-ok strong { color: #15803d; }
+    .inventario-metric-danger strong { color: #b91c1c; }
+    .inventario-table-card tbody tr {
+        transition: background-color .12s ease;
+    }
+    .inventario-table-card tbody tr:hover {
+        background: var(--hover-bg);
+    }
+    .inventario-row-off td:not(:last-child) {
+        opacity: .62;
+    }
+    @media (max-width: 1100px) {
+        .inventory-overview.inventario-overview-4 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 480px) {
+        .inventory-overview.inventario-overview-4 {
+            grid-template-columns: 1fr;
+        }
     }
     .inventario-code-cell {
         display: flex;
@@ -484,7 +531,7 @@
     <a href="{% url 'econotec:bienvenida' %}">Inicio</a> /
     <a href="{{ inv_urls.inicio }}">Inventario</a> /
     <a href="{{ inv_urls.menu }}">{{ linea.nombre }}</a> /
-    {{ sede_label }} / {{ categoria.nombre }} / {{ tipo.nombre }}
+    {{ sede_label }} / {{ categoria.nombre }}{% if tipo.nombre != categoria.nombre %} / {{ tipo.nombre }}{% endif %}
 </div>
 
 <div class="inventario-tabla-wrap">
@@ -498,7 +545,7 @@
             {% if linea.slug == 'reacondicionado' %}<span class="inventario-tag">🔧 {{ linea.corto }}</span>{% endif %}
             <span class="inventario-tag">{{ sede_label }}</span>
             <span class="inventario-tag">{{ categoria.nombre }}</span>
-            <span class="inventario-tag">{{ tipo.nombre }}</span>
+            {% if tipo.nombre != categoria.nombre %}<span class="inventario-tag">{{ tipo.nombre }}</span>{% endif %}
         </div>
     </div>
 
@@ -507,7 +554,7 @@
             📊 Exportar Excel
         </a>
         <a href="{{ inv_urls.registrar }}" class="btn btn-primary">
-            + Ingresar equipo
+            + Registrar producto
         </a>
         {% if tiene_subtipos %}
             <a href="{{ inv_urls.categoria }}" class="btn btn-secondary">
@@ -520,21 +567,26 @@
         {% endif %}
     </div>
 
-    <section class="inventory-overview" aria-label="Resumen del inventario">
+    <section class="inventory-overview inventario-overview-4" aria-label="Resumen del inventario">
         <div class="inventory-metric">
-            <span>Catálogo de este tipo</span>
-            <strong>{{ total_general }}</strong>
-            <small>Productos registrados en {{ sede_label }}</small>
+            <span>Productos</span>
+            <strong>{% if filtros_activos %}{{ total_filtrado }}<em> / {{ total_general }}</em>{% else %}{{ total_general }}{% endif %}</strong>
+            <small>{% if filtros_activos %}Resultados de los filtros actuales{% else %}Registrados en {{ sede_label }}{% endif %}</small>
         </div>
-        <div class="inventory-metric">
-            <span>En este listado</span>
-            <strong>{{ total_filtrado }}</strong>
-            <small>{% if filtros_activos %}Resultados de los filtros actuales{% else %}Todos los productos del catálogo{% endif %}</small>
+        <div class="inventory-metric inventario-metric-ok">
+            <span>Unidades disponibles</span>
+            <strong>{{ unidades_disponibles }}</strong>
+            <small>Listas para vender</small>
         </div>
         <div class="inventory-metric{% if items_bajo_stock %} inventory-metric-alert{% endif %}">
             <span>Última unidad</span>
             <strong>{{ items_bajo_stock|length }}</strong>
-            <small>Productos con 1 unidad en el listado</small>
+            <small>Productos con 1 sola unidad</small>
+        </div>
+        <div class="inventory-metric{% if total_no_disponibles %} inventario-metric-danger{% endif %}">
+            <span>No disponibles</span>
+            <strong>{{ total_no_disponibles }}</strong>
+            <small>Agotados o fuera de venta</small>
         </div>
     </section>
 
@@ -632,7 +684,7 @@
                 </thead>
                 <tbody>
                     {% for item in items %}
-                        <tr>
+                        <tr{% if item.estado == 'no_disponible' %} class="inventario-row-off"{% endif %}>
                             <td>
                                 <div class="inventario-code-cell">
                                     <button type="button"
@@ -666,7 +718,7 @@
                             <td>
                                 <span class="inventory-quantity{% if item.cantidad == 0 %} is-empty{% elif item.cantidad == 1 %} is-low{% endif %}">{{ item.cantidad }}</span>
                                 {% if item.cantidad == 0 %}
-                                    <span class="inventory-stock-label">Sin stock</span>
+                                    <span class="inventory-stock-label">No disponible</span>
                                 {% elif item.cantidad == 1 %}
                                     <span class="inventario-low-stock-pill">Solo queda 1</span>
                                 {% endif %}
@@ -686,7 +738,9 @@
                                         <a href="{% url 'econotec:inventario_editar' codigo=item.codigo %}" class="btn btn-secondary">Editar</a>
                                         <form method="post"
                                               action="{% url 'econotec:inventario_eliminar' codigo=item.codigo %}"
-                                              onsubmit="return confirm('¿Eliminar este producto del inventario? Esta acción no se puede deshacer.');">
+                                              data-confirmar-eliminar
+                                              data-producto="{{ item.producto }}"
+                                              data-codigo="{{ item.codigo }}">
                                             {% csrf_token %}
                                             <button type="submit" class="btn btn-danger">Eliminar</button>
                                         </form>
@@ -698,9 +752,12 @@
                         <tr>
                             <td colspan="{% if puede_gestionar_inventario %}10{% else %}9{% endif %}" class="inventario-empty-row">
                                 {% if filtros_activos %}
-                                    No hay productos con esos filtros en {{ tipo.nombre }} — {{ sede_label }}.
+                                    <strong>No hay productos con esos filtros.</strong>
+                                    <span>Prueba con otra palabra o <a href="{{ inv_urls.tabla }}">limpia los filtros</a>.</span>
                                 {% else %}
-                                    Sin registros todavía para {{ tipo.nombre }} en {{ sede_label }}.
+                                    <strong>Todavía no hay productos en {{ tipo.nombre }} — {{ sede_label }}.</strong>
+                                    <span>Registra el primero y aparecerá aquí con su código QR.</span>
+                                    <a href="{{ inv_urls.registrar }}" class="btn btn-primary">+ Registrar producto</a>
                                 {% endif %}
                             </td>
                         </tr>
@@ -770,4 +827,5 @@
         });
     })();
 </script>
+{% if puede_gestionar_inventario %}{% include 'inventario/_confirmar_eliminar.html' %}{% endif %}
 {% endblock %}
