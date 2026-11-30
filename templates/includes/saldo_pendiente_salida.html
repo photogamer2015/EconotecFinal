@@ -4,6 +4,10 @@
 {% asesoras_salida_opciones as opciones_asesoras_salida %}
 {{ opciones_asesoras_salida|json_script:"asesoras-salida-datos" }}
 <style>
+    /* Oculta desde el primer pintado: el estilo .bodegaje-modal llega más abajo en
+       base.html y, mientras carga la página, la ventana se veía un instante sin formato.
+       Al abrirla, el JS le pone display:flex en línea, que manda sobre esta regla. */
+    #saldo-modal { display: none; }
     .saldo-swal-actions { flex-wrap: wrap; gap: 4px; }
     .saldo-factura-datos { display: none; }
     .saldo-ayuda { margin: 4px 0 0; font-size: 12px; }
