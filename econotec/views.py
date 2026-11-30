@@ -5155,18 +5155,19 @@ _RESULTADOS_RANKING = (
         ('revision:no_reparable',),
     ),
     (
-        'revision_sin_repuesto',
-        'Revisión — No se pudo reparar por falta de repuesto',
-        'resta',
-        ('revision:sin_repuesto',),
-    ),
-    (
         'revision_cliente_no_acepta',
         'Revisión — Cliente no quiso reparar',
         'suma',
         ('revision:cliente_no_acepta',),
     ),
     ('revision', 'Revisión — Equipo en prueba (test)', 'neutro', ('revision',)),
+    # Falta de repuesto: no suma ni resta, pero se ve aparte en cada técnico.
+    (
+        'revision_sin_repuesto',
+        'Revisión — No se pudo reparar por falta de repuesto',
+        'neutro',
+        ('revision:sin_repuesto',),
+    ),
     ('cortesia', 'Cortesía', 'neutro', ('cortesia',)),
     ('chatarrerizacion', 'Chatarrización', 'neutro', ('chatarrerizacion',)),
 )
@@ -5192,11 +5193,13 @@ _ETIQUETA_POR_RESULTADO = {
 
 
 def _estado_ranking(salida):
-    """Clave de _RESULTADO_POR_ESTADO: en Revisión con «No se pudo reparar» o
-    «Cliente no quiso reparar» se cuenta aparte (revision:<subcategoría>);
-    Equipo de prueba y las revisiones sin subcategoría quedan en 'revision'."""
-    if estado_para_puntos(salida.estado_reparacion, salida.subestado_revision) != salida.estado_reparacion:
-        return f'revision:{salida.subestado_revision}'
+    """Clave de _RESULTADO_POR_ESTADO: en Revisión con «No se pudo reparar»,
+    «No se pudo reparar por falta de repuesto» o «Cliente no quiso reparar»
+    se cuenta aparte (revision:<subcategoría>); Equipo de prueba y las
+    revisiones sin subcategoría quedan en 'revision'."""
+    clave_revision = f'revision:{salida.subestado_revision}'
+    if salida.estado_reparacion == 'revision' and clave_revision in _RESULTADO_POR_ESTADO:
+        return clave_revision
     return salida.estado_reparacion
 
 

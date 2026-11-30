@@ -3921,9 +3921,8 @@ class VentasTests(TestCase):
             [[parte['clave'] for parte in grupo['partes']] for grupo in fila['grupos']],
             [
                 ['reparado', 'cliente_no_acepta', 'revision_cliente_no_acepta'],
-                ['garantia', 'garantia_fallos_adicionales', 'no_reparable', 'revision_no_reparable',
-                 'revision_sin_repuesto'],
-                ['revision', 'cortesia', 'chatarrerizacion'],
+                ['garantia', 'garantia_fallos_adicionales', 'no_reparable', 'revision_no_reparable'],
+                ['revision', 'revision_sin_repuesto', 'cortesia', 'chatarrerizacion'],
             ],
         )
         # (2 reparados + 1 cliente no quiso) ÷ (3 que suman + 2 garantías
@@ -4281,7 +4280,7 @@ class VentasTests(TestCase):
             'Cuenta exclusivamente al <b>técnico que reparó registrado en la salida</b>',
             'Las garantías se cuentan al técnico registrado en la salida de la garantía.',
             '<b>Restan:</b> Garantía finalizada, Garantía + fallos adicionales y No se pudo reparar, también cuando es la subcategoría de una Revisión.',
-            '<b>No afectan:</b> Revisión — Equipo en prueba (test), Cortesía y Chatarrización.',
+            '<b>No afectan:</b> Revisión — Equipo en prueba (test), Revisión — No se pudo reparar por falta de repuesto, Cortesía y Chatarrización.',
             '14 reparados, 2 que el cliente no quiso reparar, 1 garantía y 1 que no se pudo reparar dan (14 + 2) ÷ 18 = <b>88,9 %</b>',
             'Puntos y niveles',
             '<td>Finalizado y reparado (en espera de retiro o retirado)</td><td>+3</td>',
@@ -12746,7 +12745,6 @@ class VentasTests(TestCase):
             'retirado': 3,
             'cliente_no_acepta': 1,
             'no_reparable': -1,
-            'sin_repuesto': -1,
             'garantia': -4,
             'garantia_fallos_adicionales': -4,
         })
@@ -13024,7 +13022,7 @@ class VentasTests(TestCase):
         aviso = NotificacionRevisionAdmin.objects.get(salida=salida)
         self.assertIn('en Revisión — No se pudo reparar por falta de repuesto', aviso.mensaje)
 
-    def test_revision_sin_repuesto_resta_como_no_se_pudo_reparar(self):
+    def test_revision_sin_repuesto_no_suma_ni_resta_y_sale_en_el_tecnico(self):
         tecnico = self.crear_tecnico_ranking('SinRepuestoRanking')
         self.crear_salida_ranking(tecnico, date(2026, 8, 10), 'pendiente_retiro')
         self.crear_salida_revision('sin_repuesto', tecnico=tecnico)
@@ -13037,16 +13035,24 @@ class VentasTests(TestCase):
 
         fila = self.ranking_por_tecnico(response)[tecnico.pk]
         self.assertEqual(fila['resultados']['revision_sin_repuesto'], 1)
-        self.assertEqual((fila['salidas_positivas'], fila['salidas_negativas']), (1, 1))
-        # Puntos 3 − 1 = 2.
-        self.assertEqual(fila['puntos'], 2)
+        self.assertEqual(fila['resultados']['revision'], 0)
+        self.assertEqual(
+            (fila['salidas_positivas'], fila['salidas_negativas'], fila['salidas_neutras']), (1, 0, 1),
+        )
+        # Solo cuenta el reparado: 3 puntos y 100 % de efectividad.
+        self.assertEqual(fila['puntos'], 3)
+        self.assertEqual(fila['efectividad'], 100.0)
+        neutros = next(grupo for grupo in fila['grupos'] if grupo['efecto'] == 'neutro')
+        parte = next(p for p in neutros['partes'] if p['clave'] == 'revision_sin_repuesto')
+        self.assertEqual((parte['cantidad'], parte['puntos']), (1, 0))
+        self.assertContains(response, '<span>Revisión — No se pudo reparar por falta de repuesto</span>')
         self.assertContains(
-            response, '<td>Revisión — No se pudo reparar por falta de repuesto</td><td>−1</td>',
+            response, '<td>Revisión — No se pudo reparar por falta de repuesto</td><td>0</td>',
         )
 
         self.client.force_login(tecnico)
         data = self.client.get(reverse('econotec:api_perfil')).json()
-        self.assertEqual(data['salidas_malas'], 1)
+        self.assertEqual(data['salidas_malas'], 0)
 
     def test_hoja_del_equipo_finalizado_muestra_la_subcategoria_de_revision(self):
         salida = self.crear_salida_revision('sin_repuesto')
