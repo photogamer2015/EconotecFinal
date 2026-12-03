@@ -408,6 +408,10 @@ def _crear_o_actualizar_salida(request, ingreso, estado_rep):
     escritorio. El técnico solo declara el resultado técnico.
     """
     positiva = (estado_rep == 'pendiente_retiro')
+    # Un equipo de garantía reparado termina como «Garantía finalizada»
+    # (resta puntos), igual que en el formulario de Salidas.
+    if positiva and ingreso.es_ingreso_garantia:
+        estado_rep = 'garantia'
     salida = getattr(ingreso, 'salida', None)
 
     if salida is None:

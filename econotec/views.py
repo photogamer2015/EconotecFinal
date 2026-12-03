@@ -2502,10 +2502,14 @@ def ingreso_editar(request, pk):
                 if salida_existente is None:
                     # Calcular saldo pendiente para sugerir el valor final
                     saldo = ingreso.diferencia
+                    estado_salida_auto = datos_salida['estado_reparacion']
+                    # Un equipo de garantía reparado termina como «Garantía finalizada».
+                    if estado_salida_auto == 'pendiente_retiro' and ingreso.es_ingreso_garantia:
+                        estado_salida_auto = 'garantia'
                     salida_auto = SalidaEquipo.objects.create(
                         ingreso=ingreso,
                         fecha_salida=date.today(),
-                        estado_reparacion=datos_salida['estado_reparacion'],
+                        estado_reparacion=estado_salida_auto,
                         cliente_recibe_conforme=datos_salida['cliente_recibe_conforme'],
                         valor_final_cobrado=saldo if saldo > 0 else 0,
                         metodo_pago_final='efectivo' if saldo > 0 else 'sin_pago',
@@ -2519,7 +2523,9 @@ def ingreso_editar(request, pk):
                         salida=salida_auto,
                         dedupe_key=f'salida:{salida_auto.pk}:creada',
                     )
-                    if subestado == 'con_solucion':
+                    if estado_salida_auto == 'garantia':
+                        etiqueta = 'Garantía finalizada'
+                    elif subestado == 'con_solucion':
                         etiqueta = 'Con solución — cliente conforme'
                     elif subestado == 'sin_solucion':
                         etiqueta = 'Sin solución — no se pudo reparar'

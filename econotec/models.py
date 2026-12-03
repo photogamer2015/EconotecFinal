@@ -1535,6 +1535,16 @@ class IngresoEquipo(RetencionFactura):
         return salida.cliente_ya_retiro or salida.estado_reparacion == 'retirado'
 
     @property
+    def es_ingreso_garantia(self):
+        """¿Este ingreso es la garantía de otro equipo? Su salida reparada
+        debe quedar como «Garantía finalizada», no como reparado."""
+        return bool(
+            self.estado == 'garantia'
+            or self.equipo_garantia_id
+            or (self.equipo_garantia_manual or '').strip()
+        )
+
+    @property
     def equipo_garantia_referencia(self):
         if self.equipo_garantia_id and self.equipo_garantia:
             return self.equipo_garantia.codigo_equipo
