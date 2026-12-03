@@ -9,6 +9,7 @@ Mapea fielmente la hoja "SOLICITUD DE INGRESO" de Econotec:
 - Y suma una "Salida de equipo" con estado del trabajo realizado
 """
 from datetime import date, time, timedelta
+import re
 from decimal import Decimal, ROUND_HALF_UP
 import uuid
 
@@ -1544,6 +1545,38 @@ class IngresoEquipo(RetencionFactura):
             or (self.equipo_garantia_manual or '').strip()
         )
 
+    # Código de equipo escrito a mano en «Equipo de garantía»: G1277, U-1075…
+    _CODIGO_GARANTIA_MANUAL_RE = re.compile(r'(?<![A-Za-z0-9])([GgUu])\s*-?\s*(\d{1,7})(?!\d)')
+
+    def ingreso_garantia_original(self):
+        """Equipo original al que se le aplica esta garantía: el elegido en la
+        lista o, si se escribió el código a mano, el equipo de ese código del
+        mismo cliente. None si no está en el sistema."""
+        if self.equipo_garantia_id:
+            return self.equipo_garantia
+        coincidencia = self._CODIGO_GARANTIA_MANUAL_RE.search(self.equipo_garantia_manual or '')
+        if not coincidencia:
+            return None
+        sede = {'G': 'guayaquil', 'U': 'quito'}[coincidencia.group(1).upper()]
+        return (
+            IngresoEquipo.objects
+            .filter(sede=sede, numero_equipo=int(coincidencia.group(2)), cliente_id=self.cliente_id)
+            .exclude(pk=self.pk)
+            .first()
+        )
+
+    def tecnico_original_garantia_id(self):
+        """Técnico que reparó el equipo original (el de su salida o, si no
+        tiene, su técnico encargado). A él se le restan los puntos de la
+        garantía. None si no se encuentra el equipo original."""
+        original = self.ingreso_garantia_original()
+        if original is None:
+            return None
+        salida_original = SalidaEquipo.objects.filter(ingreso=original).only('tecnico_reparo_id').first()
+        if salida_original and salida_original.tecnico_reparo_id:
+            return salida_original.tecnico_reparo_id
+        return original.tecnico_encargado_id
+
     @property
     def equipo_garantia_referencia(self):
         if self.equipo_garantia_id and self.equipo_garantia:
@@ -1622,6 +1655,11 @@ class IngresoEquipo(RetencionFactura):
             if update_fields is not None:
                 kwargs['update_fields'] = set(update_fields) | {'fecha_inicio_reparacion'}
         super().save(*args, **kwargs)
+        # Si cambió a qué equipo se le aplica la garantía, su salida de
+        # garantía resta al técnico del nuevo equipo original.
+        SalidaEquipo.recalcular_tecnico_garantia(
+            SalidaEquipo.objects.filter(ingreso=self, estado_reparacion__in=SalidaEquipo.ESTADOS_GARANTIA)
+        )
 
     def __str__(self):
         return f'Equipo {self.codigo_equipo} — {self.cliente.nombres} ({self.tipo_equipo_display})'
@@ -2055,6 +2093,14 @@ class SalidaEquipo(RetencionFactura):
         verbose_name='Técnico que reparó',
         help_text='Técnico responsable de la reparación. Este dato define quién '
                   'recibe el resultado positivo o negativo de la finalización.',
+    )
+    # En una garantía finalizada los puntos (−4) no son de quien la reparó,
+    # sino del técnico que reparó el equipo original. Se calcula al guardar.
+    tecnico_garantia_original = models.ForeignKey(
+        'auth.User', on_delete=models.SET_NULL,
+        null=True, blank=True, editable=False,
+        related_name='garantias_de_sus_equipos',
+        verbose_name='Técnico del equipo original (garantía)',
     )
 
     # ── Observaciones (opcionales, casi siempre vacío en retiros normales)
@@ -2669,7 +2715,73 @@ class SalidaEquipo(RetencionFactura):
                 elif self.estado_reparacion == 'revision':
                     self.ingreso.subestado_entregado = 'revision'
             self.ingreso.save()
+        self.tecnico_garantia_original_id = (
+            self.ingreso.tecnico_original_garantia_id()
+            if self.ingreso_id and self.estado_reparacion in self.ESTADOS_GARANTIA
+            else None
+        )
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'tecnico_garantia_original'}
         super().save(*args, **kwargs)
+        # Si cambió quién reparó este equipo, sus garantías le restan a él.
+        if self.ingreso_id:
+            ingreso = self.ingreso
+            SalidaEquipo.recalcular_tecnico_garantia(
+                SalidaEquipo.objects.filter(
+                    estado_reparacion__in=self.ESTADOS_GARANTIA,
+                    ingreso__cliente_id=ingreso.cliente_id,
+                )
+                .filter(
+                    models.Q(ingreso__equipo_garantia_id=ingreso.pk)
+                    | models.Q(ingreso__equipo_garantia_manual__icontains=str(ingreso.numero_equipo))
+                )
+                .exclude(pk=self.pk)
+            )
+
+    ESTADOS_GARANTIA = ('garantia', 'garantia_fallos_adicionales')
+
+    @classmethod
+    def recalcular_tecnico_garantia(cls, salidas):
+        """Vuelve a calcular el técnico del equipo original de estas salidas
+        de garantía, sin pasar por save()."""
+        for salida in salidas.select_related('ingreso'):
+            tecnico_id = salida.ingreso.tecnico_original_garantia_id()
+            if tecnico_id != salida.tecnico_garantia_original_id:
+                cls.objects.filter(pk=salida.pk).update(tecnico_garantia_original_id=tecnico_id)
+
+    @property
+    def tecnico_puntos(self):
+        """Técnico al que se le cuentan los puntos de esta salida: en una
+        garantía, el del equipo original (si se encuentra); si no, quien la
+        reparó."""
+        if self.estado_reparacion in self.ESTADOS_GARANTIA and self.tecnico_garantia_original_id:
+            return self.tecnico_garantia_original
+        return self.tecnico_reparo
+
+    @property
+    def tecnico_puntos_id(self):
+        if self.estado_reparacion in self.ESTADOS_GARANTIA and self.tecnico_garantia_original_id:
+            return self.tecnico_garantia_original_id
+        return self.tecnico_reparo_id
+
+    @property
+    def tecnico_puntos_nombre(self):
+        u = self.tecnico_puntos
+        if not u:
+            return ''
+        return (f'{u.first_name} {u.last_name}'.strip()) or u.username
+
+    @classmethod
+    def filtro_puntos_de(cls, user):
+        """Q de las salidas cuyos puntos son de `user` (ver tecnico_puntos)."""
+        garantia_de_otro = models.Q(
+            estado_reparacion__in=cls.ESTADOS_GARANTIA,
+            tecnico_garantia_original__isnull=False,
+        )
+        return (
+            models.Q(tecnico_garantia_original=user, estado_reparacion__in=cls.ESTADOS_GARANTIA)
+            | (models.Q(tecnico_reparo=user) & ~garantia_de_otro)
+        )
 
     @property
     def revision_con_valor_propio(self):

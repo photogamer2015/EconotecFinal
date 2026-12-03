@@ -8384,6 +8384,106 @@ class VentasTests(TestCase):
         self.assertEqual(ingreso.salida.estado_reparacion, 'garantia')
         self.assertEqual(ingreso.estado, 'garantia')
 
+    # ── Garantías: los −4 van al técnico que reparó el equipo original ──
+    def _otro_tecnico(self, username):
+        tecnico = get_user_model().objects.create_user(username=username, first_name=username.title())
+        tecnico.groups.add(Group.objects.get(name='Tecnicos'))
+        return tecnico
+
+    def _salida(self, ingreso, estado, tecnico):
+        return SalidaEquipo.objects.create(
+            ingreso=ingreso,
+            fecha_salida=date.today(),
+            estado_reparacion=estado,
+            tecnico_reparo=tecnico,
+            valor_final_cobrado=Decimal('0.00'),
+            metodo_pago_final='sin_pago',
+            registrado_por=self.usuario,
+        )
+
+    def _garantia_de(self, original, tecnico_garantia, **ingreso_overrides):
+        ingreso = self.crear_ingreso_reparacion(tecnico_encargado=tecnico_garantia, **ingreso_overrides)
+        if 'equipo_garantia_manual' not in ingreso_overrides:
+            ingreso.equipo_garantia = original
+            ingreso.save()
+        return self._salida(ingreso, 'garantia', tecnico_garantia)
+
+    def test_garantia_resta_al_tecnico_del_equipo_original(self):
+        from .views import _registros_salidas_ranking, puntaje_tecnico
+        victor = self._otro_tecnico('victor')
+        original = self.crear_ingreso_reparacion()
+        self._salida(original, 'retirado', self.usuario)
+
+        salida_garantia = self._garantia_de(original, victor)
+
+        self.assertEqual(salida_garantia.tecnico_garantia_original, self.usuario)
+        self.assertEqual(puntaje_tecnico(self.usuario)['conteo'].get('garantia'), 1)
+        self.assertEqual(puntaje_tecnico(self.usuario)['total'], 0)  # +3 −4, no baja de 0
+        self.assertNotIn('garantia', puntaje_tecnico(victor)['conteo'])
+        registro = next(
+            r for r in _registros_salidas_ranking(None, None, False) if r['resultado'] == 'garantia'
+        )
+        self.assertEqual(registro['tecnico_id'], self.usuario.pk)
+
+    def test_garantia_con_codigo_manual_resta_al_tecnico_del_original(self):
+        from .views import puntaje_tecnico
+        victor = self._otro_tecnico('victor')
+        original = self.crear_ingreso_reparacion()
+        self._salida(original, 'retirado', self.usuario)
+
+        salida_garantia = self._garantia_de(
+            original, victor, equipo_garantia_manual=f'g-{original.numero_equipo} laptop',
+        )
+
+        self.assertEqual(salida_garantia.tecnico_garantia_original, self.usuario)
+        self.assertNotIn('garantia', puntaje_tecnico(victor)['conteo'])
+
+    def test_garantia_sin_equipo_original_en_sistema_resta_al_tecnico_de_la_garantia(self):
+        from .views import puntaje_tecnico
+        victor = self._otro_tecnico('victor')
+        otro_cliente = self.crear_ingreso_reparacion(cliente=Cliente.objects.create(
+            cedula='0999999999', nombres='Otro Cliente', whatsapp='0999999999',
+        ))
+        # El código existe pero es de otro cliente: no se toma como original.
+        salida_garantia = self._garantia_de(
+            None, victor, equipo_garantia_manual=f'G{otro_cliente.numero_equipo}',
+        )
+
+        self.assertIsNone(salida_garantia.tecnico_garantia_original)
+        self.assertEqual(salida_garantia.tecnico_puntos, victor)
+        self.assertEqual(puntaje_tecnico(victor)['conteo'].get('garantia'), 1)
+
+    def test_cambiar_tecnico_del_original_mueve_la_garantia(self):
+        from .views import puntaje_tecnico
+        victor = self._otro_tecnico('victor')
+        randy = self._otro_tecnico('randy')
+        original = self.crear_ingreso_reparacion()
+        salida_original = self._salida(original, 'retirado', self.usuario)
+        salida_garantia = self._garantia_de(original, victor)
+
+        salida_original.tecnico_reparo = randy
+        salida_original.save()
+
+        salida_garantia.refresh_from_db()
+        self.assertEqual(salida_garantia.tecnico_garantia_original, randy)
+        self.assertEqual(puntaje_tecnico(randy)['conteo'].get('garantia'), 1)
+        self.assertNotIn('garantia', puntaje_tecnico(self.usuario)['conteo'])
+
+    def test_migracion_asigna_tecnico_original_a_garantias_existentes(self):
+        import importlib
+        from django.apps import apps as django_apps
+        migracion = importlib.import_module('econotec.migrations.0097_tecnico_garantia_original')
+        victor = self._otro_tecnico('victor')
+        original = self.crear_ingreso_reparacion()
+        self._salida(original, 'retirado', self.usuario)
+        salida_garantia = self._garantia_de(original, victor)
+        SalidaEquipo.objects.filter(pk=salida_garantia.pk).update(tecnico_garantia_original=None)
+
+        migracion.asignar_tecnico_original(django_apps, None)
+
+        salida_garantia.refresh_from_db()
+        self.assertEqual(salida_garantia.tecnico_garantia_original, self.usuario)
+
     def test_migracion_corrige_salidas_de_garantia_guardadas_como_reparado(self):
         import importlib
         from django.apps import apps as django_apps

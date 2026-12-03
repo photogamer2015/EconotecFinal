@@ -354,7 +354,8 @@ def _ranking(request):
         f'{PUNTOS_VENTA_PRODUCTO} por venta de producto y {PUNTOS_EQUIPO_REACONDICIONADO} por equipo '
         'reacondicionado (al técnico responsable elegido al reacondicionarlo); resta '
         f'{abs(PUNTOS_POR_ESTADO_SALIDA["no_reparable"])} si no se pudo reparar y '
-        f'{abs(PUNTOS_POR_ESTADO_SALIDA["garantia"])} por garantía. '
+        f'{abs(PUNTOS_POR_ESTADO_SALIDA["garantia"])} por garantía (al técnico que reparó el equipo '
+        'original; si ese equipo no está en el sistema, al técnico de la garantía). '
         'Revisión en prueba, cortesía y chatarrización no suman ni restan. '
         'El administrador también puede sumar o restar puntos a mano, con un motivo. '
         'Los valores económicos del ranking solo los ve el administrador.',
