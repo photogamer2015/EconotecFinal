@@ -508,8 +508,11 @@ def bienvenida(request):
             umbral_dias=UMBRAL_DIAS_REPARACION_TECNICO,
         )
 
+    # Admin y asistente de caja ven la alerta con observaciones; el técnico
+    # ve la misma lista de equipos, sin observaciones.
+    reparacion_admin_con_obs = puede_ver_reparacion_demorada(request.user)
     reparacion_admin_qs = IngresoEquipo.objects.none()
-    if puede_ver_reparacion_demorada(request.user):  # admin y asistente de caja
+    if reparacion_admin_con_obs or es_tecnico(request.user):
         reparacion_admin_qs = equipos_reparacion_demorada_qs(
             usuario=None,
             umbral_dias=UMBRAL_DIAS_REPARACION_ADMIN,
@@ -602,6 +605,7 @@ def bienvenida(request):
         'reparacion_tecnico_total': reparacion_tecnico_qs.count(),
         'reparacion_admin': reparacion_admin,
         'reparacion_admin_total': reparacion_admin_qs.count(),
+        'reparacion_admin_con_obs': reparacion_admin_con_obs,
         'equipos_prueba_admin': equipos_prueba_admin,
         'dias_alerta_equipo_prueba': avisos_revision.DIAS_ALERTA_EQUIPO_PRUEBA,
         'umbral_diagnostico': UMBRAL_DIAS_DIAGNOSTICO,

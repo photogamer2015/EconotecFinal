@@ -12720,6 +12720,33 @@ class VentasTests(TestCase):
         self.assertEqual(historial.status_code, 200)
         self.assertContains(historial, 'Sin repuesto')
 
+    def test_tecnico_ve_alerta_mas_de_10_dias_sin_observaciones(self):
+        from django.contrib.auth.models import Group, User
+        otro_tecnico = User.objects.create_user(username='victor', password='x', first_name='Victor')
+        otro_tecnico.groups.add(Group.objects.get(name='Tecnicos'))
+        ingreso = self.crear_ingreso_reparacion(
+            tecnico_encargado=otro_tecnico,
+            reporte_tecnico='Esperando cabezal, llega el viernes.',
+            reporte_por=otro_tecnico,
+        )
+        IngresoEquipo.objects.filter(pk=ingreso.pk).update(
+            fecha_alerta_reparacion=date.today() - timedelta(days=12),
+        )
+        ObservacionEquipo.objects.create(ingreso=ingreso, texto='Sin repuesto', autor=self.admin)
+
+        inicio = self.client.get(reverse('econotec:bienvenida'))  # self.usuario es técnico
+        historial = self.client.get(
+            reverse('econotec:ingreso_observaciones', kwargs={'pk': ingreso.pk}),
+        )
+
+        self.assertEqual(inicio.context['reparacion_admin_total'], 1)
+        self.assertContains(inicio, ingreso.codigo_equipo)
+        self.assertContains(inicio, 'supera 10 días en reparación')
+        self.assertNotContains(inicio, 'btn-ver-observaciones')
+        self.assertNotContains(inicio, 'id="obs-admin-modal"')
+        self.assertNotContains(inicio, 'Esperando cabezal, llega el viernes.')
+        self.assertRedirects(historial, reverse('econotec:bienvenida'), fetch_redirect_response=False)
+
     def test_asesora_normal_no_ve_alerta_mas_de_10_dias(self):
         ingreso = self.crear_ingreso_reparacion()
         IngresoEquipo.objects.filter(pk=ingreso.pk).update(

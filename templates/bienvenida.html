@@ -3059,7 +3059,7 @@
         {{ item.ingreso.tipo_equipo_display }} {{ item.ingreso.marca }} — {{ item.estado }} desde {{ item.desde|date:"d/m/Y" }}
         {% if item.ingreso.tecnico_encargado %} · Téc.: <strong>{{ item.ingreso.tecnico_encargado_nombre }}</strong>{% endif %}
       </div>
-      {% if item.ingreso.reporte_tecnico %}
+      {% if reparacion_admin_con_obs and item.ingreso.reporte_tecnico %}
       <div class="obs" title="{{ item.ingreso.reporte_tecnico }}">
         <span class="obs-texto">📝 {{ item.ingreso.reporte_tecnico|linebreaksbr }}</span>
         {% if item.ingreso.reporte_por_nombre %}
@@ -3070,6 +3070,7 @@
     </div>
     <span class="pill">{{ item.dias }} día{{ item.dias|pluralize }}</span>
     <div class="acciones">
+      {% if reparacion_admin_con_obs %}
       {% with total_obs=item.ingreso.observaciones.all|length %}
       <button type="button" class="btn-ver-mini btn-ver-observaciones"
               data-obs-admin-url="{% url 'econotec:ingreso_observaciones' pk=item.ingreso.pk %}"
@@ -3077,12 +3078,13 @@
         📝 Observaciones{% if total_obs %}<span class="obs-count">{{ total_obs }}</span>{% endif %}
       </button>
       {% endwith %}
+      {% endif %}
       <a class="btn-ver-mini" href="{% url 'econotec:ingreso_detalle' item.ingreso.pk %}">Ver</a>
     </div>
   </div>
   {% endfor %}
 </div>
-{% include 'includes/observaciones_modal.html' %}
+{% if reparacion_admin_con_obs %}{% include 'includes/observaciones_modal.html' %}{% endif %}
 {% endif %}
 
 {% if equipos_prueba_admin %}
@@ -3122,7 +3124,7 @@
   </div>
   {% endfor %}
 </div>
-{% if not reparacion_admin_total %}{% include 'includes/observaciones_modal.html' %}{% endif %}
+{% if not reparacion_admin_total or not reparacion_admin_con_obs %}{% include 'includes/observaciones_modal.html' %}{% endif %}
 {% endif %}
 
 {# ════════════════════════════════════════════════════════════════ #}
