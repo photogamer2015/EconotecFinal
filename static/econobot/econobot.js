@@ -14,6 +14,7 @@
     var endpointReporte = raiz.getAttribute('data-reporte');
     var usuario = raiz.getAttribute('data-usuario') || '0';
     var esAdmin = raiz.getAttribute('data-admin') === '1';
+    var vePagos = raiz.getAttribute('data-pagos') === '1';
     var nombre = (raiz.getAttribute('data-nombre') || '').split(' ')[0];
 
     var lanzador = document.getElementById('econobot-launcher');
@@ -127,13 +128,101 @@
         return enlace;
     }
 
+    // ── Respuestas con lista: filas ordenadas ────────────────────────
+    // El texto sigue siendo texto plano (textContent); solo se reparte en
+    // párrafos y filas. «• G1059 — Impresora HP · Carlos · En reparación · 135 días»
+    // se ve como: [G1059] Impresora HP / Carlos · En reparación   (135 días)
+    var VINETA = '• ';
+    var RE_CODIGO = /^([GUP]\d{2,6})\s+—\s+(.+)$/;
+    var RE_TITULO = /^(.{2,70}?)\s+—\s+(.+)$/;
+    var RE_DATO = /^([^:]{2,40}):\s+(.{1,70})$/;
+    var RE_DINERO = /^(?:saldo\s+|total\s+)?-?\$\s?[\d.]+(?:,\d{2})?$/i;
+    var RE_DIAS = /^(\d+)\s+d[ií]as?$/i;
+
+    function elemento(etiqueta, clase, texto) {
+        var nodo = document.createElement(etiqueta);
+        if (clase) nodo.className = clase;
+        if (texto !== undefined) nodo.textContent = texto;
+        return nodo;
+    }
+
+    function pastilla(segmentos) {
+        if (segmentos.length < 2) return null;
+        var ultimo = segmentos[segmentos.length - 1];
+        var dias = RE_DIAS.exec(ultimo);
+        if (!dias && !RE_DINERO.test(ultimo)) return null;
+        segmentos.pop();
+        var clase = 'econobot-pastilla';
+        if (dias) clase += Number(dias[1]) >= 30 ? ' es-alerta' : (Number(dias[1]) >= 10 ? ' es-aviso' : '');
+        else clase += ' es-dinero';
+        return elemento('span', clase, ultimo);
+    }
+
+    function filaLista(texto) {
+        var item = elemento('li', 'econobot-item');
+        var codigo = RE_CODIGO.exec(texto);
+        var titulo = codigo ? null : RE_TITULO.exec(texto);
+        if (codigo || titulo) {
+            var segmentos = (codigo ? codigo[2] : titulo[2]).split(' · ');
+            var marca = pastilla(segmentos);
+            var cuerpo = elemento('div', 'econobot-item-cuerpo');
+            if (codigo) {
+                item.classList.add('con-codigo');
+                item.appendChild(elemento('span', 'econobot-codigo', codigo[1]));
+                cuerpo.appendChild(elemento('span', 'econobot-item-titulo', segmentos.shift()));
+            } else {
+                cuerpo.appendChild(elemento('span', 'econobot-item-titulo', titulo[1]));
+            }
+            if (segmentos.length) cuerpo.appendChild(elemento('span', 'econobot-item-meta', segmentos.join(' · ')));
+            item.appendChild(cuerpo);
+            if (marca) item.appendChild(marca);
+            return item;
+        }
+        var dato = RE_DATO.exec(texto);
+        if (dato) {
+            item.classList.add('es-dato');
+            item.appendChild(elemento('span', 'econobot-dato-etiqueta', dato[1]));
+            item.appendChild(elemento('span', 'econobot-dato-valor', dato[2]));
+            return item;
+        }
+        item.classList.add('es-simple');
+        item.textContent = texto;
+        return item;
+    }
+
+    function pintarTexto(burbuja, texto) {
+        var lineas = (texto || '').split('\n');
+        var tieneLista = lineas.some(function (linea) { return linea.indexOf(VINETA) === 0; });
+        if (!tieneLista) {
+            burbuja.textContent = texto || '';
+            return;
+        }
+        burbuja.classList.add('econobot-burbuja-lista');
+        var lista = null;
+        var conTitulo = false;
+        lineas.forEach(function (linea) {
+            if (linea.indexOf(VINETA) === 0) {
+                if (!lista) lista = burbuja.appendChild(elemento('ul', 'econobot-lista'));
+                lista.appendChild(filaLista(linea.slice(VINETA.length).trim()));
+                return;
+            }
+            lista = null;
+            if (!linea.trim()) return;
+            // La primera línea es el título de la respuesta; el resto, texto normal.
+            var clase = conTitulo ? 'econobot-p' : 'econobot-p econobot-encabezado';
+            conTitulo = true;
+            burbuja.appendChild(elemento('p', clase, linea));
+        });
+    }
+
     // ── Pintar la conversación ───────────────────────────────────────
     function pintarMensaje(mensaje) {
         var fila = document.createElement('div');
         fila.className = 'econobot-msg econobot-msg-' + (mensaje.rol === 'yo' ? 'yo' : 'bot') + (mensaje.error ? ' is-error' : '');
         var burbuja = document.createElement('div');
         burbuja.className = 'econobot-burbuja';
-        burbuja.textContent = mensaje.texto || '';
+        if (mensaje.rol === 'yo' || mensaje.error) burbuja.textContent = mensaje.texto || '';
+        else pintarTexto(burbuja, mensaje.texto);
         fila.appendChild(burbuja);
         if (mensaje.rol !== 'yo' && mensaje.texto && window.speechSynthesis && window.SpeechSynthesisUtterance) {
             var audio = document.createElement('button');
@@ -247,9 +336,10 @@
 
     function opcionesInicio() {
         var personal = esAdmin ? [{ label: '👥 Reporte del personal', value: 'reporte del personal' }] : [];
+        var pagos = vePagos ? [{ label: '💵 Pagos de hoy', value: 'pagos de hoy' }] : [];
         return [
             { label: '📋 Mi reporte de hoy', value: 'mi reporte de hoy' }
-        ].concat(personal, [
+        ].concat(personal, pagos, [
             { label: '📥 Registrar equipo', value: 'registrar equipo' },
             { label: '✅ Finalizar equipo', value: 'finalizar equipo' },
             { label: '📦 Finalizados en oficina', value: 'equipos finalizados' },

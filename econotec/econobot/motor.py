@@ -80,6 +80,13 @@ RESULTADOS_TEXTO = [
 ]
 
 LISTAS = [
+    # Pagos del día (antes que «saldos», «resumen» y «reporte del día»).
+    (re.compile(r'\b(?:pagos?|cobros?|abonos?|recaudad[oa]s?|recaudacion|lo cobrado|lo recaudado|caja)'
+                r'(?: de| del)? (?:hoy|ayer|dia|del dia)\b'
+                r'|\b(?:cuanto|que) (?:se )?(?:cobro|cobramos|cobraron|recaudo|recaudamos|entro|pagaron|pago)'
+                r'(?: \w+)? (?:hoy|ayer)\b'
+                r'|\bquien(?:es)? (?:pago|pagaron)(?: \w+)? (?:hoy|ayer)\b'),
+     consultas.pagos_del_dia),
     # Antes que «ingresos de hoy» y «reporte del dia», que son de todo el taller.
     # «Reporte del equipo» ya significa el reporte técnico de un equipo: por eso «personal».
     (re.compile(r'\b(?:(?:reporte|resumen) (?:del|de todo el) personal|reporte de todos|reporte del equipo de trabajo)\b'),

@@ -504,3 +504,49 @@ class EconoBotTests(TestCase):
         self.assertIn('sector', datos['reply'])
         datos = self.conversar('omitir', 'marca: Lenovo; modelo: IdeaPad 3; equipo: laptop')
         self.assertIn('serie', datos['reply'].lower())
+
+    # ── Pagos de hoy y de ayer ───────────────────────────────────────
+    def _admin(self):
+        return get_user_model().objects.create_superuser('jefe', 'jefe@example.com', 'x')
+
+    def test_pagos_de_hoy_lista_cada_pago_con_total_y_forma_de_pago(self):
+        from django.utils import timezone
+        hoy = timezone.localdate()
+        equipo = self.crear_ingreso(abono_anticipo=Decimal('10.00'), anticipo_metodo='efectivo')
+        Abono.objects.create(ingreso=equipo, fecha=hoy, monto=Decimal('15.00'), metodo='transferencia',
+                             banco='pichincha')
+        Abono.objects.create(ingreso=equipo, fecha=hoy - timedelta(days=1), monto=Decimal('7.00'), metodo='efectivo')
+        self.entrar(self._admin())
+
+        datos = self.chat('pagos de hoy')
+
+        self.assertIn('Pagos de hoy', datos['reply'])
+        self.assertIn('2 pagos · Total $25,00', datos['reply'])
+        self.assertIn('Efectivo $10,00', datos['reply'])
+        self.assertIn('Transferencia $15,00', datos['reply'])
+        self.assertIn(f'• {equipo.codigo_equipo} — Yandri Guevara · Abono', datos['reply'])
+        self.assertNotIn('$7,00', datos['reply'])
+        self.assertTrue(any('seguimiento' in enlace['url'] for enlace in datos['links']))
+
+    def test_pagos_de_ayer_solo_cuenta_ayer(self):
+        from django.utils import timezone
+        ayer = timezone.localdate() - timedelta(days=1)
+        equipo = self.crear_ingreso(fecha_ingreso=ayer - timedelta(days=3))
+        Abono.objects.create(ingreso=equipo, fecha=ayer, monto=Decimal('7.00'), metodo='efectivo')
+        self.entrar(self._admin())
+
+        for mensaje in ('pagos de ayer', '¿cuánto se cobró ayer?', 'cobros de ayer'):
+            datos = self.chat(mensaje)
+            self.assertIn('Pagos de ayer', datos['reply'], mensaje)
+            self.assertIn('1 pago · Total $7,00', datos['reply'], mensaje)
+
+    def test_pagos_de_hoy_sin_pagos(self):
+        self.entrar(self._admin())
+        datos = self.chat('pagos de hoy')
+        self.assertIn('No hubo pagos hoy', datos['reply'])
+
+    def test_pagos_del_dia_solo_admin_y_asistente_de_caja(self):
+        self.entrar(self.asesora)
+        datos = self.chat('pagos de hoy')
+        self.assertIn('solo los ven el administrador y la asistente de caja', datos['reply'])
+        self.assertNotIn('Total', datos['reply'])
