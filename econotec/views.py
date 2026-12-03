@@ -5144,9 +5144,9 @@ def _periodo_ranking(parametros, hoy=None):
 # efecto, estados de SalidaEquipo). El efecto sigue el signo de los puntos
 # de gamificacion.PUNTOS_POR_ESTADO_SALIDA: reparado (+3) y cliente no quiso
 # reparar (+1) suman; no se pudo reparar (−1) y las garantías (−4) restan
-# (se cuentan al técnico registrado en la salida de la garantía, ya que la
-# mayoría se registran con un código manual y no con el equipo original);
-# lo que vale 0 no afecta.
+# (se cuentan al técnico que reparó el equipo original, aunque se haya escrito
+# su código a mano; si el original no está en el sistema, al técnico de la
+# salida de la garantía: SalidaEquipo.tecnico_puntos); lo que vale 0 no afecta.
 _RESULTADOS_RANKING = (
     ('reparado', 'Finalizado y reparado', 'suma', ('pendiente_retiro', 'retirado')),
     ('cliente_no_acepta', 'Cliente no quiso reparar', 'suma', ('cliente_no_acepta',)),
@@ -5226,7 +5226,7 @@ def _registros_salidas_ranking(desde, hasta, mostrar_valores_monetarios):
     resto del dinero sale de las mismas propiedades que usa Pagos (ver
     `caja.dinero_de_salida`) y solo se calcula para el administrador.
     """
-    salidas = SalidaEquipo.objects.select_related('ingreso', 'tecnico_reparo')
+    salidas = SalidaEquipo.objects.select_related('ingreso', 'tecnico_reparo', 'tecnico_garantia_original')
     if desde:
         salidas = salidas.filter(fecha_salida__gte=desde)
     if hasta:
@@ -5237,8 +5237,9 @@ def _registros_salidas_ranking(desde, hasta, mostrar_valores_monetarios):
     registros = []
     for salida in salidas.order_by('pk'):
         registro = {
-            'tecnico_id': salida.tecnico_reparo_id,
-            'nombre': salida.tecnico_reparo_nombre or '— Sin asignar —',
+            # En una garantía cuenta para el técnico del equipo original.
+            'tecnico_id': salida.tecnico_puntos_id,
+            'nombre': salida.tecnico_puntos_nombre or '— Sin asignar —',
             'fecha_salida': salida.fecha_salida,
             # La ubicación física se determina por la fecha real de retiro.
             # El resultado de reparación puede tener otros valores válidos
@@ -7187,7 +7188,8 @@ def puntaje_tecnico(user):
 
     IMPORTANTE (regla del negocio): los puntos salen SOLO de las SALIDAS que
     el técnico reparó (campo `tecnico_reparo`) y de sus ventas de producto,
-    NO de los ingresos. Valores en gamificacion.PUNTOS_POR_ESTADO_SALIDA:
+    NO de los ingresos. Excepción: la garantía (−4) se le resta al técnico que
+    reparó el equipo original (SalidaEquipo.tecnico_puntos). Valores en gamificacion.PUNTOS_POR_ESTADO_SALIDA:
     reparado +3, cliente no quiso reparar +1, no se pudo reparar −1,
     garantía −4, venta de producto +1, equipo reacondicionado +3 (al técnico
     elegido en la ventana «Reacondicionar»); el resto 0 (en Revisión decide la
@@ -7199,7 +7201,8 @@ def puntaje_tecnico(user):
     if hasattr(user, 'actividad') and user.actividad.fecha_reinicio_perfil:
         fecha_reinicio = user.actividad.fecha_reinicio_perfil
 
-    salidas_qs = SalidaEquipo.objects.filter(tecnico_reparo=user)
+    # Las garantías se le restan al técnico del equipo original.
+    salidas_qs = SalidaEquipo.objects.filter(SalidaEquipo.filtro_puntos_de(user))
     ventas_producto_qs = IngresoEquipo.objects.filter(
         sede='ventas',
         tecnico_encargado=user,
