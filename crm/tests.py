@@ -44,6 +44,14 @@ class RolesTests(BaseCRM):
         self.entrar(self.tecnico)
         self.assertEqual(self.client.get(reverse("crm:dashboard")).status_code, 403)
 
+    def test_menu_muestra_chats_de_whatsapp_en_cualquier_pagina(self):
+        self.entrar(self.asesora)
+        for nombre in ("crm:dashboard", "crm:clientes", "crm:oportunidades"):
+            r = self.client.get(reverse(nombre))
+            self.assertContains(r, f'<a href="{reverse("crm:bandeja")}" class="">', msg_prefix=nombre)
+            self.assertContains(r, "<span>Chats de WhatsApp</span>", msg_prefix=nombre)
+            self.assertContains(r, f'<a href="{reverse("crm:oportunidades")}"', msg_prefix=nombre)
+
     def test_sin_sesion_va_al_login(self):
         r = self.client.get(reverse("crm:clientes"))
         self.assertEqual(r.status_code, 302)

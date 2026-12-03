@@ -22,7 +22,7 @@
         <div class="nav-label">CRM comercial</div>
         <a href="{% url 'crm:dashboard' %}" class="{% if u == 'dashboard' %}on{% endif %}">{% ico 'home' %}<span>Resultados</span></a>
         <a href="{% url 'crm:clientes' %}" class="{% if 'cliente' in u %}on{% endif %}">{% ico 'users' %}<span>Clientes</span></a>
-        <a href="{% url 'crm:bandeja' %}" class="{% if 'bandeja' in u %}on">{% wa_ico %}<span>Chats de WhatsApp</span>{% if nav_chats %}<span class="cnt">{{ nav_chats }}</span>{% endif %}</a>{% endif %}
+        <a href="{% url 'crm:bandeja' %}" class="{% if 'bandeja' in u %}on{% endif %}">{% wa_ico %}<span>Chats de WhatsApp</span>{% if nav_chats %}<span class="cnt">{{ nav_chats }}</span>{% endif %}</a>
         <a href="{% url 'crm:oportunidades' %}" class="{% if u == 'oportunidades' %}on{% endif %}">{% ico 'pipe' %}<span>Pipelines</span></a>
         <a href="{% url 'crm:etiquetas' %}" class="{% if 'etiqueta' in u %}on{% endif %}">{% ico 'tag' %}<span>Etiquetas</span></a>
         <a href="{% url 'crm:bitacora' %}" class="{% if u == 'bitacora' or u == 'actividad_nueva' %}on{% endif %}">{% ico 'log' %}<span>Bitácora</span></a>
