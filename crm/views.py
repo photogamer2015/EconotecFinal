@@ -749,6 +749,20 @@ def whatsapp_conexion(request):
 
 
 @crm_requerido
+@require_POST
+def whatsapp_desconectar(request):
+    """Botón «Desconectar número»: cierra la sesión del WhatsApp vinculado por QR."""
+    from . import whatsapp_qr
+    from .roles import es_supervisor as _sup
+
+    if not _sup(request.user):
+        raise PermissionDenied
+    ok, mensaje = whatsapp_qr.desconectar()
+    (messages.success if ok else messages.error)(request, mensaje)
+    return redirect("crm:whatsapp_conexion")
+
+
+@crm_requerido
 def whatsapp_conexion_estado(request):
     from . import whatsapp_qr
     from .roles import es_supervisor as _sup

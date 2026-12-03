@@ -15,6 +15,12 @@
     <h3 id="c-titulo">Revisando…</h3>
     <p class="sub" id="c-sub"></p>
     <div id="c-qr" style="display:flex;justify-content:center;padding:12px"></div>
+    <form id="c-desconectar" method="post" action="{% url 'crm:whatsapp_desconectar' %}" hidden
+          style="display:flex;justify-content:center;padding-bottom:4px"
+          onsubmit="return confirm('¿Desconectar este número de WhatsApp?\n\nEl bot dejará de responder hasta que se escanee un QR nuevo con el mismo u otro número.');">
+      {% csrf_token %}
+      <button type="submit" class="btn danger">Desconectar número</button>
+    </form>
   </div>
   <div class="card">
     <h3>Cómo vincular el número</h3>
@@ -29,7 +35,7 @@
       <li>No es la API oficial de Meta: funciona como WhatsApp Web. Úsalo con pocos mensajes y solo respondiendo a quien escribe primero; WhatsApp puede bloquear números que envían mucho.</li>
       <li>El servidor (o la Mac) donde corre debe estar encendido y el celular con internet.</li>
       <li>El bot responde a <b>todos los chats individuales</b> de ese número (no a grupos). Lo ideal es un número solo para ventas.</li>
-      <li>Para cambiar de número: en el celular, cierra la sesión del dispositivo vinculado; aparecerá un QR nuevo.</li>
+      <li>Para cambiar de número: toca <b>Desconectar número</b> (o, en el celular, cierra la sesión del dispositivo vinculado) y escanea el QR nuevo con el otro número.</li>
     </ul>
   </div>
 </div>
@@ -40,12 +46,14 @@
 <script>
 (function () {
   const box = document.getElementById("conexion"), t = document.getElementById("c-titulo"),
-        sub = document.getElementById("c-sub"), qr = document.getElementById("c-qr");
+        sub = document.getElementById("c-sub"), qr = document.getElementById("c-qr"),
+        salir = document.getElementById("c-desconectar");
   const TXT = {
     conectado: ["WhatsApp conectado", "El bot está respondiendo los mensajes que llegan."],
     esperando_qr: ["Escanea el código QR", "Abre WhatsApp en el celular → Dispositivos vinculados → Vincular un dispositivo."],
     iniciando: ["Iniciando WhatsApp…", "Espera unos segundos; aparecerá el código QR."],
     desconectado: ["WhatsApp se desconectó", "Se está reconectando solo. Si no vuelve, reinicia el programa del QR."],
+    desconectando: ["Desconectando el número…", "Se está cerrando la sesión; en unos segundos aparecerá un QR nuevo."],
     sin_conexion: ["El programa del QR no está abierto", "En la Mac: doble clic en whatsapp_qr/Iniciar WhatsApp.command. En el servidor: sudo systemctl restart econotec-whatsapp."],
   };
   async function revisar() {
@@ -55,7 +63,8 @@
       t.textContent = a; sub.textContent = b + (j.numero ? " Número: +" + j.numero : "");
       qr.innerHTML = j.estado === "esperando_qr" && j.qr ? '<img alt="Código QR de WhatsApp" width="280" height="280" src="' + j.qr + '">'
         : j.estado === "conectado" ? '<span class="chip ok" style="font-size:15px;padding:8px 14px">Conectado</span>' : "";
-    } catch (e) { t.textContent = "No se pudo revisar el estado"; }
+      salir.hidden = j.estado !== "conectado";
+    } catch (e) { t.textContent = "No se pudo revisar el estado"; salir.hidden = true; }
   }
   revisar(); setInterval(revisar, 3000);
 })();

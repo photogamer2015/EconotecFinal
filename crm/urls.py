@@ -25,6 +25,7 @@ urlpatterns = [
     path("whatsapp/", views_config.whatsapp, name="whatsapp"),
     path("whatsapp/conexion/", views.whatsapp_conexion, name="whatsapp_conexion"),
     path("whatsapp/conexion/estado/", views.whatsapp_conexion_estado, name="whatsapp_conexion_estado"),
+    path("whatsapp/conexion/desconectar/", views.whatsapp_desconectar, name="whatsapp_desconectar"),
     path("chats/", views.bandeja, name="bandeja"),
     path("chats/<int:pk>/", views.bandeja, name="bandeja_conv"),
     path("chats/<int:pk>/bot/", views.bandeja_bot, name="bandeja_bot"),

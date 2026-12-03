@@ -41,6 +41,29 @@ def estado():
         return {"estado": "sin_conexion", "qr": None, "numero": ""}
 
 
+def desconectar():
+    """Cierra la sesión del número vinculado; el puente muestra luego un QR nuevo.
+    Devuelve (ok, mensaje)."""
+    if not activo():
+        return False, "El bot de WhatsApp por QR está apagado."
+    try:
+        r = _pedir("/desconectar", {}, timeout=5)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False, ("El programa del QR todavía es la versión anterior. Reinícialo "
+                           "(en el servidor: sudo systemctl restart econotec-whatsapp) y vuelve a intentar.")
+        try:
+            error = json.loads(e.read() or b"{}").get("error", "")
+        except Exception:
+            error = ""
+        return False, error or f"El programa del QR respondió con error {e.code}."
+    except Exception as e:
+        log.info("Puente WhatsApp QR no responde al desconectar: %s", e)
+        return False, "El programa del QR no está abierto."
+    numero = r.get("numero") or ""
+    return True, f"Se está desconectando el número{' +' + numero if numero else ''}. En unos segundos aparecerá un QR nuevo."
+
+
 def enviar(numero, texto):
     """Envía un mensaje por el WhatsApp vinculado. Devuelve (ok, estado)."""
     if not activo():
