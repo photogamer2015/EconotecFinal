@@ -45,6 +45,7 @@ if (["false", "0", "no"].includes(String(ENV.WA_QR_ACTIVO || "").toLowerCase()))
 let estado = "iniciando";
 let qrDataUrl = null;
 let numeroPropio = "";
+let cerrandoSesion = false; // «Desconectar número» desde el CRM en curso
 const inicio = Date.now();
 let mapa = {};
 try { mapa = JSON.parse(fs.readFileSync(MAPA, "utf8")); } catch (e) { mapa = {}; }
@@ -107,6 +108,7 @@ client.on("ready", () => {
 });
 client.on("disconnected", async motivo => {
   estado = "desconectado";
+  if (cerrandoSesion) return; // lo maneja desconectarNumero()
   log("WhatsApp se desconectó:", motivo, "— reintentando en 10 s…");
   await espera(10000);
   try { await client.destroy(); } catch (e) { /* ya estaba cerrado */ }
@@ -167,6 +169,31 @@ client.on("message", msg => {
   });
 });
 
+// ---------- Desconectar el número (botón del CRM) ----------
+// Cierra la sesión en WhatsApp (el celular deja de ver este dispositivo vinculado),
+// borra la sesión guardada y vuelve a arrancar para mostrar un QR nuevo.
+async function desconectarNumero() {
+  cerrandoSesion = true;
+  const anterior = numeroPropio;
+  estado = "desconectando";
+  try {
+    await client.logout();
+  } catch (e) {
+    log("No se pudo cerrar la sesión en WhatsApp:", e.message, "— se borra la sesión guardada.");
+    try { await client.destroy(); } catch (x) { /* ya estaba cerrado */ }
+    try { fs.rmSync(path.join(__dirname, ".wwebjs_auth"), { recursive: true, force: true }); } catch (x) { /* nada */ }
+  }
+  numeroPropio = "";
+  qrDataUrl = null;
+  mapa = {};
+  guardarMapa();
+  log(`Número ${anterior ? "+" + anterior + " " : ""}desconectado desde el CRM. Aparecerá un QR nuevo.`);
+  await espera(2000);
+  cerrandoSesion = false;
+  intentos = 0;
+  iniciar();
+}
+
 // ---------- Mini servidor local para el CRM ----------
 function responder(res, codigo, obj) {
   res.writeHead(codigo, { "Content-Type": "application/json" });
@@ -178,6 +205,14 @@ http.createServer((req, res) => {
 
   if (req.method === "GET" && req.url === "/estado") {
     return responder(res, 200, { estado, qr: qrDataUrl, numero: numeroPropio });
+  }
+
+  if (req.method === "POST" && req.url === "/desconectar") {
+    if (cerrandoSesion) return responder(res, 409, { ok: false, error: "Ya se está desconectando" });
+    if (estado !== "conectado") return responder(res, 409, { ok: false, error: "No hay ningún número conectado" });
+    const numero = numeroPropio;
+    desconectarNumero().catch(e => { cerrandoSesion = false; log("Error al desconectar:", e.message); });
+    return responder(res, 202, { ok: true, numero });
   }
 
   if (req.method === "POST" && req.url === "/enviar") {

@@ -514,3 +514,61 @@ class ValidacionFlujosTests(TestCase):
         f.refresh_from_db()
         self.assertFalse(f.activo)
         self.assertContains(self.client.get(reverse("crm:flujos")), "1 por completar")
+
+
+@override_settings(WA_QR_ACTIVO=True, WA_QR_TOKEN="tok", WA_QR_URL="http://127.0.0.1:3010")
+class DesconectarWhatsAppTests(BaseCRM):
+    url = reverse("crm:whatsapp_desconectar")
+
+    def test_admin_desconecta_el_numero(self):
+        self.entrar(self.admin)
+        with mock.patch("crm.whatsapp_qr._pedir", return_value={"ok": True, "numero": "593939746169"}) as pedir:
+            r = self.client.post(self.url, follow=True)
+        self.assertEqual(pedir.call_args_list[0], mock.call("/desconectar", {}, timeout=5))
+        self.assertRedirects(r, reverse("crm:whatsapp_conexion"))
+        self.assertContains(r, "Se está desconectando el número +593939746169")
+
+    def test_boton_en_la_pagina_de_conexion(self):
+        self.entrar(self.admin)
+        with mock.patch("crm.whatsapp_qr._pedir", return_value={"estado": "conectado", "qr": None, "numero": "593"}):
+            r = self.client.get(reverse("crm:whatsapp_conexion"))
+        self.assertContains(r, f'action="{self.url}"')
+        self.assertContains(r, "Desconectar número")
+
+    def test_programa_del_qr_viejo_avisa_que_hay_que_reiniciarlo(self):
+        import urllib.error
+        self.entrar(self.admin)
+        error = urllib.error.HTTPError(self.url, 404, "Not Found", {}, None)
+        with mock.patch("crm.whatsapp_qr._pedir", side_effect=error):
+            r = self.client.post(self.url, follow=True)
+        self.assertContains(r, "sudo systemctl restart econotec-whatsapp")
+
+    def test_sin_numero_conectado_muestra_el_motivo(self):
+        import io
+        import urllib.error
+        self.entrar(self.admin)
+        cuerpo = io.BytesIO(json.dumps({"ok": False, "error": "No hay ningún número conectado"}).encode())
+        error = urllib.error.HTTPError(self.url, 409, "Conflict", {}, cuerpo)
+        with mock.patch("crm.whatsapp_qr._pedir", side_effect=error):
+            r = self.client.post(self.url, follow=True)
+        self.assertContains(r, "No hay ningún número conectado")
+
+    def test_programa_del_qr_cerrado(self):
+        self.entrar(self.admin)
+        with mock.patch("crm.whatsapp_qr._pedir", side_effect=OSError("conexión rechazada")):
+            r = self.client.post(self.url, follow=True)
+        self.assertContains(r, "El programa del QR no está abierto.")
+
+    def test_asesora_no_puede_desconectar(self):
+        self.entrar(self.asesora)
+        with mock.patch("crm.whatsapp_qr._pedir") as pedir:
+            r = self.client.post(self.url)
+        self.assertEqual(r.status_code, 403)
+        pedir.assert_not_called()
+
+    def test_solo_por_post(self):
+        self.entrar(self.admin)
+        with mock.patch("crm.whatsapp_qr._pedir") as pedir:
+            r = self.client.get(self.url)
+        self.assertEqual(r.status_code, 405)
+        pedir.assert_not_called()
