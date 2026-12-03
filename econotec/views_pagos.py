@@ -126,7 +126,10 @@ def _confirmar_salida_desde_abono(request, ingreso, asesora=None):
 
     bod = salida.calcular_bodegaje()
     salida.fecha_retiro_real = date.today()
-    salida.estado_reparacion = 'retirado'
+    # La fecha confirma la ubicación física. Garantías y resultados negativos
+    # se conservan: solo «pendiente de retiro» pasa a «retirado».
+    if salida.estado_reparacion == 'pendiente_retiro':
+        salida.estado_reparacion = 'retirado'
     salida.retiro_confirmado_por = asesora or request.user
     update_fields = ['fecha_retiro_real', 'estado_reparacion', 'retiro_confirmado_por']
 

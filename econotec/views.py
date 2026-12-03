@@ -508,8 +508,11 @@ def bienvenida(request):
             umbral_dias=UMBRAL_DIAS_REPARACION_TECNICO,
         )
 
+    # Admin y asistente de caja ven la alerta con observaciones; el técnico
+    # ve la misma lista de equipos, sin observaciones.
+    reparacion_admin_con_obs = puede_ver_reparacion_demorada(request.user)
     reparacion_admin_qs = IngresoEquipo.objects.none()
-    if puede_ver_reparacion_demorada(request.user):  # admin y asistente de caja
+    if reparacion_admin_con_obs or es_tecnico(request.user):
         reparacion_admin_qs = equipos_reparacion_demorada_qs(
             usuario=None,
             umbral_dias=UMBRAL_DIAS_REPARACION_ADMIN,
@@ -602,6 +605,7 @@ def bienvenida(request):
         'reparacion_tecnico_total': reparacion_tecnico_qs.count(),
         'reparacion_admin': reparacion_admin,
         'reparacion_admin_total': reparacion_admin_qs.count(),
+        'reparacion_admin_con_obs': reparacion_admin_con_obs,
         'equipos_prueba_admin': equipos_prueba_admin,
         'dias_alerta_equipo_prueba': avisos_revision.DIAS_ALERTA_EQUIPO_PRUEBA,
         'umbral_diagnostico': UMBRAL_DIAS_DIAGNOSTICO,
@@ -2498,10 +2502,14 @@ def ingreso_editar(request, pk):
                 if salida_existente is None:
                     # Calcular saldo pendiente para sugerir el valor final
                     saldo = ingreso.diferencia
+                    estado_salida_auto = datos_salida['estado_reparacion']
+                    # Un equipo de garantía reparado termina como «Garantía finalizada».
+                    if estado_salida_auto == 'pendiente_retiro' and ingreso.es_ingreso_garantia:
+                        estado_salida_auto = 'garantia'
                     salida_auto = SalidaEquipo.objects.create(
                         ingreso=ingreso,
                         fecha_salida=date.today(),
-                        estado_reparacion=datos_salida['estado_reparacion'],
+                        estado_reparacion=estado_salida_auto,
                         cliente_recibe_conforme=datos_salida['cliente_recibe_conforme'],
                         valor_final_cobrado=saldo if saldo > 0 else 0,
                         metodo_pago_final='efectivo' if saldo > 0 else 'sin_pago',
@@ -2515,7 +2523,9 @@ def ingreso_editar(request, pk):
                         salida=salida_auto,
                         dedupe_key=f'salida:{salida_auto.pk}:creada',
                     )
-                    if subestado == 'con_solucion':
+                    if estado_salida_auto == 'garantia':
+                        etiqueta = 'Garantía finalizada'
+                    elif subestado == 'con_solucion':
                         etiqueta = 'Con solución — cliente conforme'
                     elif subestado == 'sin_solucion':
                         etiqueta = 'Sin solución — no se pudo reparar'

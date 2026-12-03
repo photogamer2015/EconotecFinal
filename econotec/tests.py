@@ -8324,6 +8324,102 @@ class VentasTests(TestCase):
         self.assertEqual(salida.fecha_retiro_real, date.today())
         self.assertEqual(salida.estado_reparacion, 'retirado')
 
+    # ── Garantías: la salida reparada queda como «Garantía finalizada» ──
+    def _crear_ingreso_garantia(self, **overrides):
+        original = self.crear_ingreso_reparacion()
+        return self.crear_ingreso_reparacion(equipo_garantia=original, **overrides)
+
+    def test_abono_que_confirma_salida_conserva_garantia(self):
+        self.client.force_login(self.vendedor)
+        ingreso = self._crear_ingreso_garantia(
+            valor_acordado=Decimal('28.00'),
+            abono_anticipo=Decimal('0.00'),
+        )
+        salida = SalidaEquipo.objects.create(
+            ingreso=ingreso,
+            fecha_salida=date.today(),
+            estado_reparacion='garantia',
+            tecnico_reparo=self.usuario,
+            valor_final_cobrado=Decimal('0.00'),
+            metodo_pago_final='sin_pago',
+            registrado_por=self.usuario,
+        )
+
+        self.client.post(
+            reverse('econotec:abono_crear', kwargs={'ingreso_pk': ingreso.pk}),
+            {
+                'fecha': '2026-08-17',
+                'monto': '28.00',
+                'metodo': 'efectivo',
+                'banco': '',
+                'banco_otro': '',
+                'tarjeta_app': '',
+                'comprobante_url': '',
+                'numero_recibo': '',
+                'observaciones': '',
+                'factura_realizada': 'no',
+                'factura_nombres': '',
+                'factura_cedula': '',
+                'factura_correo': '',
+                'bodegaje_decision': 'na',
+                'bodegaje_monto_aplicado': '0.00',
+                'accion_abono': 'registrar_y_salida',
+            },
+        )
+
+        salida.refresh_from_db()
+        self.assertEqual(salida.fecha_retiro_real, date.today())
+        self.assertEqual(salida.estado_reparacion, 'garantia')
+
+    def test_hoja_tecnico_con_solucion_en_garantia_queda_como_garantia(self):
+        from .views_tecnico import _crear_o_actualizar_salida
+        from django.test import RequestFactory
+        ingreso = self._crear_ingreso_garantia()
+        request = RequestFactory().post('/')
+        request.user = self.usuario
+
+        _crear_o_actualizar_salida(request, ingreso, 'pendiente_retiro')
+
+        ingreso.refresh_from_db()
+        self.assertEqual(ingreso.salida.estado_reparacion, 'garantia')
+        self.assertEqual(ingreso.estado, 'garantia')
+
+    def test_migracion_corrige_salidas_de_garantia_guardadas_como_reparado(self):
+        import importlib
+        from django.apps import apps as django_apps
+        migracion = importlib.import_module('econotec.migrations.0096_corregir_salidas_de_garantia')
+        garantia = self._crear_ingreso_garantia()
+        garantia_manual = self.crear_ingreso_reparacion(equipo_garantia_manual='G1277')
+        normal = self.crear_ingreso_reparacion()
+        no_reparable = self._crear_ingreso_garantia()
+        for ingreso, estado in (
+            (garantia, 'retirado'),
+            (garantia_manual, 'pendiente_retiro'),
+            (normal, 'retirado'),
+            (no_reparable, 'no_reparable'),
+        ):
+            SalidaEquipo.objects.create(
+                ingreso=ingreso,
+                fecha_salida=date.today(),
+                estado_reparacion=estado,
+                tecnico_reparo=self.usuario,
+                valor_final_cobrado=Decimal('0.00'),
+                metodo_pago_final='sin_pago',
+                registrado_por=self.usuario,
+            )
+        SalidaEquipo.objects.filter(ingreso__in=[garantia, garantia_manual]).update(estado_reparacion='retirado')
+
+        migracion.corregir_salidas_de_garantia(django_apps, None)
+
+        def estado(ingreso):
+            return SalidaEquipo.objects.get(ingreso=ingreso).estado_reparacion
+        self.assertEqual(estado(garantia), 'garantia')
+        self.assertEqual(estado(garantia_manual), 'garantia')
+        self.assertEqual(estado(normal), 'retirado')
+        self.assertEqual(estado(no_reparable), 'no_reparable')
+        garantia.refresh_from_db()
+        self.assertEqual(garantia.estado, 'garantia')
+
     def test_editar_abono_despues_de_salida_no_altera_estado_cerrado(self):
         ingreso = self.crear_ingreso_reparacion(
             valor_acordado=Decimal('28.00'),
@@ -12719,6 +12815,33 @@ class VentasTests(TestCase):
         self.assertContains(inicio, 'id="obs-admin-modal"')
         self.assertEqual(historial.status_code, 200)
         self.assertContains(historial, 'Sin repuesto')
+
+    def test_tecnico_ve_alerta_mas_de_10_dias_sin_observaciones(self):
+        from django.contrib.auth.models import Group, User
+        otro_tecnico = User.objects.create_user(username='victor', password='x', first_name='Victor')
+        otro_tecnico.groups.add(Group.objects.get(name='Tecnicos'))
+        ingreso = self.crear_ingreso_reparacion(
+            tecnico_encargado=otro_tecnico,
+            reporte_tecnico='Esperando cabezal, llega el viernes.',
+            reporte_por=otro_tecnico,
+        )
+        IngresoEquipo.objects.filter(pk=ingreso.pk).update(
+            fecha_alerta_reparacion=date.today() - timedelta(days=12),
+        )
+        ObservacionEquipo.objects.create(ingreso=ingreso, texto='Sin repuesto', autor=self.admin)
+
+        inicio = self.client.get(reverse('econotec:bienvenida'))  # self.usuario es técnico
+        historial = self.client.get(
+            reverse('econotec:ingreso_observaciones', kwargs={'pk': ingreso.pk}),
+        )
+
+        self.assertEqual(inicio.context['reparacion_admin_total'], 1)
+        self.assertContains(inicio, ingreso.codigo_equipo)
+        self.assertContains(inicio, 'supera 10 días en reparación')
+        self.assertNotContains(inicio, 'btn-ver-observaciones')
+        self.assertNotContains(inicio, 'id="obs-admin-modal"')
+        self.assertNotContains(inicio, 'Esperando cabezal, llega el viernes.')
+        self.assertRedirects(historial, reverse('econotec:bienvenida'), fetch_redirect_response=False)
 
     def test_asesora_normal_no_ve_alerta_mas_de_10_dias(self):
         ingreso = self.crear_ingreso_reparacion()
