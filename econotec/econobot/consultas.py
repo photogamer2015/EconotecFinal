@@ -2,9 +2,12 @@
 
 Usan los mismos filtros que las páginas del sistema y nunca modifican datos.
 """
-from datetime import date
+import re
+from datetime import date, timedelta
 
 from django.db.models import Count, Q
+from django.urls import reverse
+from django.utils import timezone
 
 from ..alertas import (
     UMBRAL_DIAS_REPARACION_ADMIN, UMBRAL_DIAS_REPARACION_TECNICO, dias_desde_inicio_bodegaje, dias_desde_salida,
@@ -13,7 +16,7 @@ from ..alertas import (
 )
 from ..busqueda import filtrar_objetos_normalizado, texto_cliente_busqueda, texto_ingreso_busqueda
 from ..models import Cliente, IngresoEquipo, SalidaEquipo, SEDES_EQUIPOS
-from ..permisos import es_admin, es_tecnico, puede_confirmar_salida_fisica
+from ..permisos import es_admin, es_tecnico, puede_confirmar_salida_fisica, puede_ver_seguimiento_pago
 from ..qr_utils import token_para_ingreso
 from ..views_pagos import _puede_editar_valor_acordado_en_pagos
 from . import texto as tx
@@ -325,6 +328,60 @@ def saldos_pendientes(request, mensaje=''):
                       f'listo desde {salida.fecha_salida:%d/%m/%Y}')
     return respuesta('\n'.join(lineas), [enlace('Abrir Pagos', 'pagos_lista')],
                      _chips_equipos([s.ingreso for s, _ in con_saldo]))
+
+
+MAX_PAGOS = 15
+
+
+def pagos_del_dia(request, mensaje=''):
+    """Pagos de hoy o de ayer, con las mismas reglas que Seguimiento de pago
+    (anticipo, diagnóstico inmediato, abonos y pago al finalizar, de equipos y
+    ventas). Solo para quien ve Seguimiento de pago: admin y asistente de caja."""
+    from .. import seguimiento_pago as sp
+
+    if not puede_ver_seguimiento_pago(request.user):
+        return respuesta('Los pagos del día solo los ven el administrador y la asistente de caja, '
+                         'en «Seguimiento de pago».')
+    t = tx.limpiar(mensaje)
+    es_ayer = bool(re.search(r'\bayer\b', t))
+    dia = timezone.localdate() - timedelta(days=1 if es_ayer else 0)
+    cuando = 'ayer' if es_ayer else 'hoy'
+    sede = 'quito' if 'quito' in t else ('guayaquil' if 'guayaquil' in t else '')
+    texto_sede = {'guayaquil': ' en Guayaquil', 'quito': ' en Quito'}.get(sede, '')
+
+    filas = sp.cobros_detallados(dia, dia, sede, sp.TOTAL)
+    url_hoja = reverse('econotec:seguimiento_pago') + f'?semana={dia.isoformat()}&tipo={sp.TOTAL}'
+    if sede:
+        url_hoja += f'&sede={sede}'
+    enlaces = [enlace_url('Abrir Seguimiento de pago', url_hoja)]
+    otro = 'hoy' if es_ayer else 'ayer'
+    opciones = [opcion(f'💵 Pagos de {otro}', f'pagos de {otro}')]
+    if not filas:
+        return respuesta(f'💵 No hubo pagos {cuando}{texto_sede} ({sp.fecha_larga(dia)}).', enlaces, opciones)
+
+    totales = sp.totales_por_metodo(filas)
+    pagos = totales['pagos']
+    lineas = [f'💵 Pagos de {cuando}{texto_sede}, {sp.fecha_larga(dia)}: '
+              f'{pagos} pago{"s" if pagos != 1 else ""} · Total {tx.dinero_legible(totales["total"])}']
+    metodos = [(nombre, totales[clave]) for clave, nombre in (
+        ('efectivo', 'Efectivo'), ('transferencia', 'Transferencia'), ('tarjeta', 'Tarjeta'), (sp.OTROS, 'Otros'),
+    ) if totales[clave]]
+    lineas.append('Por forma de pago: ' + ' · '.join(f'{nombre} {tx.dinero_legible(monto)}' for nombre, monto in metodos))
+    # Del más reciente al más antiguo.
+    for fila in list(reversed(filas))[:MAX_PAGOS]:
+        partes = [fila['cliente'], fila['concepto'], fila['metodo']]
+        if fila['hora']:
+            partes.append(f'{fila["hora"]:%H:%M}')
+        partes.append(tx.dinero_legible(fila['monto']))
+        lineas.append(f'• {fila["codigo"]} — ' + ' · '.join(partes))
+    if len(filas) > MAX_PAGOS:
+        lineas.append(f'… y {len(filas) - MAX_PAGOS} pagos más en Seguimiento de pago.')
+    vistos = []
+    for fila in reversed(filas):
+        if not fila['es_venta'] and fila['codigo'] not in vistos:
+            vistos.append(fila['codigo'])
+    opciones += [opcion(f'Ver {codigo}', f'ver {codigo}') for codigo in vistos[:5]]
+    return respuesta('\n'.join(lineas), enlaces, opciones)
 
 
 def alertas(request):
