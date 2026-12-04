@@ -553,8 +553,8 @@ def bienvenida(request):
             umbral_dias=UMBRAL_DIAS_REPARACION_TECNICO,
         )
 
-    # Todos los roles ven la alerta; admin y asistente de caja, además, con
-    # el reporte y las observaciones de cada equipo.
+    # Todos los roles ven la alerta; admin y asesoras, además, con el
+    # reporte y las observaciones de cada equipo.
     reparacion_admin_con_obs = puede_ver_reparacion_demorada(request.user)
     reparacion_admin_qs = equipos_reparacion_demorada_qs(
         usuario=None,
@@ -3087,12 +3087,12 @@ def ingreso_observacion_agregar(request, pk):
 @login_required
 @require_GET
 def ingreso_observaciones(request, pk):
-    """Admin o asistente de caja: historial de observaciones de un equipo (se abre en una ventana)."""
+    """Admin y asesoras: historial de observaciones de un equipo (se abre en una ventana)."""
     if not puede_ver_reparacion_demorada(request.user):
         messages.error(
             request,
             'No tienes permiso para esta acción. '
-            'Solo los administradores y la asistente de caja pueden ver este historial.'
+            'Solo los administradores y las asesoras pueden ver este historial.'
         )
         return redirect('econotec:bienvenida')
     ingreso = get_object_or_404(

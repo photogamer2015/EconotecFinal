@@ -13007,11 +13007,12 @@ class VentasTests(TestCase):
         self.assertNotContains(inicio, 'Esperando cabezal, llega el viernes.')
         self.assertRedirects(historial, reverse('econotec:bienvenida'), fetch_redirect_response=False)
 
-    def test_asesora_normal_ve_alerta_mas_de_10_dias_sin_observaciones(self):
+    def test_asesora_normal_ve_alerta_mas_de_10_dias_con_observaciones(self):
         ingreso = self.crear_ingreso_reparacion()
         IngresoEquipo.objects.filter(pk=ingreso.pk).update(
             fecha_alerta_reparacion=date.today() - timedelta(days=12),
         )
+        ObservacionEquipo.objects.create(ingreso=ingreso, texto='Sin repuesto', autor=self.usuario)
         self.client.force_login(self._usuaria_con_grupo('ana', 'Asesores'))
 
         inicio = self.client.get(reverse('econotec:bienvenida'))
@@ -13022,9 +13023,10 @@ class VentasTests(TestCase):
         self.assertEqual(inicio.context['reparacion_admin_total'], 1)
         self.assertContains(inicio, ingreso.codigo_equipo)
         self.assertContains(inicio, 'Pide al técnico responsable una explicación')
-        self.assertNotContains(inicio, 'btn-ver-observaciones')
-        self.assertNotContains(inicio, 'id="obs-admin-modal"')
-        self.assertRedirects(historial, reverse('econotec:bienvenida'), fetch_redirect_response=False)
+        self.assertContains(inicio, 'btn-ver-observaciones')
+        self.assertContains(inicio, 'id="obs-admin-modal"')
+        self.assertEqual(historial.status_code, 200)
+        self.assertContains(historial, 'Sin repuesto')
 
     # ── Puntos del técnico (perfil y ranking) ──────────────────────
     def test_reglas_de_puntos_por_resultado(self):
