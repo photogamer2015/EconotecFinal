@@ -419,6 +419,43 @@ def actividad_equipos_del_dia(dia):
     }
 
 
+def actividad_ventas_del_dia(dia):
+    """Ventas de producto de un día, para el apartado del inicio.
+
+    Misma idea que actividad_equipos_del_dia: ventas registradas ese día
+    (fecha de venta), separadas como en las listas de Ventas en pago completo
+    y pago parcial, más las que se hicieron a domicilio. No incluye las ventas
+    de equipos reacondicionados.
+    """
+    ventas = list(
+        IngresoEquipo.objects
+        .filter(sede='ventas', fecha_ingreso=dia)
+        .exclude(productos_inventario__inventario_item__linea='reacondicionado')
+        .select_related('cliente', 'tecnico_encargado')
+        .prefetch_related('abonos', 'productos_inventario__inventario_item')
+        .order_by('-creado', '-pk')
+        .distinct()
+    )
+    completas, parciales = [], []
+    for venta in ventas:
+        venta.ad_productos = ', '.join(
+            f'{rel.cantidad} x {rel.inventario_item.producto}'
+            for rel in venta.productos_inventario.all()
+        )
+        venta.ad_parcial = _venta_con_pago_parcial(venta)
+        (parciales if venta.ad_parcial else completas).append(venta)
+    a_domicilio = [venta for venta in ventas if venta.a_domicilio == 'si']
+    return {
+        'fecha': dia,
+        'ventas': ventas,
+        'completas': completas,
+        'parciales': parciales,
+        'a_domicilio': a_domicilio,
+        'total': len(ventas),
+        'valor_total': sum((venta.valor_efectivo_a_cobrar for venta in ventas), D('0.00')),
+    }
+
+
 def home(request):
     if request.user.is_authenticated:
         return redirect('econotec:bienvenida')
@@ -658,6 +695,8 @@ def bienvenida(request):
         'costo_bodegaje_dia': COSTO_BODEGAJE_DIA,
         'actividad_hoy': actividad_equipos_del_dia(hoy),
         'actividad_ayer': actividad_equipos_del_dia(hoy - timedelta(days=1)),
+        'ventas_hoy': actividad_ventas_del_dia(hoy),
+        'ventas_ayer': actividad_ventas_del_dia(hoy - timedelta(days=1)),
     }
     return render(request, 'bienvenida.html', ctx)
 

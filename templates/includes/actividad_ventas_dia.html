@@ -1,0 +1,38 @@
+{% load econotec_extras %}
+{# Un día del apartado «Ventas de producto hoy y ayer» del inicio. Recibe: dia, etiqueta. #}
+<div class="ad-dia">
+  <div class="ad-dia-cabecera">
+    <span class="ad-dia-nombre">{{ etiqueta }}</span>
+    <span class="ad-dia-fecha">{{ dia.fecha|date:"l"|capfirst }} {{ dia.fecha|date:"d/m/Y" }}</span>
+    <span class="ad-dia-total">{{ dia.total }} venta{{ dia.total|pluralize }} · {{ dia.valor_total|dinero_signo }}</span>
+  </div>
+
+  <div class="ad-grupos">
+    <div class="ad-grupo ad-v-completas">
+      <h5><span aria-hidden="true">💵</span> Ventas pago completo <b>{{ dia.completas|length }}</b></h5>
+      {% for venta in dia.completas %}
+      {% include 'includes/actividad_venta_fila.html' %}
+      {% empty %}
+      <p class="ad-vacio">Sin ventas con pago completo.</p>
+      {% endfor %}
+    </div>
+
+    <div class="ad-grupo ad-v-parciales">
+      <h5><span aria-hidden="true">🧾</span> Ventas pago parcial <b>{{ dia.parciales|length }}</b></h5>
+      {% for venta in dia.parciales %}
+      {% include 'includes/actividad_venta_fila.html' %}
+      {% empty %}
+      <p class="ad-vacio">Sin ventas con pago parcial.</p>
+      {% endfor %}
+    </div>
+
+    <div class="ad-grupo ad-v-domicilio">
+      <h5><span aria-hidden="true">🏠</span> Ventas a domicilio <b>{{ dia.a_domicilio|length }}</b></h5>
+      {% for venta in dia.a_domicilio %}
+      {% include 'includes/actividad_venta_fila.html' %}
+      {% empty %}
+      <p class="ad-vacio">Sin ventas a domicilio.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>

@@ -155,3 +155,79 @@ class AlertasInicioTodosLosRolesTests(ActividadEquiposDiaTests):
         pasado = inicio_el_dia(self.hoy + timedelta(days=2))
         self.assertEqual(pasado['actividad_hoy']['total'], 0)
         self.assertEqual(pasado['actividad_ayer']['total'], 0)
+
+
+class VentasProductoDiaTests(ActividadEquiposDiaTests):
+    """Apartado «Ventas de producto hoy y ayer» del inicio."""
+
+    def crear_venta(self, linea='producto', **extra):
+        from .models import InventarioItem, VentaInventarioItem
+        datos = {
+            'sede': 'ventas', 'fecha_ingreso': self.hoy, 'cliente': self.cliente,
+            'tipo_equipo': 'otro', 'marca': 'N/A', 'modelo_serie': 'N/A',
+            'problema_reportado': '', 'valor_acordado': Decimal('10.00'),
+            'abono_anticipo': Decimal('10.00'), 'estado': 'entregado', 'a_domicilio': 'no',
+            'valor_domicilio': Decimal('0.00'),
+        }
+        datos.update(extra)
+        venta = IngresoEquipo.objects.create(**datos)
+        item = InventarioItem.objects.create(
+            sede='guayaquil', categoria='otros', tipo='otro', linea=linea,
+            producto=f'Cargador {venta.pk}', marca='HP', modelo='Azul',
+            cantidad=5, costo=Decimal('10.00'), ubicacion='guayaquil_norte',
+        )
+        VentaInventarioItem.objects.create(venta=venta, inventario_item=item, cantidad=1)
+        return venta
+
+    def test_separa_hoy_ayer_completas_parciales_y_domicilio(self):
+        from .views import actividad_ventas_del_dia
+
+        completa = self.crear_venta()
+        parcial = self.crear_venta(abono_anticipo=Decimal('4.00'))
+        domicilio = self.crear_venta(
+            a_domicilio='si', valor_domicilio=Decimal('20.00'), domicilio_cobrado=Decimal('20.00'),
+        )
+        de_ayer = self.crear_venta(fecha_ingreso=self.ayer)
+        reacondicionado = self.crear_venta(linea='reacondicionado')
+        reparacion = self.crear_ingreso()
+
+        hoy = actividad_ventas_del_dia(self.hoy)
+        ayer = actividad_ventas_del_dia(self.ayer)
+
+        pks = lambda lista: sorted(v.pk for v in lista)
+        self.assertEqual(pks(hoy['ventas']), sorted([completa.pk, parcial.pk, domicilio.pk]))
+        self.assertNotIn(reacondicionado.pk, pks(hoy['ventas']))
+        self.assertNotIn(reparacion.pk, pks(hoy['ventas']))
+        self.assertEqual(pks(hoy['completas']), sorted([completa.pk, domicilio.pk]))
+        self.assertEqual(pks(hoy['parciales']), [parcial.pk])
+        self.assertEqual(pks(hoy['a_domicilio']), [domicilio.pk])
+        self.assertEqual(hoy['valor_total'], Decimal('50.00'))
+        self.assertEqual(pks(ayer['ventas']), [de_ayer.pk])
+
+    def test_todos_los_roles_ven_el_apartado_plegado(self):
+        from .permisos import GRUPO_ASISTENTE_CAJA
+
+        venta = self.crear_venta(
+            a_domicilio='si', valor_domicilio=Decimal('20.00'), domicilio_cobrado=Decimal('20.00'),
+        )
+        usuarios = [
+            self.admin,
+            AlertasInicioTodosLosRolesTests.crear_usuario(self, 'tecnico', 'Tecnicos'),
+            AlertasInicioTodosLosRolesTests.crear_usuario(self, 'asesora', 'Asesores'),
+            AlertasInicioTodosLosRolesTests.crear_usuario(self, 'caja', GRUPO_ASISTENTE_CAJA),
+        ]
+        for usuario in usuarios:
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                inicio = self.client.get(reverse('econotec:bienvenida'))
+                self.assertEqual(inicio.status_code, 200)
+                self.assertContains(inicio, 'Ventas de producto hoy y ayer')
+                self.assertContains(inicio, 'id="ventas-dia-cuerpo" hidden')
+                self.assertContains(inicio, venta.codigo_equipo)
+                self.assertContains(inicio, '1 x Cargador')
+                self.assertContains(inicio, 'Ventas hoy <b>1</b>')
+                self.assertContains(inicio, 'A domicilio <b>1</b>')
+                contenido = inicio.content.decode()
+                # Va debajo de «Equipos trabajados hoy y ayer» y antes del saludo.
+                self.assertLess(contenido.index('actividad-dia-btn'), contenido.index('ventas-dia-btn'))
+                self.assertLess(contenido.index('ventas-dia-btn'), contenido.index('saludo-tiempo'))
