@@ -11,8 +11,8 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import (
-    Count, DecimalField, ExpressionWrapper, F, OuterRef, Prefetch, Q,
-    Subquery, Sum, Value,
+    Case, Count, DecimalField, ExpressionWrapper, F, OuterRef, Prefetch, Q,
+    Subquery, Sum, Value, When,
 )
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse, JsonResponse, QueryDict
@@ -92,11 +92,14 @@ def _ingresos_dinero_mes(year, month):
     ).aggregate(s=Sum('valor_final_cobrado'))['s'] or Decimal('0.00')
 
     # Ventas de producto: lo que entró por ellas, no el valor de la venta.
+    iniciales_ventas = IngresoEquipo.objects.filter(
+        fecha_ingreso__year=year, fecha_ingreso__month=month,
+        sede='ventas',
+    ).aggregate(anticipo=Sum('abono_anticipo'), domicilio=Sum('domicilio_cobrado'))
     cobros_ventas = (
-        (IngresoEquipo.objects.filter(
-            fecha_ingreso__year=year, fecha_ingreso__month=month,
-            sede='ventas',
-        ).aggregate(s=Sum('abono_anticipo'))['s'] or Decimal('0.00'))
+        (iniciales_ventas['anticipo'] or Decimal('0.00'))
+        # El domicilio de la venta se cobra al registrarla y entra a Ventas.
+        + (iniciales_ventas['domicilio'] or Decimal('0.00'))
         + (Abono.objects.filter(
             fecha__year=year, fecha__month=month,
             ingreso__sede='ventas',
@@ -930,17 +933,39 @@ def _ventas_admin_con_totales(queryset):
                     F('abono_anticipo'),
                     Value(Decimal('0.00')),
                     output_field=decimal_field,
+                ) + Coalesce(
+                    F('domicilio_cobrado'),
+                    Value(Decimal('0.00')),
+                    output_field=decimal_field,
                 ) + F('abonos_posteriores_admin'),
+                output_field=decimal_field,
+            ),
+            # Total de la venta: producto + domicilio (si se hizo a domicilio).
+            total_venta_admin_db=ExpressionWrapper(
+                F('valor_acordado') + Case(
+                    When(a_domicilio='si', then=F('valor_domicilio')),
+                    default=Value(Decimal('0.00')),
+                    output_field=decimal_field,
+                ),
                 output_field=decimal_field,
             ),
         )
     )
 
 
+def _total_venta_admin(valor_acordado, a_domicilio, valor_domicilio):
+    """Producto más el domicilio de la venta, si se hizo a domicilio."""
+    total = valor_acordado or Decimal('0.00')
+    if a_domicilio == 'si':
+        total += valor_domicilio or Decimal('0.00')
+    return total
+
+
 def _preparar_venta_admin(venta):
-    total = venta.valor_acordado or Decimal('0.00')
+    total = _total_venta_admin(venta.valor_acordado, venta.a_domicilio, venta.valor_domicilio)
     pagado = (
         (venta.abono_anticipo or Decimal('0.00'))
+        + (venta.domicilio_cobrado or Decimal('0.00'))
         + (venta.abonos_posteriores_admin or Decimal('0.00'))
     )
     saldo = max(total - pagado, Decimal('0.00'))
@@ -996,14 +1021,18 @@ def admin_ventas_inventario(request):
     )
     ventas_metricas = list(
         _ventas_admin_con_totales(ventas_periodo)
-        .values('valor_acordado', 'abono_anticipo', 'abonos_posteriores_admin')
+        .values(
+            'valor_acordado', 'a_domicilio', 'valor_domicilio',
+            'abono_anticipo', 'domicilio_cobrado', 'abonos_posteriores_admin',
+        )
     )
     total_facturado = sum(
-        (venta['valor_acordado'] or Decimal('0.00'))
+        _total_venta_admin(venta['valor_acordado'], venta['a_domicilio'], venta['valor_domicilio'])
         for venta in ventas_metricas
     )
     total_cobrado = sum(
         (venta['abono_anticipo'] or Decimal('0.00'))
+        + (venta['domicilio_cobrado'] or Decimal('0.00'))
         + (venta['abonos_posteriores_admin'] or Decimal('0.00'))
         for venta in ventas_metricas
     )
@@ -1012,9 +1041,10 @@ def admin_ventas_inventario(request):
     ventas_parciales = 0
     ventas_pendientes = 0
     for venta in ventas_metricas:
-        total = venta['valor_acordado'] or Decimal('0.00')
+        total = _total_venta_admin(venta['valor_acordado'], venta['a_domicilio'], venta['valor_domicilio'])
         pagado = (
             (venta['abono_anticipo'] or Decimal('0.00'))
+            + (venta['domicilio_cobrado'] or Decimal('0.00'))
             + (venta['abonos_posteriores_admin'] or Decimal('0.00'))
         )
         total_saldo += max(total - pagado, Decimal('0.00'))
@@ -1115,13 +1145,13 @@ def admin_ventas_inventario(request):
         if estado_pago == 'pagado':
             ventas_qs = ventas_qs.filter(
                 valor_acordado__isnull=False,
-                total_pagado_admin_db__gte=F('valor_acordado'),
+                total_pagado_admin_db__gte=F('total_venta_admin_db'),
             )
         elif estado_pago == 'parcial':
             ventas_qs = ventas_qs.filter(
                 valor_acordado__isnull=False,
                 total_pagado_admin_db__gt=0,
-                total_pagado_admin_db__lt=F('valor_acordado'),
+                total_pagado_admin_db__lt=F('total_venta_admin_db'),
             )
         elif estado_pago == 'pendiente':
             ventas_qs = ventas_qs.filter(

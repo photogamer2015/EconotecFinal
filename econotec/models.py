@@ -832,6 +832,60 @@ class IngresoEquipo(RetencionFactura):
         blank=True, verbose_name='Correo electrónico (factura)',
     )
 
+    # ── Domicilio de una venta de producto ───────────────
+    # Solo ventas: el valor a domicilio (a_domicilio / valor_domicilio) se
+    # cobra completo al registrar la venta, con su propio método de pago.
+    # En reparaciones el domicilio se cobra al finalizar y esto queda en 0.
+    domicilio_cobrado = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
+        verbose_name='Domicilio cobrado en la venta (USD)',
+    )
+    domicilio_metodo = models.CharField(
+        max_length=20, choices=METODOS_PAGO, default='efectivo',
+        verbose_name='Método de pago del domicilio',
+    )
+    domicilio_banco = models.CharField(
+        max_length=20, choices=BANCOS, blank=True,
+        verbose_name='Banco del domicilio',
+    )
+    domicilio_banco_otro = models.CharField(
+        max_length=100, blank=True,
+        verbose_name='Banco del domicilio (otro)',
+    )
+    domicilio_tarjeta_app = models.CharField(
+        max_length=20, choices=TARJETAS_APPS, blank=True,
+        verbose_name='Tarjeta / App del domicilio',
+    )
+    domicilio_comprobante_url = models.URLField(
+        blank=True,
+        verbose_name='Link del comprobante del domicilio',
+    )
+    domicilio_monto_1 = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        verbose_name='Monto domicilio 1',
+    )
+    domicilio_metodo_1 = models.CharField(
+        max_length=20, choices=METODOS_PAGO, blank=True,
+        verbose_name='Método domicilio 1',
+    )
+    domicilio_banco_1 = models.CharField(
+        max_length=20, choices=BANCOS, blank=True,
+        verbose_name='Banco domicilio 1',
+    )
+    domicilio_monto_2 = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        verbose_name='Monto domicilio 2',
+    )
+    domicilio_metodo_2 = models.CharField(
+        max_length=20, choices=METODOS_PAGO, blank=True,
+        verbose_name='Método domicilio 2',
+    )
+    domicilio_banco_2 = models.CharField(
+        max_length=20, choices=BANCOS, blank=True,
+        verbose_name='Banco domicilio 2',
+    )
+
     # ── Estado del flujo ─────────────────────────────────
     ESTADO_FLUJO = [
         ('ingresado', 'Ingresado / En diagnóstico'),
@@ -1142,10 +1196,14 @@ class IngresoEquipo(RetencionFactura):
 
     @property
     def total_abonado(self):
-        """Suma del anticipo + abonos parciales + pago final de salida."""
+        """Suma del anticipo + domicilio de la venta + abonos parciales + pago final de salida."""
         from django.db.models import Sum
         suma_abonos = self.abonos.aggregate(s=Sum('monto'))['s'] or Decimal('0.00')
-        total = (self.abono_anticipo or Decimal('0.00')) + suma_abonos
+        total = (
+            (self.abono_anticipo or Decimal('0.00'))
+            + (self.domicilio_cobrado or Decimal('0.00'))
+            + suma_abonos
+        )
         if hasattr(self, 'salida') and self.salida and self.salida.valor_final_cobrado:
             total += self.salida.valor_final_cobrado
         return _q2(total)
@@ -1184,6 +1242,57 @@ class IngresoEquipo(RetencionFactura):
             armar_parte(2, self.anticipo_monto_2, self.anticipo_metodo_2, self.anticipo_banco_2),
         ]
         return [p for p in partes if p]
+
+    @property
+    def domicilio_mixto_partes(self):
+        """Desglose legible de las dos partes del pago mixto del domicilio de una venta."""
+        if self.domicilio_metodo != 'mixto':
+            return []
+
+        bancos = dict(self.BANCOS)
+        metodos = dict(self.METODOS_PAGO)
+
+        def armar_parte(numero, monto, metodo, banco):
+            if not monto and not metodo:
+                return None
+            metodo_texto = metodos.get(metodo, metodo or '—')
+            banco_texto = ''
+            detalle = metodo_texto
+            if metodo == 'transferencia':
+                banco_texto = bancos.get(banco, banco or '')
+                detalle = f'{metodo_texto} - {banco_texto}' if banco_texto else metodo_texto
+            return {
+                'numero': numero,
+                'monto': _q2(monto or Decimal('0.00')),
+                'metodo': metodo_texto,
+                'banco': banco_texto,
+                'detalle': detalle,
+            }
+
+        partes = [
+            armar_parte(1, self.domicilio_monto_1, self.domicilio_metodo_1, self.domicilio_banco_1),
+            armar_parte(2, self.domicilio_monto_2, self.domicilio_metodo_2, self.domicilio_banco_2),
+        ]
+        return [p for p in partes if p]
+
+    @property
+    def domicilio_metodo_texto(self):
+        """Método del pago del domicilio de una venta, con banco, app o partes del mixto."""
+        if not self.domicilio_cobrado:
+            return ''
+        metodo = self.get_domicilio_metodo_display()
+        if self.domicilio_metodo == 'mixto':
+            partes = ', '.join(
+                f"${parte['monto']} {parte['detalle']}"
+                for parte in self.domicilio_mixto_partes
+            )
+            return f'{metodo} ({partes})' if partes else metodo
+        if self.domicilio_metodo == 'transferencia':
+            banco = self.domicilio_banco_otro if self.domicilio_banco == 'otro' else self.get_domicilio_banco_display()
+            return f'{metodo} ({banco})' if banco else metodo
+        if self.domicilio_metodo == 'tarjeta' and self.domicilio_tarjeta_app:
+            return f'{metodo} ({self.get_domicilio_tarjeta_app_display()})'
+        return metodo
 
     @property
     def diagnostico_mixto_partes(self):
@@ -1264,6 +1373,10 @@ class IngresoEquipo(RetencionFactura):
                     elif self.anticipo_metodo == 'tarjeta':
                         if self.anticipo_tarjeta_app: m = f"{m} ({self.get_anticipo_tarjeta_app_display()})"
                     metodos.append(m)
+
+        # 2. Domicilio de una venta (se paga al registrar, con su propio método)
+        if self.domicilio_cobrado and self.domicilio_cobrado > 0:
+            metodos.append(f'Domicilio: {self.domicilio_metodo_texto}')
 
         for a in self.abonos.all():
             m = a.get_metodo_display()

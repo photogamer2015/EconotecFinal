@@ -621,6 +621,35 @@
         color: var(--success) !important;
         font-weight: 850 !important;
     }
+    .venta-domicilio-box {
+        margin-top: 14px;
+        padding: 16px;
+        border: 1px solid rgba(249, 118, 24, .22);
+        border-radius: 12px;
+        background: rgba(255, 248, 243, .72);
+    }
+    .venta-domicilio-box h4 {
+        margin: 0 0 12px;
+        color: var(--text-main);
+        font-size: 15px;
+        font-weight: 850;
+    }
+    .venta-domicilio-total {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(22, 163, 74, .08);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .venta-domicilio-total strong {
+        color: var(--success);
+        font-size: 18px;
+        font-weight: 850;
+    }
     .venta-monto-readonly {
         background: rgba(22, 163, 74, .08) !important;
         color: var(--success);
@@ -1025,6 +1054,106 @@
                 _inpValor.setAttribute('required', 'required');
             }
         </script>
+
+        <!-- ¿Se hizo a domicilio? (por defecto No: la venta queda igual que siempre) -->
+        <div class="venta-domicilio-box" id="venta-domicilio-box">
+            <h4>🏠 ¿Se hizo a domicilio?</h4>
+            <div style="margin-bottom:12px;">
+                <label class="form-label" for="id_venta_a_domicilio">¿Se hizo a domicilio? *</label>
+                <select name="venta_a_domicilio" id="id_venta_a_domicilio" class="form-input" required>
+                    <option value="no" {% if venta_domicilio_form.a_domicilio != 'si' %}selected{% endif %}>No</option>
+                    <option value="si" {% if venta_domicilio_form.a_domicilio == 'si' %}selected{% endif %}>Sí</option>
+                </select>
+            </div>
+            <div id="wrap_venta_domicilio" style="display:none;">
+                <div class="form-row cols-2">
+                    <div>
+                        <label class="form-label" for="id_venta_domicilio_valor">Valor a domicilio (USD) *</label>
+                        <input type="number" name="venta_domicilio_valor" id="id_venta_domicilio_valor" class="form-input"
+                               step="0.01" min="0.01" inputmode="decimal" placeholder="Ej.: 5.00"
+                               value="{{ venta_domicilio_form.valor }}">
+                    </div>
+                    <div>
+                        <label class="form-label" for="id_venta_domicilio_metodo">Método de pago del valor a domicilio *</label>
+                        <select name="venta_domicilio_metodo" id="id_venta_domicilio_metodo" class="form-input">
+                            {% for codigo, nombre in venta_domicilio_opciones.metodos %}
+                                <option value="{{ codigo }}" {% if venta_domicilio_form.metodo == codigo %}selected{% endif %}>{{ nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row cols-2" style="margin-top:10px;">
+                    <div id="wrap_domicilio_banco" style="display:none;">
+                        <label class="form-label" for="id_venta_domicilio_banco">Banco *</label>
+                        <select name="venta_domicilio_banco" id="id_venta_domicilio_banco" class="form-input">
+                            <option value="">— Selecciona el banco —</option>
+                            {% for codigo, nombre in venta_domicilio_opciones.bancos %}
+                                <option value="{{ codigo }}" {% if venta_domicilio_form.banco == codigo %}selected{% endif %}>{{ nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div id="wrap_domicilio_tarjeta" style="display:none;">
+                        <label class="form-label" for="id_venta_domicilio_tarjeta_app">Tarjeta / App *</label>
+                        <select name="venta_domicilio_tarjeta_app" id="id_venta_domicilio_tarjeta_app" class="form-input">
+                            <option value="">— Selecciona —</option>
+                            {% for codigo, nombre in venta_domicilio_opciones.tarjetas %}
+                                <option value="{{ codigo }}" {% if venta_domicilio_form.tarjeta_app == codigo %}selected{% endif %}>{{ nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div id="wrap_domicilio_banco_otro" style="display:none;">
+                        <label class="form-label" for="id_venta_domicilio_banco_otro">Especificar Banco *</label>
+                        <input type="text" name="venta_domicilio_banco_otro" id="id_venta_domicilio_banco_otro" class="form-input"
+                               maxlength="100" value="{{ venta_domicilio_form.banco_otro }}">
+                    </div>
+                    <div id="wrap_domicilio_comprobante" style="display:none;">
+                        <label class="form-label" for="id_venta_domicilio_comprobante_url">Enlace al comprobante</label>
+                        <input type="url" name="venta_domicilio_comprobante_url" id="id_venta_domicilio_comprobante_url" class="form-input"
+                               value="{{ venta_domicilio_form.comprobante_url }}">
+                    </div>
+                </div>
+
+                <div id="wrap_domicilio_mixto" style="display:none; margin-top:14px; background:#fff; padding:15px; border-radius:8px; border:1px dashed #c4cdd5;">
+                    <h5 style="margin-top:0; margin-bottom:10px; color:#1a1f36; font-size:13px;">Pago Mixto (Dividir el valor a domicilio en dos)</h5>
+                    {% for numero in "12" %}
+                    <div class="form-row cols-2" {% if not forloop.first %}style="margin-top:10px;"{% endif %}>
+                        <div>
+                            <label class="form-label" for="id_venta_domicilio_monto_{{ numero }}">Monto {{ numero }} (USD) *</label>
+                            <input type="number" name="venta_domicilio_monto_{{ numero }}" id="id_venta_domicilio_monto_{{ numero }}"
+                                   class="form-input" step="0.01" min="0.01" inputmode="decimal"
+                                   value="{% if numero == '1' %}{{ venta_domicilio_form.monto_1 }}{% else %}{{ venta_domicilio_form.monto_2 }}{% endif %}">
+                        </div>
+                        <div>
+                            <label class="form-label" for="id_venta_domicilio_metodo_{{ numero }}">Método de pago {{ numero }} *</label>
+                            <select name="venta_domicilio_metodo_{{ numero }}" id="id_venta_domicilio_metodo_{{ numero }}" class="form-input" data-domicilio-parte="{{ numero }}">
+                                <option value="">— Selecciona —</option>
+                                {% for codigo, nombre in venta_domicilio_opciones.metodos %}
+                                    {% if codigo != 'mixto' %}
+                                    <option value="{{ codigo }}" {% if numero == '1' and venta_domicilio_form.metodo_1 == codigo or numero == '2' and venta_domicilio_form.metodo_2 == codigo %}selected{% endif %}>{{ nombre }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div id="wrap_domicilio_banco_{{ numero }}" style="display:none;">
+                            <label class="form-label" for="id_venta_domicilio_banco_{{ numero }}">Banco {{ numero }} *</label>
+                            <select name="venta_domicilio_banco_{{ numero }}" id="id_venta_domicilio_banco_{{ numero }}" class="form-input">
+                                <option value="">— Selecciona el banco —</option>
+                                {% for codigo, nombre in venta_domicilio_opciones.bancos %}
+                                    <option value="{{ codigo }}" {% if numero == '1' and venta_domicilio_form.banco_1 == codigo or numero == '2' and venta_domicilio_form.banco_2 == codigo %}selected{% endif %}>{{ nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    <div id="msg_error_domicilio_mixto" style="display:none; color:#d32f2f; margin-top:14px; font-weight:600; font-size:13px; text-align:center;"></div>
+                </div>
+
+                <div class="venta-domicilio-total">
+                    <span id="venta-domicilio-total-detalle">Producto $0.00 + domicilio $0.00</span>
+                    <span>Total: <strong id="venta-domicilio-total">$0.00</strong></span>
+                </div>
+            </div>
+        </div>
 
         <!-- Método de pago de la venta -->
         <div id="wrap_pago_inicial" class="venta-pago-box">
@@ -2795,7 +2924,9 @@
 
         function syncPagoVenta() {
             var valor = valorVentaActual();
-            if (montoPagar) montoPagar.value = money(valor);
+            var domicilioVenta = (typeof valorDomicilioActual === 'function') ? valorDomicilioActual() : 0;
+            // Monto a pagar: valor de la venta más el valor a domicilio (si se hizo a domicilio).
+            if (montoPagar) montoPagar.value = money(valor + domicilioVenta);
             if (esPagoPorAbono()) {
                 if (wrapAbonoInicial) wrapAbonoInicial.style.display = 'block';
                 setRequired(inpAbono, true);
@@ -2829,6 +2960,13 @@
                     modalidadHelper.textContent = 'Pago directo deja la venta pagada al registrar. Abono deja saldo pendiente y activa historial de pagos.';
                 }
             }
+            if (domicilioVenta > 0 && montoPagarHelper) {
+                montoPagarHelper.textContent = (esPagoPorAbono()
+                    ? 'Valor total de la venta '
+                    : 'Producto ') + money(valor) + ' + domicilio ' + money(domicilioVenta)
+                    + '. El domicilio se paga completo ahora con su propio método.';
+            }
+            if (typeof syncDomicilio === 'function') syncDomicilio();
             validarSumaMixto();
             if (window.__checkRequired) window.__checkRequired();
         }
@@ -2956,6 +3094,109 @@
         if (selBanco) selBanco.addEventListener('change', checkBanco);
         if (selMetodo1) selMetodo1.addEventListener('change', checkMetodoMixto);
         if (selMetodo2) selMetodo2.addEventListener('change', checkMetodoMixto);
+
+
+        // --- ¿Se hizo a domicilio? Valor con su propio método de pago (también mixto) ---
+        var selADomicilio = document.getElementById('id_venta_a_domicilio');
+        var wrapDomicilio = document.getElementById('wrap_venta_domicilio');
+        var inpDomValor = document.getElementById('id_venta_domicilio_valor');
+        var selDomMetodo = document.getElementById('id_venta_domicilio_metodo');
+        var selDomBanco = document.getElementById('id_venta_domicilio_banco');
+        var inpDomBancoOtro = document.getElementById('id_venta_domicilio_banco_otro');
+        var selDomTarjeta = document.getElementById('id_venta_domicilio_tarjeta_app');
+        var wrapDomBanco = document.getElementById('wrap_domicilio_banco');
+        var wrapDomBancoOtro = document.getElementById('wrap_domicilio_banco_otro');
+        var wrapDomTarjeta = document.getElementById('wrap_domicilio_tarjeta');
+        var wrapDomComprobante = document.getElementById('wrap_domicilio_comprobante');
+        var wrapDomMixto = document.getElementById('wrap_domicilio_mixto');
+        var inpDomMonto1 = document.getElementById('id_venta_domicilio_monto_1');
+        var inpDomMonto2 = document.getElementById('id_venta_domicilio_monto_2');
+        var selDomMetodo1 = document.getElementById('id_venta_domicilio_metodo_1');
+        var selDomMetodo2 = document.getElementById('id_venta_domicilio_metodo_2');
+        var selDomBanco1 = document.getElementById('id_venta_domicilio_banco_1');
+        var selDomBanco2 = document.getElementById('id_venta_domicilio_banco_2');
+        var wrapDomBanco1 = document.getElementById('wrap_domicilio_banco_1');
+        var wrapDomBanco2 = document.getElementById('wrap_domicilio_banco_2');
+        var msgErrorDomMixto = document.getElementById('msg_error_domicilio_mixto');
+        var domTotalDetalle = document.getElementById('venta-domicilio-total-detalle');
+        var domTotal = document.getElementById('venta-domicilio-total');
+
+        function esADomicilio() {
+            return selADomicilio && selADomicilio.value === 'si';
+        }
+
+        function valorDomicilioActual() {
+            if (!esADomicilio() || !inpDomValor) return 0;
+            return parseFloat(String(inpDomValor.value || '0').replace(',', '.')) || 0;
+        }
+
+        function mostrar(el, visible) {
+            if (el) el.style.display = visible ? 'block' : 'none';
+        }
+
+        function syncDomicilio() {
+            var activo = esADomicilio();
+            var metodo = selDomMetodo ? selDomMetodo.value : 'efectivo';
+            var mixto = activo && metodo === 'mixto';
+            mostrar(wrapDomicilio, activo);
+            setRequired(inpDomValor, activo);
+            setRequired(selDomMetodo, activo);
+            mostrar(wrapDomBanco, activo && metodo === 'transferencia');
+            setRequired(selDomBanco, activo && metodo === 'transferencia');
+            var bancoOtro = activo && metodo === 'transferencia' && selDomBanco && selDomBanco.value === 'otro';
+            mostrar(wrapDomBancoOtro, bancoOtro);
+            setRequired(inpDomBancoOtro, bancoOtro);
+            mostrar(wrapDomComprobante, activo && metodo === 'transferencia');
+            mostrar(wrapDomTarjeta, activo && metodo === 'tarjeta');
+            setRequired(selDomTarjeta, activo && metodo === 'tarjeta');
+            mostrar(wrapDomMixto, mixto);
+            [inpDomMonto1, inpDomMonto2, selDomMetodo1, selDomMetodo2].forEach(function (el) {
+                setRequired(el, mixto);
+            });
+            var transf1 = mixto && selDomMetodo1 && selDomMetodo1.value === 'transferencia';
+            var transf2 = mixto && selDomMetodo2 && selDomMetodo2.value === 'transferencia';
+            mostrar(wrapDomBanco1, transf1);
+            mostrar(wrapDomBanco2, transf2);
+            setRequired(selDomBanco1, transf1);
+            setRequired(selDomBanco2, transf2);
+
+            // Valor a domicilio: obligatorio y mayor a cero.
+            if (inpDomValor) {
+                inpDomValor.setCustomValidity(
+                    activo && valorDomicilioActual() <= 0 ? 'Ingresa el valor a domicilio (mayor a $0.00).' : ''
+                );
+            }
+
+            // Pago mixto del domicilio: las dos partes deben sumar el valor a domicilio.
+            if (inpDomMonto2) inpDomMonto2.setCustomValidity('');
+            if (msgErrorDomMixto) msgErrorDomMixto.style.display = 'none';
+            if (mixto) {
+                var requerido = valorDomicilioActual();
+                var suma = (parseFloat(inpDomMonto1 && inpDomMonto1.value) || 0)
+                    + (parseFloat(inpDomMonto2 && inpDomMonto2.value) || 0);
+                if (requerido > 0 && Math.abs(suma - requerido) > 0.001) {
+                    if (msgErrorDomMixto) {
+                        msgErrorDomMixto.textContent = '⚠️ La suma de ambos montos ($' + suma.toFixed(2)
+                            + ') debe ser igual al valor a domicilio ($' + requerido.toFixed(2) + ').';
+                        msgErrorDomMixto.style.display = 'block';
+                    }
+                    if (inpDomMonto2) inpDomMonto2.setCustomValidity('La suma debe ser ' + requerido.toFixed(2));
+                }
+            }
+
+            // Total: valor del producto + valor a domicilio.
+            var producto = valorVentaActual();
+            var domicilio = valorDomicilioActual();
+            if (domTotalDetalle) domTotalDetalle.textContent = 'Producto ' + money(producto) + ' + domicilio ' + money(domicilio);
+            if (domTotal) domTotal.textContent = money(producto + domicilio);
+            if (window.__checkRequired) window.__checkRequired();
+        }
+
+        [selADomicilio, inpDomValor, selDomMetodo, selDomBanco, selDomMetodo1, selDomMetodo2, inpDomMonto1, inpDomMonto2].forEach(function (el) {
+            if (!el) return;
+            el.addEventListener('input', syncPagoVenta);
+            el.addEventListener('change', syncPagoVenta);
+        });
 
         if (wrapPago) wrapPago.style.display = 'block';
         syncPagoVenta();

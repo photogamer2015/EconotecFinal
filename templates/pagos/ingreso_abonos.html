@@ -256,6 +256,12 @@
         </div>
         <div style="font-size: 22px; font-weight: 800; color: #555; margin-top: 4px;">{{ ingreso.abono_anticipo|dinero_signo }}</div>
     </div>
+    {% if ingreso.domicilio_cobrado > 0 %}
+    <div class="card-box" style="border-left: 4px solid #999; padding: 16px;">
+        <div style="font-size: 11px; color: #888; text-transform: uppercase;">🏠 Domicilio pagado</div>
+        <div style="font-size: 22px; font-weight: 800; color: #555; margin-top: 4px;">{{ ingreso.domicilio_cobrado|dinero_signo }}</div>
+    </div>
+    {% endif %}
     {% with bodegaje_cobrado=ingreso.bodegaje_cobrado_en_abonos %}
     {% if bodegaje_cobrado > 0 %}
     <div class="card-box" style="border-left: 4px solid #e65100; padding: 16px;">
@@ -306,7 +312,7 @@
 </div>
 {% endif %}
 
-{% if abonos or ingreso.abono_anticipo > 0 or salida and salida.valor_final_cobrado > 0 or ingreso.diagnostico_inmediato == 'si' and ingreso.valor_diagnostico > 0 %}
+{% if abonos or ingreso.abono_anticipo > 0 or ingreso.domicilio_cobrado > 0 or salida and salida.valor_final_cobrado > 0 or ingreso.diagnostico_inmediato == 'si' and ingreso.valor_diagnostico > 0 %}
 <div class="table-wrap">
     <table>
         <thead>
@@ -393,6 +399,46 @@
                     {% if ingreso.sede == 'ventas' and venta_con_historial_abonos %}Abono inicial de venta{% elif ingreso.sede == 'ventas' %}Pago completo de venta{% else %}Pago inicial (Anticipo){% endif %}
                     {% if ingreso.anticipo_comprobante_url %}
                         <br><a href="{{ ingreso.anticipo_comprobante_url }}" target="_blank" style="font-size:11px; text-decoration:underline;">Ver comprobante</a>
+                    {% endif %}
+                </td>
+                <td style="font-size: 11px; white-space: nowrap; color: var(--text-muted);">
+                    {% if ingreso.registrado_por %}📝 {{ ingreso.registrado_por.first_name|default:ingreso.registrado_por.username }}<br>{{ ingreso.creado|date:"d/m/Y H:i" }}{% else %}—{% endif %}
+                </td>
+                <td class="row-actions">—</td>
+            </tr>
+        {% endif %}
+
+        {% if ingreso.domicilio_cobrado > 0 %}
+            <tr>
+                <td><strong style="color: var(--primary);">DOMICILIO</strong></td>
+                <td>{{ ingreso.fecha_ingreso|date:"d/m/Y" }}</td>
+                <td style="color: var(--success); font-weight: 700;">{{ ingreso.domicilio_cobrado|dinero_signo }}</td>
+                <td>
+                    {{ ingreso.get_domicilio_metodo_display }}{% if ingreso.domicilio_metodo == 'tarjeta' %} ({{ ingreso.get_domicilio_tarjeta_app_display }}){% endif %}
+                    {% if ingreso.domicilio_metodo == 'mixto' and ingreso.domicilio_mixto_partes %}
+                        {% for parte in ingreso.domicilio_mixto_partes %}
+                            <br><small style="color:#666; font-weight:700;">{{ parte.monto|dinero_signo }} · {{ parte.detalle }}</small>
+                        {% endfor %}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if ingreso.domicilio_metodo == 'transferencia' %}
+                        {% if ingreso.domicilio_banco == 'otro' %}{{ ingreso.domicilio_banco_otro }}{% else %}{{ ingreso.get_domicilio_banco_display }}{% endif %}
+                    {% elif ingreso.domicilio_metodo == 'mixto' and ingreso.domicilio_mixto_partes %}
+                        {% for parte in ingreso.domicilio_mixto_partes %}
+                            <small style="display:block; color:#666;">
+                                Parte {{ parte.numero }}:
+                                {% if parte.banco %}{{ parte.banco }}{% else %}—{% endif %}
+                            </small>
+                        {% endfor %}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    Pago del valor a domicilio
+                    {% if ingreso.domicilio_comprobante_url %}
+                        <br><a href="{{ ingreso.domicilio_comprobante_url }}" target="_blank" style="font-size:11px; text-decoration:underline;">Ver comprobante</a>
                     {% endif %}
                 </td>
                 <td style="font-size: 11px; white-space: nowrap; color: var(--text-muted);">

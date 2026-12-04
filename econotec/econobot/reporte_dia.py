@@ -23,6 +23,7 @@ from django.utils import timezone
 from ..models import SEDES_EQUIPOS, Abono, IngresoEquipo, SalidaEquipo
 from ..seguimiento_pago import (
     METODOS_RESUMEN, OTROS, TOTAL, _concepto_anticipo, _partes, _partes_anticipo, _partes_diagnostico,
+    _partes_domicilio,
     _partes_salida, ingresos_de_seguimiento,
 )
 from .equipos import descripcion_equipo
@@ -129,6 +130,9 @@ def cobros(user, fecha=None):
         if (ingreso.abono_anticipo or CERO) > 0:
             lista.append(_cobro(ingreso, _concepto_anticipo(ingreso), ingreso.abono_anticipo,
                                 _partes_anticipo(ingreso), ingreso.creado, fecha))
+        if (ingreso.domicilio_cobrado or CERO) > 0:
+            lista.append(_cobro(ingreso, 'Domicilio', ingreso.domicilio_cobrado,
+                                _partes_domicilio(ingreso), ingreso.creado, fecha))
     for abono in (Abono.objects.filter(registrado_por=user, fecha=fecha, monto__gt=0, ingreso__in=base)
                   .select_related('ingreso', 'ingreso__cliente')):
         partes = _partes(abono.monto, abono.metodo, abono.banco, abono.banco_otro, abono.tarjeta_app)

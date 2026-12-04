@@ -338,6 +338,25 @@ def _pagos_detallados_ingreso(ingreso):
             'detalle': detalle or '—',
         })
 
+    if ingreso.domicilio_cobrado and ingreso.domicilio_cobrado > 0:
+        detalle = _detalle_partes_mixtas(ingreso.domicilio_mixto_partes)
+        if not detalle:
+            detalle = _detalle_pago_simple(
+                ingreso,
+                ingreso.domicilio_metodo,
+                banco_attr='domicilio_banco',
+                banco_otro_attr='domicilio_banco_otro',
+                tarjeta_attr='domicilio_tarjeta_app',
+                comprobante_attr='domicilio_comprobante_url',
+            )
+        pagos.append({
+            'fecha': ingreso.fecha_ingreso,
+            'concepto': 'Domicilio',
+            'monto': ingreso.domicilio_cobrado,
+            'metodo': ingreso.get_domicilio_metodo_display(),
+            'detalle': detalle or '—',
+        })
+
     for abono in ingreso.abonos.all().order_by('fecha', 'creado'):
         detalle = _detalle_pago_simple(abono, abono.metodo)
         extras = []

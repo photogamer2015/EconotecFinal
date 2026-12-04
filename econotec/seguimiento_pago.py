@@ -237,6 +237,18 @@ def _partes_anticipo(ingreso):
     )
 
 
+def _partes_domicilio(ingreso):
+    """Pago del domicilio de una venta, cobrado al registrarla con su propio método."""
+    return _partes(
+        ingreso.domicilio_cobrado, ingreso.domicilio_metodo,
+        ingreso.domicilio_banco, ingreso.domicilio_banco_otro, ingreso.domicilio_tarjeta_app,
+        mixto=(
+            (ingreso.domicilio_monto_1, ingreso.domicilio_metodo_1, ingreso.domicilio_banco_1),
+            (ingreso.domicilio_monto_2, ingreso.domicilio_metodo_2, ingreso.domicilio_banco_2),
+        ),
+    )
+
+
 def _partes_salida(salida):
     return _partes(
         salida.valor_final_cobrado, salida.metodo_pago_final,
@@ -291,6 +303,11 @@ def _cobros_del_equipo(ingreso, lunes, domingo):
             cobros.append(_cobro(
                 _concepto_anticipo(ingreso), ingreso.fecha_ingreso, ingreso.creado, ingreso.abono_anticipo,
                 _partes_anticipo(ingreso),
+            ))
+        if (ingreso.domicilio_cobrado or CERO) > 0:
+            cobros.append(_cobro(
+                'Domicilio', ingreso.fecha_ingreso, ingreso.creado, ingreso.domicilio_cobrado,
+                _partes_domicilio(ingreso),
             ))
     for abono in ingreso.abonos.all():
         if lunes <= abono.fecha <= domingo and abono.monto > 0:
@@ -437,7 +454,11 @@ def hoja_semana(lunes, sede='', tipo=EQUIPO, forma_pago=''):
 
     ids = set(
         base.filter(fecha_ingreso__range=(lunes, domingo))
-        .filter(Q(abono_anticipo__gt=0) | Q(diagnostico_inmediato='si', valor_diagnostico__gt=0))
+        .filter(
+            Q(abono_anticipo__gt=0)
+            | Q(domicilio_cobrado__gt=0)
+            | Q(diagnostico_inmediato='si', valor_diagnostico__gt=0)
+        )
         .values_list('pk', flat=True)
     )
     ids.update(
@@ -513,12 +534,14 @@ def totales_por_semana(sede='', tipo=EQUIPO):
             semana['total'] += monto
 
     base = ingresos_de_seguimiento(sede, tipo)
-    for pk, sede_registro, fecha, anticipo, inmediato, diagnostico in base.values_list(
-        'pk', 'sede', 'fecha_ingreso', 'abono_anticipo', 'diagnostico_inmediato', 'valor_diagnostico',
+    for pk, sede_registro, fecha, anticipo, domicilio, inmediato, diagnostico in base.values_list(
+        'pk', 'sede', 'fecha_ingreso', 'abono_anticipo', 'domicilio_cobrado',
+        'diagnostico_inmediato', 'valor_diagnostico',
     ):
         if sede_registro == SEDE_VENTAS:
             ventas.add(pk)
         sumar(pk, fecha, anticipo)
+        sumar(pk, fecha, domicilio)
         if inmediato == 'si':
             sumar(pk, fecha, diagnostico)
     for ingreso_id, fecha, monto in Abono.objects.filter(ingreso__in=base).values_list(
@@ -552,10 +575,11 @@ def cobros_del_periodo(desde, hasta, sede='', tipo=EQUIPO):
     pagos = 0
     base = ingresos_de_seguimiento(sede, tipo)
     montos = []
-    for anticipo, inmediato, diagnostico in base.filter(
+    for anticipo, domicilio, inmediato, diagnostico in base.filter(
         fecha_ingreso__range=(desde, hasta),
-    ).values_list('abono_anticipo', 'diagnostico_inmediato', 'valor_diagnostico'):
+    ).values_list('abono_anticipo', 'domicilio_cobrado', 'diagnostico_inmediato', 'valor_diagnostico'):
         montos.append(anticipo)
+        montos.append(domicilio)
         if inmediato == 'si':
             montos.append(diagnostico)
     montos.extend(

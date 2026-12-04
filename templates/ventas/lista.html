@@ -236,6 +236,10 @@
                 </td>
                 <td>
                     {{ i.valor_acordado|dinero_signo }}
+                    {% if i.valor_domicilio_aplicable > 0 %}
+                        <br><small style="color:#888;">+ 🏠 domicilio {{ i.valor_domicilio_aplicable|dinero_signo }}</small>
+                        <br><small style="font-weight:700;">Total {{ i.valor_efectivo_a_cobrar|dinero_signo }}</small>
+                    {% endif %}
                 </td>
                 <td>
                     {% if i.estado_pago == 'Pagado' %}
