@@ -3,6 +3,12 @@
 {% block title %}Venta de Producto — Econotec{% endblock %}
 
 {% block content %}
+<style>
+    .menu-grid > a.menu-card:is(:hover, :focus-visible, :active) {
+        outline: 4px solid #df6200;
+        outline-offset: -2px;
+    }
+</style>
 <div class="crumb">
     <a href="{% url 'econotec:bienvenida' %}">Inicio</a> / Venta de Producto
 </div>

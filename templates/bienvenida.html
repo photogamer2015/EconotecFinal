@@ -6,6 +6,20 @@
 
 {% block content %}
 <style>
+  @media screen {
+    html:not([data-theme="dark"]) body { background-color: #bac0bc; }
+
+    html:not([data-theme="dark"]) .dashboard-grid a.card-box {
+      background-color: #fff;
+      box-shadow: 0 2px 7px rgba(31, 48, 43, 0.17);
+    }
+  }
+
+  .dashboard-grid a.card-box:is(:hover, :focus-visible) {
+    outline: 4px solid #df6200;
+    outline-offset: -2px;
+  }
+
   .dashboard-header {
     text-align: center;
     margin-bottom: 40px;

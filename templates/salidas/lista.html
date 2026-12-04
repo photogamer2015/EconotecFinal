@@ -197,7 +197,7 @@
             z-index: 26;
         }
     }
-    .office-exit-cell { min-width: 285px; }
+    .office-exit-cell { min-width: 190px; }
     .office-exit-content {
         display: flex;
         flex-direction: column;
@@ -489,8 +489,8 @@
             text-transform: uppercase;
         }
         .salidas-table .office-exit-cell {
-            order: 2;
-            margin-top: auto;
+            order: -1;
+            margin-top: 0;
             padding-top: 13px;
             background: rgba(249, 118, 24, .045);
         }
@@ -674,7 +674,7 @@
         <li class="salida-guide-step">
             <span class="salida-guide-number">3</span>
             <span>
-                <strong>Pulsa Confirmar salida de la oficina</strong>
+                <strong>Pulsa Confirmar salida al inicio de la fila</strong>
                 Al confirmar, el equipo aparecerá automáticamente en esta lista.
             </span>
         </li>
@@ -687,13 +687,13 @@
     <table class="salidas-table">
         <thead>
             <tr>
+                {% if puede_confirmar_salida_fisica %}<th>Salida de la oficina</th>{% endif %}
                 <th>Equipo N°</th>
                 {% if not ocultar_fecha_finalizacion %}<th>Fecha de finalización</th>{% endif %}
                 <th>Cliente</th>
                 <th>Equipo</th>
                 <th>Técnico / Registró</th>
                 <th>Estado</th>
-                {% if puede_confirmar_salida_fisica %}<th>Salida de la oficina</th>{% endif %}
                 <th>Cobrado</th>
                 <th>Saldo</th>
                 <th>Acciones</th>
@@ -702,22 +702,6 @@
         <tbody>
         {% for s in salidas %}
             <tr>
-                <td data-label="Equipo N°"><strong style="color: var(--primary);">{{ s.ingreso.codigo_equipo }}</strong></td>
-                {% if not ocultar_fecha_finalizacion %}<td data-label="Fecha de finalización">{{ s.fecha_salida|date:"d/m/Y" }}</td>{% endif %}
-                <td data-label="Cliente">{{ s.ingreso.cliente.nombres }}</td>
-                <td data-label="Equipo">{{ s.ingreso.tipo_equipo_display }} — {{ s.ingreso.marca|truncatechars:25 }}</td>
-                <td data-label="Técnico / Registró" style="white-space: nowrap; font-size: 12px;">
-                    {% if s.tecnico_reparo %}
-                        <span title="Técnico que reparó">🔧 <strong>{{ s.tecnico_reparo.first_name|default:s.tecnico_reparo.username }}</strong></span>
-                    {% else %}
-                        <span style="color: var(--text-muted);">🔧 —</span>
-                    {% endif %}
-                    <br>
-                    <span style="color: var(--text-muted);" title="Quién registró la finalización">
-                        📝 {{ s.registrado_por.first_name|default:s.registrado_por.username|default:"—" }}
-                    </span>
-                </td>
-                <td data-label="Estado"><span class="badge badge-{{ s.estado_operativo_key }}">{{ s.estado_operativo_display }}</span></td>
                 {# El técnico no ve el apartado de salida de la oficina. #}
                 {% if puede_confirmar_salida_fisica %}
                 <td class="office-exit-cell" data-label="Salida de la oficina">
@@ -760,10 +744,10 @@
                                         class="cerrar-btn{% if s.ingreso.diferencia > 0 %} is-bloqueado{% endif %}"
                                         aria-label="Confirmar que el equipo {{ s.ingreso.codigo_equipo }} salió de la oficina"
                                         {% if s.ingreso.diferencia > 0 %}title="Saldo pendiente: {{ s.ingreso.diferencia|dinero_signo }}"{% endif %}>
-                                    <span class="cerrar-btn-icon" aria-hidden="true">{% if s.ingreso.diferencia > 0 %}💳{% else %}🚚{% endif %}</span>
+                                    <span class="cerrar-btn-icon" aria-hidden="true">{% if s.ingreso.diferencia > 0 %}💳{% else %}✓{% endif %}</span>
                                     <span class="cerrar-btn-copy">
-                                        <strong>Confirmar salida de la oficina</strong>
-                                        <small>{% if s.ingreso.diferencia > 0 %}Primero debe pagarse el saldo pendiente{% else %}El equipo ya salió · Clic aquí{% endif %}</small>
+                                        <strong>Confirmar salida</strong>
+                                        <small>{% if s.ingreso.diferencia > 0 %}Primero debe pagarse el saldo pendiente{% else %}{{ s.ingreso.codigo_equipo }}{% endif %}</small>
                                     </span>
                                 </button>
                             </form>
@@ -774,6 +758,22 @@
                     {% endif %}
                 </td>
                 {% endif %}
+                <td data-label="Equipo N°"><strong style="color: var(--primary);">{{ s.ingreso.codigo_equipo }}</strong></td>
+                {% if not ocultar_fecha_finalizacion %}<td data-label="Fecha de finalización">{{ s.fecha_salida|date:"d/m/Y" }}</td>{% endif %}
+                <td data-label="Cliente">{{ s.ingreso.cliente.nombres }}</td>
+                <td data-label="Equipo">{{ s.ingreso.tipo_equipo_display }} — {{ s.ingreso.marca|truncatechars:25 }}</td>
+                <td data-label="Técnico / Registró" style="white-space: nowrap; font-size: 12px;">
+                    {% if s.tecnico_reparo %}
+                        <span title="Técnico que reparó">🔧 <strong>{{ s.tecnico_reparo.first_name|default:s.tecnico_reparo.username }}</strong></span>
+                    {% else %}
+                        <span style="color: var(--text-muted);">🔧 —</span>
+                    {% endif %}
+                    <br>
+                    <span style="color: var(--text-muted);" title="Quién registró la finalización">
+                        📝 {{ s.registrado_por.first_name|default:s.registrado_por.username|default:"—" }}
+                    </span>
+                </td>
+                <td data-label="Estado"><span class="badge badge-{{ s.estado_operativo_key }}">{{ s.estado_operativo_display }}</span></td>
                 <td data-label="Cobrado">
                     {{ s.ingreso.total_abonado|dinero_signo }}
                     {% if s.ingreso.resumen_metodos_pago %}
