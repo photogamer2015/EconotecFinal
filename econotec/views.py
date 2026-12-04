@@ -43,7 +43,7 @@ from .busqueda import (
 from .models import (
     AjustePuntaje, Abono, BitacoraTecnico, CategoriaEgreso, Cliente, Egreso, IngresoEquipo,
     InventarioItem, NotificacionAsesora, NotificacionInventarioAdmin,
-    NotificacionRevisionAdmin, NotificacionTecnico, ObservacionEquipo, VentanaObservacionVista, SalidaEquipo, SEDE_PREFIJOS, SEDES_EQUIPOS, SUBESTADOS_ALERTA_REPARACION, TIPOS_EQUIPO,
+    NotificacionRevisionAdmin, NotificacionTecnico, ObservacionEquipo, VentanaObservacionVista, SalidaEquipo, SEDE_PREFIJOS, SEDES, SEDES_EQUIPOS, SUBESTADOS_ALERTA_REPARACION, TIPOS_EQUIPO,
     UsuarioActividad, VentaInventarioItem,
 )
 from .avisos_cambios import avisar_cambio
@@ -1991,6 +1991,69 @@ def cliente_buscar_por_cedula(request):
     })
 
 
+@tecnico_requerido
+@require_GET
+def cliente_buscar_por_equipo(request):
+    """
+    Endpoint AJAX: datos del cliente de un equipo ingresado, por sede y código.
+    Lo usa la venta con «¿Aplica dato del cliente?» → «Extraer de un equipo
+    ingresado». El código puede escribirse con o sin letra: 1024, G1024, U-1025.
+
+    Respuesta: {"ok": true, "equipo": {...}, "cliente": {...}}
+               {"ok": false, "error": "..."}
+    """
+    sede = (request.GET.get('sede') or '').strip().lower()
+    codigo = (request.GET.get('codigo') or '').strip().upper().replace(' ', '').replace('-', '')
+    if sede not in SEDES_EQUIPOS:
+        return JsonResponse({'ok': False, 'error': 'Elige la sede del equipo.'})
+
+    letra = codigo[:1] if codigo[:1].isalpha() else ''
+    numero = codigo[1:] if letra else codigo
+    if not numero.isdigit():
+        return JsonResponse({'ok': False, 'error': 'Escribe el código del equipo, p. ej. 1024.'})
+    if letra and letra != SEDE_PREFIJOS[sede]:
+        return JsonResponse({
+            'ok': False,
+            'error': f'El código {codigo} no es de {dict(SEDES)[sede]}: revisa la sede.',
+        })
+
+    equipo = (
+        IngresoEquipo.objects
+        .select_related('cliente')
+        .filter(sede=sede, numero_equipo=int(numero))
+        .first()
+    )
+    if not equipo:
+        return JsonResponse({
+            'ok': False,
+            'error': f'No hay un equipo {SEDE_PREFIJOS[sede]}{int(numero)} en {dict(SEDES)[sede]}.',
+        })
+
+    cliente = equipo.cliente
+    if not cliente or _es_consumidor_final(cliente):
+        return JsonResponse({
+            'ok': False,
+            'error': f'El equipo {equipo.codigo_equipo} no tiene datos de cliente (Consumidor final).',
+        })
+
+    return JsonResponse({
+        'ok': True,
+        'equipo': {
+            'codigo': equipo.codigo_equipo,
+            'descripcion': ' '.join(filter(None, [equipo.marca, equipo.modelo_serie_detalle])).strip(),
+            'fecha': equipo.fecha_ingreso.strftime('%d/%m/%Y') if equipo.fecha_ingreso else '',
+        },
+        'cliente': {
+            'cedula': cliente.cedula,
+            'nombres': cliente.nombres,
+            'whatsapp': cliente.whatsapp,
+            'correo': cliente.correo,
+            'sector': cliente.sector,
+            'sector_otro': cliente.sector_otro,
+        },
+    })
+
+
 def _programar_correo_ingreso_automatico(request, ingreso):
     """Programa el envío solo después de guardar correctamente la transacción."""
     if not getattr(settings, 'INGRESO_EMAIL_AUTOMATICO', True):
@@ -3342,6 +3405,16 @@ def _venta_aplica_cliente(post_data):
     return (post_data.get('venta_aplica_cliente') or 'si').strip().lower() != 'no'
 
 
+def _venta_opcion_cliente(request, aplica_cliente):
+    """Opción marcada al volver a mostrar el formulario: si, no o equipo
+    («Extraer de un equipo ingresado», que guarda igual que «Sí»)."""
+    if not aplica_cliente:
+        return 'no'
+    if request.method == 'POST' and (request.POST.get('venta_aplica_cliente') or '').strip().lower() == 'equipo':
+        return 'equipo'
+    return 'si'
+
+
 def _venta_form_cliente(post_data, cliente_actual=None):
     """Formulario del cliente de una venta cuando sí aplican sus datos.
 
@@ -4199,7 +4272,7 @@ def venta_registrar(request, linea='producto'):
         'venta_domicilio_opciones': _venta_domicilio_opciones(),
         'modo': 'registrar',
         'venta_linea': linea_info,
-        'venta_aplica_cliente': 'si' if aplica_cliente else 'no',
+        'venta_aplica_cliente': _venta_opcion_cliente(request, aplica_cliente),
         'titulo': linea_info['titulo'],
         'siguiente_numero': siguiente_numero,
         'siguiente_codigo': siguiente_codigo,
@@ -4290,7 +4363,7 @@ def venta_editar(request, pk):
         'venta_domicilio_opciones': _venta_domicilio_opciones(),
         'modo': 'editar',
         'venta_linea': _venta_linea(_venta_linea_de(venta)),
-        'venta_aplica_cliente': 'si' if aplica_cliente else 'no',
+        'venta_aplica_cliente': _venta_opcion_cliente(request, aplica_cliente),
         'titulo': f'Editar Venta {venta.codigo_equipo}',
         'siguiente_numero': venta.numero_equipo,
         'siguiente_codigo': venta.codigo_equipo,
