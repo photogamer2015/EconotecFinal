@@ -2136,6 +2136,7 @@ def ingreso_registrar(request):
         ingreso_previo = _ingreso_registrado_con_token(request, token_registro)
         if ingreso_previo is not None:
             # El mismo formulario llegó otra vez (doble toque): no se duplica.
+            request.session['ingreso_borrador_limpiar'] = True
             salida_previa = SalidaEquipo.objects.filter(ingreso=ingreso_previo).first()
             if salida_previa is not None:
                 request.session['confirmar_ubicacion_salida_id'] = salida_previa.pk
@@ -2244,6 +2245,9 @@ def ingreso_registrar(request):
                     )
                 if salida:
                     request.session['confirmar_ubicacion_salida_id'] = salida.pk
+                # El equipo ya quedó registrado: la próxima solicitud abre desde cero
+                # y se descarta el borrador guardado en el navegador.
+                request.session['ingreso_borrador_limpiar'] = True
                 if registro_web:
                     _recordar_token_registro(request, token_registro, ingreso)
                 if salida:
@@ -2317,6 +2321,14 @@ def ingreso_registrar(request):
         'equipo_repetido_opcion': equipo_repetido_opcion,
         'registro_token': token_registro or uuid.uuid4().hex,
         'errores_formulario': errores_formulario,
+        # Borrador del navegador: se borra si el último ingreso ya se registró, y
+        # no se ofrece restaurar cuando la página vuelve con errores del envío.
+        'borrador_limpiar': (
+            request.method != 'POST'
+            and bool(request.session.pop('ingreso_borrador_limpiar', False))
+        ),
+        'borrador_reenvio': request.method == 'POST',
+        'borrador_clave': f'{request.user.pk}_{sede_actual}',
     })
 
 
