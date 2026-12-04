@@ -925,11 +925,36 @@
             <span class="form-label" id="label-aplica-cliente">¿Aplica dato del cliente? *</span>
             <div style="display:flex; gap:10px; flex-wrap:wrap;" role="radiogroup" aria-labelledby="label-aplica-cliente">
                 <label style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border:1.5px solid var(--border-color); border-radius:10px; font-weight:700; cursor:pointer;">
-                    <input type="radio" name="venta_aplica_cliente" value="si" {% if venta_aplica_cliente != 'no' %}checked{% endif %}> Sí
+                    <input type="radio" name="venta_aplica_cliente" value="si" {% if venta_aplica_cliente != 'no' and venta_aplica_cliente != 'equipo' %}checked{% endif %}> Sí
                 </label>
                 <label style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border:1.5px solid var(--border-color); border-radius:10px; font-weight:700; cursor:pointer;">
                     <input type="radio" name="venta_aplica_cliente" value="no" {% if venta_aplica_cliente == 'no' %}checked{% endif %}> No
                 </label>
+                <label style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border:1.5px solid var(--border-color); border-radius:10px; font-weight:700; cursor:pointer;">
+                    <input type="radio" name="venta_aplica_cliente" value="equipo" {% if venta_aplica_cliente == 'equipo' %}checked{% endif %}> Extraer de un equipo ingresado
+                </label>
+            </div>
+            <!-- «Extraer de un equipo ingresado»: con la sede y el código del equipo se llenan los datos del cliente. -->
+            <div id="venta-cliente-equipo" style="margin-top:14px; {% if venta_aplica_cliente != 'equipo' %}display:none;{% endif %}">
+                <div class="form-row cols-2">
+                    <div>
+                        <label class="form-label" for="venta-equipo-sede">Sede del equipo</label>
+                        <select id="venta-equipo-sede" class="form-input">
+                            <option value="guayaquil">Guayaquil (G)</option>
+                            <option value="quito">Quito (U)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="venta-equipo-codigo">Código del equipo</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="text" id="venta-equipo-codigo" class="form-input" placeholder="Ej.: 1024 o G1024" autocomplete="off" style="flex:1;">
+                            <button type="button" class="btn btn-primary" id="venta-equipo-buscar">Buscar</button>
+                        </div>
+                    </div>
+                </div>
+                <small id="venta-equipo-estado" style="display:block; margin-top:6px; font-size:12px; color:var(--text-muted);">
+                    Elige la sede y escribe el código: los datos del cliente se llenan solos.
+                </small>
             </div>
             <small id="aplica-cliente-nota" style="color:var(--text-muted); font-size:12px; {% if venta_aplica_cliente != 'no' %}display:none;{% endif %}">
                 La venta se registrará a nombre de <strong>Consumidor final</strong>, sin cédula ni RUC.
@@ -2661,6 +2686,104 @@
         }
         radios.forEach(function(radio) { radio.addEventListener('change', aplicar); });
         aplicar();
+    })();
+
+    // «Extraer de un equipo ingresado»: busca el equipo por sede y código y
+    // llena los datos de su cliente. La venta se guarda igual que con «Sí».
+    (function () {
+        var panel = document.getElementById('venta-cliente-equipo');
+        var selSede = document.getElementById('venta-equipo-sede');
+        var inpCodigo = document.getElementById('venta-equipo-codigo');
+        var btnBuscar = document.getElementById('venta-equipo-buscar');
+        var estado = document.getElementById('venta-equipo-estado');
+        var radios = document.querySelectorAll('input[name="venta_aplica_cliente"]');
+        if (!panel || !selSede || !inpCodigo) return;
+
+        var URL_EQUIPO = "{% url 'econotec:cliente_buscar_por_equipo' %}";
+        var PREFIJOS = {G: 'guayaquil', U: 'quito'};
+        var timer = null;
+        var ultimaConsulta = '';
+
+        function mostrarPanel() {
+            var marcado = document.querySelector('input[name="venta_aplica_cliente"]:checked');
+            panel.style.display = (marcado && marcado.value === 'equipo') ? '' : 'none';
+        }
+
+        function mensaje(texto, color) {
+            if (!estado) return;
+            estado.textContent = texto;
+            estado.style.color = color || 'var(--text-muted)';
+        }
+
+        function poner(nombre, valor) {
+            var campo = document.querySelector('[name="' + nombre + '"]');
+            if (campo) campo.value = valor || '';
+        }
+
+        function buscar() {
+            var codigo = (inpCodigo.value || '').trim();
+            // Si escriben la letra (G1024 / U1025) la sede se ajusta sola.
+            var letra = codigo.charAt(0).toUpperCase();
+            if (PREFIJOS[letra] && selSede.value !== PREFIJOS[letra]) {
+                selSede.value = PREFIJOS[letra];
+            }
+            if (!/\d/.test(codigo)) {
+                ultimaConsulta = '';
+                mensaje('Elige la sede y escribe el código: los datos del cliente se llenan solos.');
+                return;
+            }
+            var consulta = selSede.value + '|' + codigo;
+            if (consulta === ultimaConsulta) return;
+            ultimaConsulta = consulta;
+            mensaje('🔎 Buscando equipo...', 'var(--primary)');
+
+            fetch(URL_EQUIPO + '?sede=' + encodeURIComponent(selSede.value) + '&codigo=' + encodeURIComponent(codigo), {
+                headers: {'X-Requested-With': 'XMLHttpRequest'},
+                credentials: 'same-origin'
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (consulta !== ultimaConsulta) return;
+                    if (!data || !data.ok) {
+                        mensaje('⚠️ ' + ((data && data.error) || 'No se encontró el equipo.'), '#c62828');
+                        return;
+                    }
+                    var c = data.cliente;
+                    poner('cli-nombres', c.nombres);
+                    poner('cli-whatsapp', c.whatsapp);
+                    poner('cli-correo', c.correo);
+                    poner('cli-sector', c.sector);
+                    poner('cli-sector_otro', c.sector_otro);
+                    var inpCedula = document.querySelector('input[name="cli-cedula"]');
+                    if (inpCedula) {
+                        inpCedula.value = c.cedula || '';
+                        // Reusa el autocompletado por cédula (aviso de «Cliente reconocido»).
+                        inpCedula.dispatchEvent(new Event('input', {bubbles: true}));
+                    }
+                    var e = data.equipo;
+                    mensaje('✅ Equipo ' + e.codigo + (e.descripcion ? ' — ' + e.descripcion : '')
+                        + (e.fecha ? ' (' + e.fecha + ')' : '') + ': datos de ' + (c.nombres || 'su cliente') + ' cargados.', '#2e7d32');
+                    if (window.__checkRequired) window.__checkRequired();
+                })
+                .catch(function () {
+                    ultimaConsulta = '';
+                    mensaje('⚠️ No se pudo consultar el equipo. Intenta de nuevo.', '#c62828');
+                });
+        }
+
+        function programar() {
+            clearTimeout(timer);
+            timer = setTimeout(buscar, 450);
+        }
+
+        radios.forEach(function (radio) { radio.addEventListener('change', mostrarPanel); });
+        inpCodigo.addEventListener('input', programar);
+        inpCodigo.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(timer); buscar(); }
+        });
+        selSede.addEventListener('change', function () { ultimaConsulta = ''; buscar(); });
+        if (btnBuscar) btnBuscar.addEventListener('click', function () { ultimaConsulta = ''; buscar(); });
+        mostrarPanel();
     })();
 
     // Autocompletado de cliente por cédula

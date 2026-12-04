@@ -189,6 +189,8 @@ urlpatterns = [
     path('clientes/exportar/', views.cliente_export, name='cliente_export'),
     path('clientes/buscar-por-cedula/',
          views.cliente_buscar_por_cedula, name='cliente_buscar_por_cedula'),
+    path('clientes/buscar-por-equipo/',
+         views.cliente_buscar_por_equipo, name='cliente_buscar_por_equipo'),
 
     # ── Pagos / Abonos ─────────────────────────────────────
     path('pagos/', views_pagos.pagos_lista, name='pagos_lista'),

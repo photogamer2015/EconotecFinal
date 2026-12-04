@@ -1,0 +1,13 @@
+{% load econotec_extras %}
+{# Una venta dentro de «Ventas de producto hoy y ayer». Recibe: venta. #}
+<a class="ad-fila" href="{% if venta.ad_parcial %}{% url 'econotec:venta_lista_parciales' %}{% else %}{% url 'econotec:venta_lista' %}{% endif %}?q={{ venta.codigo_equipo|urlencode }}">
+  <span class="ad-cod">{{ venta.codigo_equipo }}</span>
+  <span class="ad-info">
+    <span class="ad-cli">{{ venta.cliente.nombres }}</span>
+    <span class="ad-det">{{ venta.ad_productos|default:"Producto vendido" }}{% if venta.tecnico_encargado %} · Vendió: {{ venta.tecnico_encargado_nombre }}{% endif %}</span>
+  </span>
+  <span class="ad-estado">
+    {{ venta.valor_efectivo_a_cobrar|dinero_signo }}{% if venta.a_domicilio == 'si' %} · 🏠{% endif %}
+    {% if venta.ad_parcial and venta.diferencia > 0 %}<br><small>Saldo {{ venta.diferencia|dinero_signo }}</small>{% endif %}
+  </span>
+</a>

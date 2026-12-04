@@ -2791,6 +2791,19 @@
   .ad-det { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ad-estado { font-size: 11px; font-weight: 700; color: var(--text-soft); text-align: right; max-width: 170px; }
   .ad-vacio { font-size: 12px; color: var(--text-muted); margin: 2px 0 4px; font-style: italic; }
+  /* Ventas de producto hoy y ayer: mismo diseño, sus propios colores */
+  .actividad-ventas { margin-top: -10px; }
+  .ad-chip.v-ventas { background: var(--tint-blue-bg); color: var(--tint-blue-fg); }
+  .ad-chip.v-completas { background: var(--tint-green-bg); color: var(--tint-green-fg); }
+  .ad-chip.v-parciales { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
+  .ad-chip.v-domicilio { background: var(--tint-purple-bg); color: var(--tint-purple-fg); }
+  .ad-v-completas h5 b { background: var(--tint-green-bg); color: var(--tint-green-fg); }
+  .ad-v-parciales h5 b { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
+  .ad-v-domicilio h5 b { background: var(--tint-purple-bg); color: var(--tint-purple-fg); }
+  .ad-v-completas .ad-cod { background: #15803d; }
+  .ad-v-parciales .ad-cod { background: #d97706; }
+  .ad-v-domicilio .ad-cod { background: #7e22ce; }
+  .ad-estado small { font-weight: 600; color: var(--text-muted); }
   @media (max-width: 760px) {
     .ad-grupos { grid-template-columns: 1fr; }
     .actividad-dia-barra .ad-chips { margin-left: 0; width: 100%; }
@@ -2900,6 +2913,40 @@
   (function () {
     var btn = document.getElementById('actividad-dia-btn');
     var cuerpo = document.getElementById('actividad-dia-cuerpo');
+    if (!btn || !cuerpo) return;
+    btn.addEventListener('click', function () {
+      var abrir = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      cuerpo.hidden = !abrir;
+    });
+  })();
+</script>
+
+{# ──────── Ventas de producto hoy y ayer (plegado por defecto) ──────── #}
+<section class="actividad-dia actividad-ventas" aria-label="Ventas de producto hoy y ayer">
+  <button type="button" class="actividad-dia-barra" id="ventas-dia-btn" aria-expanded="false" aria-controls="ventas-dia-cuerpo">
+    <span class="ad-icono" aria-hidden="true">🛒</span>
+    <span class="ad-titulo">
+      <strong>Ventas de producto hoy y ayer</strong>
+      <small>Hoy {{ ventas_hoy.fecha|date:"d/m/Y" }} · Ayer {{ ventas_ayer.fecha|date:"d/m/Y" }}</small>
+    </span>
+    <span class="ad-chips" title="Ventas de hoy">
+      <span class="ad-chip v-ventas">Ventas hoy <b>{{ ventas_hoy.total }}</b></span>
+      <span class="ad-chip v-completas">Pago completo <b>{{ ventas_hoy.completas|length }}</b></span>
+      <span class="ad-chip v-parciales">Pago parcial <b>{{ ventas_hoy.parciales|length }}</b></span>
+      <span class="ad-chip v-domicilio">A domicilio <b>{{ ventas_hoy.a_domicilio|length }}</b></span>
+    </span>
+    <span class="ad-flecha" aria-hidden="true">▼</span>
+  </button>
+  <div class="actividad-dia-cuerpo" id="ventas-dia-cuerpo" hidden>
+    {% include 'includes/actividad_ventas_dia.html' with dia=ventas_hoy etiqueta='Hoy' %}
+    {% include 'includes/actividad_ventas_dia.html' with dia=ventas_ayer etiqueta='Ayer' %}
+  </div>
+</section>
+<script>
+  (function () {
+    var btn = document.getElementById('ventas-dia-btn');
+    var cuerpo = document.getElementById('ventas-dia-cuerpo');
     if (!btn || !cuerpo) return;
     btn.addEventListener('click', function () {
       var abrir = btn.getAttribute('aria-expanded') !== 'true';

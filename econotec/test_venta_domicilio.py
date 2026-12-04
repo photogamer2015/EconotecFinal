@@ -11,12 +11,14 @@
 from datetime import date
 from decimal import Decimal
 from importlib import import_module
+from unittest.mock import patch
 
 from django.apps import apps as django_apps
 from django.test import TestCase
 from django.urls import reverse
 
 from . import tests as base_tests
+from . import views_print
 from .caja import caja_del_periodo, movimientos_de_dinero
 from .models import IngresoEquipo
 from .seguimiento_pago import TOTAL, cobros_del_periodo, cobros_detallados
@@ -253,6 +255,38 @@ class VentaDomicilioTests(TestCase):
 
         self.assertContains(response, 'domicilio $5,00')
         self.assertContains(response, 'Total $30,00')
+
+    # ── Hoja PDF «Registro de venta» ────────────────────
+
+    def textos_pdf(self, venta):
+        with patch('reportlab.pdfgen.canvas.Canvas.drawString') as draw:
+            pdf = views_print.generar_ingreso_pdf_bytes(venta)
+        self.assertTrue(pdf.startswith(b'%PDF'))
+        return [call.args[2] for call in draw.call_args_list]
+
+    def test_pdf_venta_a_domicilio_muestra_valor_metodo_y_total(self):
+        self.registrar(**domicilio('20.00', 'efectivo'))
+        venta = IngresoEquipo.objects.filter(sede='ventas').latest('pk')
+
+        textos = self.textos_pdf(venta)
+
+        self.assertIn('Valor a domicilio:', textos)
+        self.assertIn('$ 20.00', textos)
+        self.assertIn('Pago domicilio:', textos)
+        self.assertIn('Total (producto + domicilio):', textos)
+        self.assertIn('$ 45.00', textos)
+        # El método del producto ya no arrastra «Domicilio: …» (se cortaba).
+        self.assertIn('Efectivo', textos)
+        self.assertFalse(any(t.startswith('Domicilio:') for t in textos))
+
+    def test_pdf_venta_sin_domicilio_no_muestra_la_linea(self):
+        self.registrar()
+        venta = IngresoEquipo.objects.filter(sede='ventas').latest('pk')
+
+        textos = self.textos_pdf(venta)
+
+        self.assertNotIn('Valor a domicilio:', textos)
+        self.assertNotIn('Total (producto + domicilio):', textos)
 
     # ── Migración: ventas viejas ────────────────────────
 
