@@ -1,0 +1,74 @@
+{# Un día del apartado «Equipos trabajados hoy y ayer» del inicio. Recibe: dia, etiqueta. #}
+<div class="ad-dia">
+  <div class="ad-dia-cabecera">
+    <span class="ad-dia-nombre">{{ etiqueta }}</span>
+    <span class="ad-dia-fecha">{{ dia.fecha|date:"l"|capfirst }} {{ dia.fecha|date:"d/m/Y" }}</span>
+    <span class="ad-dia-total">{{ dia.total }} movimiento{{ dia.total|pluralize }}</span>
+  </div>
+
+  <div class="ad-grupos">
+    <div class="ad-grupo ad-ingresados">
+      <h5><span aria-hidden="true">📥</span> Equipos ingresados <small>(en diagnóstico)</small> <b>{{ dia.ingresados|length }}</b></h5>
+      {% for ing in dia.ingresados %}
+      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=ing.pk %}">
+        <span class="ad-cod">{{ ing.codigo_equipo }}</span>
+        <span class="ad-info">
+          <span class="ad-cli">{{ ing.cliente.nombres }}</span>
+          <span class="ad-det">{{ ing.tipo_equipo_display }} {{ ing.marca }}{% if ing.tecnico_encargado %} · Téc.: {{ ing.tecnico_encargado_nombre }}{% endif %}</span>
+        </span>
+        <span class="ad-estado">{{ ing.subestado_visual_display|default:ing.estado_visual_display }}</span>
+      </a>
+      {% empty %}
+      <p class="ad-vacio">Sin equipos ingresados.</p>
+      {% endfor %}
+    </div>
+
+    <div class="ad-grupo ad-actualizados">
+      <h5><span aria-hidden="true">🔧</span> Actualización de estado <small>(reparación · repuesto · cliente)</small> <b>{{ dia.actualizados|length }}</b></h5>
+      {% for ing in dia.actualizados %}
+      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=ing.pk %}">
+        <span class="ad-cod">{{ ing.codigo_equipo }}</span>
+        <span class="ad-info">
+          <span class="ad-cli">{{ ing.cliente.nombres }}</span>
+          <span class="ad-det">{{ ing.tipo_equipo_display }} {{ ing.marca }}{% if ing.tecnico_encargado %} · Téc.: {{ ing.tecnico_encargado_nombre }}{% endif %}</span>
+        </span>
+        <span class="ad-estado">{{ ing.get_subestado_reparacion_display }}</span>
+      </a>
+      {% empty %}
+      <p class="ad-vacio">Sin cambios de estado.</p>
+      {% endfor %}
+    </div>
+
+    <div class="ad-grupo ad-finalizados">
+      <h5><span aria-hidden="true">✅</span> Equipos finalizados <b>{{ dia.finalizados|length }}</b></h5>
+      {% for sal in dia.finalizados %}
+      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=sal.ingreso.pk %}">
+        <span class="ad-cod">{{ sal.ingreso.codigo_equipo }}</span>
+        <span class="ad-info">
+          <span class="ad-cli">{{ sal.ingreso.cliente.nombres }}</span>
+          <span class="ad-det">{{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }}{% if sal.tecnico_reparo %} · Téc.: {{ sal.tecnico_reparo_nombre }}{% endif %}</span>
+        </span>
+        <span class="ad-estado">{{ sal.get_estado_reparacion_display }}</span>
+      </a>
+      {% empty %}
+      <p class="ad-vacio">Sin equipos finalizados.</p>
+      {% endfor %}
+    </div>
+
+    <div class="ad-grupo ad-fuera">
+      <h5><span aria-hidden="true">🚪</span> Equipos fuera de la oficina <b>{{ dia.fuera_oficina|length }}</b></h5>
+      {% for sal in dia.fuera_oficina %}
+      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=sal.ingreso.pk %}">
+        <span class="ad-cod">{{ sal.ingreso.codigo_equipo }}</span>
+        <span class="ad-info">
+          <span class="ad-cli">{{ sal.ingreso.cliente.nombres }}</span>
+          <span class="ad-det">{{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }} · Finalizado {{ sal.fecha_salida|date:"d/m/Y" }}</span>
+        </span>
+        <span class="ad-estado">{{ sal.estado_operativo_display }}</span>
+      </a>
+      {% empty %}
+      <p class="ad-vacio">Ningún equipo salió de la oficina.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>

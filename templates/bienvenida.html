@@ -2666,6 +2666,123 @@
     background: var(--hover-bg);
     color: var(--text-main);
   }
+  /* ════════════════════════════════════════════════════════
+       Equipos trabajados hoy y ayer (plegable, encima del saludo)
+       ════════════════════════════════════════════════════════ */
+  .actividad-dia {
+    margin: 0 0 22px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--primary);
+    border-radius: 12px;
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+  }
+  .actividad-dia-barra {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    background: linear-gradient(90deg, var(--primary-light), transparent 70%);
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text-main);
+    text-align: left;
+  }
+  .actividad-dia-barra:hover { background: linear-gradient(90deg, var(--primary-light), var(--hover-bg) 70%); }
+  .actividad-dia-barra:focus-visible { outline: none; box-shadow: var(--ring); }
+  .actividad-dia-barra .ad-icono { font-size: 20px; line-height: 1; }
+  .actividad-dia-barra .ad-titulo { display: flex; flex-direction: column; line-height: 1.25; }
+  .actividad-dia-barra .ad-titulo strong { font-size: 14px; font-weight: 800; }
+  .actividad-dia-barra .ad-titulo small { font-size: 11px; color: var(--text-muted); }
+  .actividad-dia-barra .ad-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  .ad-chip {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .ad-chip b { font-weight: 900; }
+  .ad-chip.ingresados { background: var(--tint-blue-bg); color: var(--tint-blue-fg); }
+  .ad-chip.actualizados { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
+  .ad-chip.finalizados { background: var(--tint-green-bg); color: var(--tint-green-fg); }
+  .ad-chip.fuera { background: var(--tint-purple-bg); color: var(--tint-purple-fg); }
+  .actividad-dia-barra .ad-flecha {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary);
+    color: #fff;
+    font-size: 11px;
+    transition: transform 0.2s ease;
+    flex: 0 0 auto;
+  }
+  .actividad-dia-barra[aria-expanded="true"] .ad-flecha { transform: rotate(180deg); }
+  .actividad-dia-cuerpo { padding: 4px 16px 16px; border-top: 1px solid var(--border-color); }
+  .ad-dia + .ad-dia { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border-color); }
+  .ad-dia-cabecera { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 10px 0 10px; }
+  .ad-dia-nombre { font-size: 15px; font-weight: 900; color: var(--primary-dark); text-transform: uppercase; letter-spacing: 0.04em; }
+  .ad-dia-fecha { font-size: 13px; font-weight: 700; color: var(--text-main); }
+  .ad-dia-total { font-size: 12px; color: var(--text-muted); margin-left: auto; }
+  .ad-grupos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ad-grupo {
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 8px 10px;
+    background: var(--surface-muted);
+    min-width: 0;
+  }
+  .ad-grupo h5 { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; margin: 0 0 6px; color: var(--text-main); }
+  .ad-grupo h5 small { font-weight: 600; color: var(--text-muted); font-size: 11px; }
+  .ad-grupo h5 b { margin-left: auto; font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+  .ad-ingresados h5 b { background: var(--tint-blue-bg); color: var(--tint-blue-fg); }
+  .ad-actualizados h5 b { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
+  .ad-finalizados h5 b { background: var(--tint-green-bg); color: var(--tint-green-fg); }
+  .ad-fuera h5 b { background: var(--tint-purple-bg); color: var(--tint-purple-fg); }
+  .ad-fila {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 6px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: inherit;
+  }
+  .ad-fila + .ad-fila { border-top: 1px solid var(--border-color); }
+  .ad-fila:hover { background: var(--card-bg); }
+  .ad-cod {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 7px;
+    border-radius: 6px;
+    color: #fff;
+    min-width: 46px;
+    text-align: center;
+  }
+  .ad-ingresados .ad-cod { background: #2563eb; }
+  .ad-actualizados .ad-cod { background: #d97706; }
+  .ad-finalizados .ad-cod { background: #15803d; }
+  .ad-fuera .ad-cod { background: #7e22ce; }
+  .ad-info { display: flex; flex-direction: column; min-width: 0; }
+  .ad-cli { font-size: 12.5px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ad-det { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ad-estado { font-size: 11px; font-weight: 700; color: var(--text-soft); text-align: right; max-width: 170px; }
+  .ad-vacio { font-size: 12px; color: var(--text-muted); margin: 2px 0 4px; font-style: italic; }
+  @media (max-width: 760px) {
+    .ad-grupos { grid-template-columns: 1fr; }
+    .actividad-dia-barra .ad-chips { margin-left: 0; width: 100%; }
+    .actividad-dia-barra .ad-flecha { position: absolute; right: 14px; top: 12px; }
+    .actividad-dia-barra { position: relative; padding-right: 54px; }
+    .ad-estado { max-width: 110px; }
+  }
 </style>
 
 {% if ingreso_registrado %}
@@ -2742,6 +2859,40 @@
   {% endfor %}
 </div>
 {% endif %}
+
+{# ──────── Equipos trabajados hoy y ayer (plegado por defecto) ──────── #}
+<section class="actividad-dia" aria-label="Equipos trabajados hoy y ayer">
+  <button type="button" class="actividad-dia-barra" id="actividad-dia-btn" aria-expanded="false" aria-controls="actividad-dia-cuerpo">
+    <span class="ad-icono" aria-hidden="true">📋</span>
+    <span class="ad-titulo">
+      <strong>Equipos trabajados hoy y ayer</strong>
+      <small>Hoy {{ actividad_hoy.fecha|date:"d/m/Y" }} · Ayer {{ actividad_ayer.fecha|date:"d/m/Y" }}</small>
+    </span>
+    <span class="ad-chips" title="Movimientos de hoy">
+      <span class="ad-chip ingresados">Ingresados hoy <b>{{ actividad_hoy.ingresados|length }}</b></span>
+      <span class="ad-chip actualizados">Actualizados <b>{{ actividad_hoy.actualizados|length }}</b></span>
+      <span class="ad-chip finalizados">Finalizados <b>{{ actividad_hoy.finalizados|length }}</b></span>
+      <span class="ad-chip fuera">Fuera de oficina <b>{{ actividad_hoy.fuera_oficina|length }}</b></span>
+    </span>
+    <span class="ad-flecha" aria-hidden="true">▼</span>
+  </button>
+  <div class="actividad-dia-cuerpo" id="actividad-dia-cuerpo" hidden>
+    {% include 'includes/actividad_equipos_dia.html' with dia=actividad_hoy etiqueta='Hoy' %}
+    {% include 'includes/actividad_equipos_dia.html' with dia=actividad_ayer etiqueta='Ayer' %}
+  </div>
+</section>
+<script>
+  (function () {
+    var btn = document.getElementById('actividad-dia-btn');
+    var cuerpo = document.getElementById('actividad-dia-cuerpo');
+    if (!btn || !cuerpo) return;
+    btn.addEventListener('click', function () {
+      var abrir = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      cuerpo.hidden = !abrir;
+    });
+  })();
+</script>
 
 <div class="dashboard-header{% if crm_acceso %} con-crm{% endif %}">
   <span class="dashboard-eyebrow">ECONOTEC / CENTRO DE OPERACIONES</span>
