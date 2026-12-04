@@ -950,7 +950,11 @@ def _clip_pdf_text(c, text, font_name, font_size, max_w):
 
 
 def _venta_metodo_pago_pdf(ingreso):
-    resumen = (ingreso.resumen_metodos_pago or '').strip()
+    """Método de pago del producto. El del domicilio va en su propia línea."""
+    resumen = ' / '.join(
+        parte for parte in (ingreso.resumen_metodos_pago or '').split(' / ')
+        if parte.strip() and not parte.strip().startswith('Domicilio:')
+    ).strip()
     if resumen:
         return resumen
     metodo = (ingreso.anticipo_metodo or '').strip()
@@ -1100,6 +1104,41 @@ def generar_ingreso_pdf_bytes(ingreso):
         c.setFillColor(black)
         c.setFont('Helvetica', 7.8)
         c.drawString(margen + 344, y + 1, _clip_pdf_text(c, metodo_pago_txt, 'Helvetica', 7.8, 165))
+
+        # ── A domicilio (solo si se hizo) ──
+        if ingreso.a_domicilio == 'si':
+            y -= 20
+            c.setFillColor(naranja)
+            c.setFont('Helvetica-Bold', 9)
+            c.drawString(margen, y, 'Valor a domicilio:')
+            c.setStrokeColor(Color(0.6, 0.6, 0.6))
+            c.line(margen + 120, y - 1, margen + 220, y - 1)
+            c.setFillColor(black)
+            c.setFont('Helvetica', 9)
+            c.drawString(margen + 124, y + 1, f'$ {ingreso.valor_domicilio_aplicable:.2f}')
+
+            metodo_domicilio = (
+                ingreso.domicilio_metodo_texto
+                or ingreso.get_domicilio_metodo_display()
+                or '—'
+            )
+            c.setFillColor(naranja)
+            c.setFont('Helvetica-Bold', 9)
+            c.drawString(margen + 250, y, 'Pago domicilio:')
+            c.line(margen + 340, y - 1, margen + 480, y - 1)
+            c.setFillColor(black)
+            c.setFont('Helvetica', 7.8)
+            c.drawString(margen + 344, y + 1, _clip_pdf_text(c, metodo_domicilio, 'Helvetica', 7.8, 165))
+
+            y -= 20
+            total_cobrar = (ingreso.valor_acordado or 0) + ingreso.valor_domicilio_aplicable
+            c.setFillColor(naranja)
+            c.setFont('Helvetica-Bold', 9)
+            c.drawString(margen, y, 'Total (producto + domicilio):')
+            c.line(margen + 150, y - 1, margen + 250, y - 1)
+            c.setFillColor(black)
+            c.setFont('Helvetica-Bold', 9)
+            c.drawString(margen + 154, y + 1, f'$ {total_cobrar:.2f}')
 
         y -= 40
 
