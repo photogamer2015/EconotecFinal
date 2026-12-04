@@ -11874,6 +11874,70 @@ class VentasTests(TestCase):
         self.assertIn('modelo_serie', response.context['ing_form'].errors)
         self.assertContains(response, 'No se guardó el ingreso')
 
+    def test_borrador_nueva_solicitud_pregunta_y_vence_a_los_3_minutos(self):
+        self.activar_sede_guayaquil()
+
+        response = self.client.get(reverse('econotec:ingreso_registrar'))
+
+        self.assertFalse(response.context['borrador_limpiar'])
+        self.assertFalse(response.context['borrador_reenvio'])
+        self.assertContains(response, 'id="borrador-modal"')
+        self.assertContains(response, '¿Deseas continuar con los últimos datos que estabas por terminar?')
+        self.assertContains(response, 'var VIGENCIA_MS = 3 * 60 * 1000;')
+        self.assertContains(response, 'var LIMPIAR = false;')
+        # El token de cada envío nunca se guarda en el borrador.
+        self.assertContains(response, 'registro_token: 1')
+
+    def test_borrador_se_descarta_despues_de_registrar_el_equipo(self):
+        self.activar_sede_guayaquil()
+
+        self.client.post(
+            reverse('econotec:ingreso_registrar'),
+            self.datos_registro_cliente_nuevo(),
+        )
+        siguiente = self.client.get(reverse('econotec:ingreso_registrar'))
+        self.assertTrue(siguiente.context['borrador_limpiar'])
+        self.assertContains(siguiente, 'var LIMPIAR = true;')
+
+        # Solo la primera solicitud tras registrar se limpia; luego vuelve a guardar borrador.
+        despues = self.client.get(reverse('econotec:ingreso_registrar'))
+        self.assertFalse(despues.context['borrador_limpiar'])
+
+    def test_borrador_doble_envio_tambien_se_descarta(self):
+        self.activar_sede_guayaquil()
+        datos = self.datos_registro_cliente_nuevo()
+        self.client.post(reverse('econotec:ingreso_registrar'), datos)
+        self.client.get(reverse('econotec:ingreso_registrar'))
+
+        self.client.post(reverse('econotec:ingreso_registrar'), datos)
+        siguiente = self.client.get(reverse('econotec:ingreso_registrar'))
+        self.assertTrue(siguiente.context['borrador_limpiar'])
+
+    def test_borrador_con_errores_no_pregunta_ni_limpia(self):
+        self.activar_sede_guayaquil()
+
+        response = self.client.post(
+            reverse('econotec:ingreso_registrar'),
+            self.datos_registro_cliente_nuevo(**{'cli-correo': 'cliente@gmail'}),
+        )
+
+        self.assertFalse(response.context['borrador_limpiar'])
+        self.assertTrue(response.context['borrador_reenvio'])
+        self.assertContains(response, 'var REENVIO = true;')
+
+    def test_editar_ingreso_no_usa_borrador_de_nueva_solicitud(self):
+        self.activar_sede_guayaquil()
+        self.client.post(
+            reverse('econotec:ingreso_registrar'),
+            self.datos_registro_cliente_nuevo(),
+        )
+        ingreso = IngresoEquipo.objects.get(cliente__cedula='0912345678')
+
+        response = self.client.get(reverse('econotec:ingreso_editar', kwargs={'pk': ingreso.pk}))
+
+        self.assertNotContains(response, 'id="borrador-modal"')
+        self.assertNotContains(response, 'econotec_ingreso_borrador_')
+
     def test_registro_con_error_sin_mensaje_junto_al_campo_se_muestra_arriba(self):
         self.activar_sede_guayaquil()
 

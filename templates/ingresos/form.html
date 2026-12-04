@@ -1108,6 +1108,22 @@
         touch-action: none;
     }
 
+    /* Aviso «¿continuar con los últimos datos?» de un ingreso sin terminar */
+    .firma-modal.borrador-modal {
+        align-items: center;
+    }
+
+    .borrador-resumen {
+        margin: 10px 0 0;
+        color: var(--text-muted, #6b7280);
+        font-size: 13px;
+        line-height: 1.45;
+    }
+
+    .borrador-resumen:empty {
+        display: none;
+    }
+
     .accesorios-opciones {
         display: flex;
         gap: 20px;
@@ -2064,6 +2080,24 @@
         </div>
     </div>
 </div>
+
+{% if modo == 'registrar' %}
+<div class="firma-modal borrador-modal" id="borrador-modal" aria-hidden="true">
+    <div class="firma-card firma-aviso-card" role="dialog" aria-modal="true" aria-labelledby="borrador-title" aria-describedby="borrador-texto">
+        <div class="firma-head">
+            <h3 id="borrador-title">Tienes un ingreso sin terminar</h3>
+        </div>
+        <div class="firma-body">
+            <p class="firma-aviso-texto" id="borrador-texto">¿Deseas continuar con los últimos datos que estabas por terminar?</p>
+            <p class="borrador-resumen" id="borrador-resumen"></p>
+            <div class="firma-actions">
+                <button type="button" class="firma-btn cancelar" id="borrador-no">No, empezar de cero</button>
+                <button type="button" class="firma-btn aceptar" id="borrador-si">Sí, continuar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <div class="guardando-overlay" id="guardando-overlay" aria-hidden="true">
     <div class="guardando-card" role="status" aria-live="polite">
@@ -3540,6 +3574,10 @@
                 })
                 .catch(function () {
                     if (loadingMsg) loadingMsg.style.display = 'none';
+                })
+                .then(function () {
+                    // Avisa que terminó la búsqueda (lo usa el borrador del ingreso).
+                    document.dispatchEvent(new CustomEvent('econotec:cliente-buscado'));
                 });
         }
 
@@ -4490,6 +4528,269 @@
     })();
 
 </script>
+{% if modo == 'registrar' %}
+<script>
+    // Borrador de una solicitud nueva.
+    // - Si sales sin registrar y vuelves antes de 3 minutos, se pregunta si quieres
+    //   continuar con los últimos datos (Sí los restaura; No deja el formulario limpio).
+    // - Pasados 3 minutos desde que saliste, el borrador se descarta solo.
+    // - Si el equipo se registró, el servidor lo indica y la siguiente solicitud abre desde cero.
+    (function () {
+        var form = document.getElementById('ingreso-form');
+        var modal = document.getElementById('borrador-modal');
+        if (!form || !modal) return;
+
+        var CLAVE = 'econotec_ingreso_borrador_{{ borrador_clave|escapejs }}';
+        var VIGENCIA_MS = 3 * 60 * 1000;
+        var LIMPIAR = {{ borrador_limpiar|yesno:"true,false" }};
+        var REENVIO = {{ borrador_reenvio|yesno:"true,false" }};
+        // No se guardan: el token identifica cada envío (reusarlo abriría el equipo anterior).
+        var EXCLUIR = { csrfmiddlewaretoken: 1, registro_token: 1, confirmar_finalizacion_con_pago: 1 };
+        // Cambiar solo estos campos no cuenta como «datos por terminar».
+        var NO_CUENTAN = { 'ing-fecha_ingreso': 1 };
+
+        var listo = false;   // hasta decidir Sí/No no se guarda nada
+        var inicial = null;  // cómo abrió el formulario, para saber si hay algo escrito
+
+        function leer() {
+            try {
+                var b = JSON.parse(localStorage.getItem(CLAVE) || 'null');
+                return b && b.d && b.t ? b : null;
+            } catch (e) { return null; }
+        }
+        function borrar() {
+            try { localStorage.removeItem(CLAVE); } catch (e) {}
+        }
+
+        function campos() {
+            return Array.prototype.filter.call(form.elements, function (el) {
+                if (!el.name || EXCLUIR[el.name]) return false;
+                var t = (el.type || '').toLowerCase();
+                return t !== 'submit' && t !== 'button' && t !== 'reset' && t !== 'file';
+            });
+        }
+
+        function capturar() {
+            var d = {};
+            campos().forEach(function (el) {
+                var t = (el.type || '').toLowerCase();
+                if (!d[el.name]) d[el.name] = [];
+                if (t === 'radio' || t === 'checkbox') {
+                    if (el.checked) d[el.name].push(el.value);
+                } else if (t === 'select-multiple') {
+                    Array.prototype.forEach.call(el.options, function (o) {
+                        if (o.selected) d[el.name].push(o.value);
+                    });
+                } else {
+                    d[el.name].push(el.value);
+                }
+            });
+            return d;
+        }
+
+        function tieneDatos(d) {
+            if (!inicial) return false;
+            return Object.keys(d).some(function (n) {
+                if (NO_CUENTAN[n]) return false;
+                var v = d[n] || [];
+                if (!v.join('').trim()) return false;
+                return JSON.stringify(v) !== JSON.stringify(inicial[n] || []);
+            });
+        }
+
+        function guardar() {
+            if (!listo) return;
+            var d = capturar();
+            try {
+                if (tieneDatos(d)) localStorage.setItem(CLAVE, JSON.stringify({ t: Date.now(), d: d }));
+                else borrar();
+            } catch (e) {}
+        }
+
+        // Pone los valores guardados. Devuelve los select cuyo valor aún no existe
+        // (p. ej. «equipo anterior», que se llena tras buscar la cédula).
+        function aplicar(d) {
+            var pendientes = [];
+            var vistos = {};
+            campos().forEach(function (el) {
+                if (!Object.prototype.hasOwnProperty.call(d, el.name)) return;
+                var v = d[el.name] || [];
+                var t = (el.type || '').toLowerCase();
+                if (t === 'radio' || t === 'checkbox') {
+                    el.checked = v.indexOf(el.value) !== -1;
+                } else if (t === 'select-multiple') {
+                    Array.prototype.forEach.call(el.options, function (o) {
+                        o.selected = v.indexOf(o.value) !== -1;
+                    });
+                } else {
+                    var i = vistos[el.name] || 0;
+                    vistos[el.name] = i + 1;
+                    var valor = i < v.length ? v[i] : '';
+                    if (t === 'select-one') {
+                        var existe = Array.prototype.some.call(el.options, function (o) { return o.value === valor; });
+                        if (existe) el.value = valor;
+                        else if (valor) pendientes.push(el);
+                    } else {
+                        el.value = valor;
+                    }
+                }
+            });
+            return pendientes;
+        }
+
+        // Avisa a la página que los campos cambiaron, para que muestre u oculte
+        // las secciones que dependen de ellos (estado, pagos, firma, etc.).
+        function avisar(lista) {
+            lista.forEach(function (el) {
+                var t = (el.type || '').toLowerCase();
+                if (t === 'radio' && !el.checked) return;
+                if (t !== 'radio' && t !== 'checkbox' && t.indexOf('select') !== 0) {
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            var accSi = form.querySelector('input[name="trajo_accesorios"][value="si"]');
+            var accNo = form.querySelector('input[name="trajo_accesorios"][value="no"]');
+            if (typeof window.toggleAccesorios === 'function') {
+                if (accSi && accSi.checked) window.toggleAccesorios(true);
+                else if (accNo && accNo.checked) window.toggleAccesorios(false);
+            }
+        }
+
+        function refrescar() {
+            if (window.__evaluarEquipoDuplicado) window.__evaluarEquipoDuplicado();
+            if (window.__checkRequired) window.__checkRequired();
+        }
+
+        function restaurar(d) {
+            var scrollY = window.scrollY;
+            var restaurados = campos().filter(function (el) {
+                return Object.prototype.hasOwnProperty.call(d, el.name);
+            });
+            aplicar(d);
+            avisar(restaurados);
+            // Algunos campos se recalculan al avisar: se vuelven a poner tal cual los dejaste.
+            var pendientes = aplicar(d);
+            refrescar();
+            // Algún campo pudo tomar el foco al avisar: la pantalla queda donde estaba.
+            if (document.activeElement && document.activeElement !== document.body) {
+                document.activeElement.blur();
+            }
+            window.scrollTo(0, scrollY);
+
+            var cedula = form.querySelector('[name="cli-cedula"]');
+            if (cedula && cedula.value.trim().length >= 5) {
+                // La búsqueda por cédula rellena el cliente y sus equipos anteriores;
+                // al terminar se ponen otra vez tus datos y el equipo que habías elegido.
+                var listoBusqueda = false;
+                var alTerminar = function () {
+                    if (listoBusqueda) return;
+                    listoBusqueda = true;
+                    document.removeEventListener('econotec:cliente-buscado', alTerminar);
+                    aplicar(d);
+                    var ahora = pendientes.filter(function (el) { return !!el.value; });
+                    if (ahora.length) {
+                        avisar(ahora);
+                        aplicar(d);
+                    }
+                    refrescar();
+                    guardar();
+                };
+                document.addEventListener('econotec:cliente-buscado', alTerminar);
+                setTimeout(alTerminar, 10000);
+                cedula.dispatchEvent(new Event('blur'));
+            }
+        }
+
+        function cerrarModal() {
+            modal.classList.remove('show');
+            modal.setAttribute('aria-hidden', 'true');
+            document.body.classList.remove('firma-modal-open');
+        }
+
+        function textoResumen(d) {
+            function v(n) { return ((d[n] || [])[0] || '').trim(); }
+            function opcion(n, valor) {
+                var el = form.querySelector('select[name="' + n + '"]');
+                if (!el || !valor) return valor;
+                var o = Array.prototype.find.call(el.options, function (x) { return x.value === valor; });
+                return o ? o.textContent.trim() : valor;
+            }
+            var partes = [];
+            var cliente = v('cli-nombres') || v('cli-cedula');
+            if (cliente) partes.push('Cliente: ' + cliente);
+            var equipo = [opcion('ing-tipo_equipo', v('ing-tipo_equipo')), v('ing-marca'), v('ing-modelo_serie')]
+                .filter(Boolean).join(' · ');
+            if (equipo) partes.push('Equipo: ' + equipo);
+            return partes.join(' — ');
+        }
+
+        function empezar() {
+            listo = true;
+            guardar();
+        }
+
+        function iniciar() {
+            inicial = capturar();
+
+            if (LIMPIAR) {
+                // El último ingreso ya se registró: se empieza desde cero.
+                borrar();
+                empezar();
+                return;
+            }
+            if (REENVIO) {
+                // Volvió del servidor con errores: los datos ya están en pantalla.
+                empezar();
+                return;
+            }
+
+            var b = leer();
+            if (!b || Date.now() - b.t > VIGENCIA_MS || !tieneDatos(b.d)) {
+                borrar();
+                empezar();
+                return;
+            }
+
+            var resumen = document.getElementById('borrador-resumen');
+            if (resumen) resumen.textContent = textoResumen(b.d);
+            modal.classList.add('show');
+            modal.setAttribute('aria-hidden', 'false');
+            document.body.classList.add('firma-modal-open');
+            var btnSi = document.getElementById('borrador-si');
+            var btnNo = document.getElementById('borrador-no');
+            if (btnSi) btnSi.focus();
+
+            if (btnSi) btnSi.addEventListener('click', function () {
+                cerrarModal();
+                restaurar(b.d);
+                empezar();
+            });
+            if (btnNo) btnNo.addEventListener('click', function () {
+                // El formulario ya abrió vacío: solo se descarta el borrador.
+                cerrarModal();
+                borrar();
+                empezar();
+            });
+        }
+
+        form.addEventListener('input', guardar);
+        form.addEventListener('change', guardar);
+        // Al salir (otra página, recargar, cerrar pestaña) se guarda la hora de salida.
+        window.addEventListener('pagehide', guardar);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') guardar();
+        });
+
+        // Espera a que la página termine de preparar el formulario.
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { setTimeout(iniciar, 0); });
+        } else {
+            setTimeout(iniciar, 0);
+        }
+    })();
+</script>
+{% endif %}
 <script>
     // Un solo envío: al tocar el botón se bloquea y se muestra «Guardando…»,
     // así no se registra dos veces el mismo equipo. Va en su propio bloque
