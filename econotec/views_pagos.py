@@ -52,7 +52,8 @@ def _venta_tiene_historial_abonos(ingreso):
     if ingreso.sede != 'ventas':
         return False
     valor = ingreso.valor_efectivo_a_cobrar or Decimal('0.00')
-    anticipo = ingreso.abono_anticipo or Decimal('0.00')
+    # El domicilio de la venta se paga completo al registrar: cuenta como pagado.
+    anticipo = (ingreso.abono_anticipo or Decimal('0.00')) + (ingreso.domicilio_cobrado or Decimal('0.00'))
     return ingreso.abonos.exists() or (valor > Decimal('0.00') and anticipo < valor)
 
 

@@ -29,6 +29,7 @@ from .seguimiento_pago import (
     _partes,
     _partes_anticipo,
     _partes_diagnostico,
+    _partes_domicilio,
     _partes_salida,
 )
 from .templatetags.econotec_extras import dinero_signo
@@ -163,6 +164,12 @@ def movimientos_de_dinero():
             agregar(
                 ingreso, origen, ingreso.fecha_ingreso,
                 ingreso.abono_anticipo, _partes_anticipo(ingreso),
+            )
+        if ingreso.domicilio_cobrado:
+            # Domicilio de una venta: entra a Ventas, con su propio método.
+            agregar(
+                ingreso, origen, ingreso.fecha_ingreso,
+                ingreso.domicilio_cobrado, _partes_domicilio(ingreso),
             )
         for abono in ingreso.abonos.all():
             agregar(
@@ -455,9 +462,11 @@ def _pagos_por_fecha(ingresos, inicio, fin):
             filtros[f'{campo}__lte'] = fin
         return filtros
 
-    anticipos = ingresos.filter(**rango('fecha_ingreso')).aggregate(
-        s=Sum('abono_anticipo'),
-    )['s'] or CERO
+    iniciales = ingresos.filter(**rango('fecha_ingreso')).aggregate(
+        anticipo=Sum('abono_anticipo'),
+        domicilio=Sum('domicilio_cobrado'),
+    )
+    anticipos = (iniciales['anticipo'] or CERO) + (iniciales['domicilio'] or CERO)
     abonos = Abono.objects.filter(ingreso__in=ingresos, **rango('fecha')).aggregate(
         s=Sum('monto'),
     )['s'] or CERO

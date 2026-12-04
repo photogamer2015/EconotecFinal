@@ -4,6 +4,12 @@
 
 {% block content %}
 <style>
+    .menu-grid > a.menu-card:is(:hover, :focus-visible, :active) {
+        outline: 4px solid #df6200;
+        outline-offset: -2px;
+    }
+</style>
+<style>
     .pending-value-count {
         display: inline-flex;
         align-items: center;
