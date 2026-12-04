@@ -43,7 +43,7 @@ from .busqueda import (
 from .models import (
     AjustePuntaje, Abono, BitacoraTecnico, CategoriaEgreso, Cliente, Egreso, IngresoEquipo,
     InventarioItem, NotificacionAsesora, NotificacionInventarioAdmin,
-    NotificacionRevisionAdmin, NotificacionTecnico, ObservacionEquipo, VentanaObservacionVista, SalidaEquipo, SEDE_PREFIJOS, SEDES_EQUIPOS, TIPOS_EQUIPO,
+    NotificacionRevisionAdmin, NotificacionTecnico, ObservacionEquipo, VentanaObservacionVista, SalidaEquipo, SEDE_PREFIJOS, SEDES_EQUIPOS, SUBESTADOS_ALERTA_REPARACION, TIPOS_EQUIPO,
     UsuarioActividad, VentaInventarioItem,
 )
 from .avisos_cambios import avisar_cambio
@@ -374,6 +374,51 @@ def filtrar_alcance_domicilio(qs, alcance, campo='a_domicilio'):
     return qs.exclude(**{campo: 'si'})
 
 
+def actividad_equipos_del_dia(dia):
+    """Lo que pasó con los equipos en un día, para el apartado del inicio.
+
+    - Ingresados: equipos que entraron ese día (llegan en diagnóstico).
+    - Actualizados: equipos que ese día pasaron a En reparación, Reparación -
+      Repuestos o Reparación - Cliente (fecha_alerta_reparacion). Solo se guarda
+      el último cambio, así que un equipo que volvió a cambiar después sale en
+      el día de su último cambio.
+    - Finalizados: salidas con fecha de finalización ese día.
+    - Fuera de la oficina: salidas cuyo cliente retiró el equipo ese día.
+    """
+    ingresados = list(
+        ingresos_operativos_qs()
+        .filter(fecha_ingreso=dia)
+        .select_related('cliente', 'tecnico_encargado', 'salida')
+        .order_by('-creado', '-pk')
+    )
+    actualizados = list(
+        ingresos_de_equipo_qs()
+        .filter(
+            estado='en_reparacion',
+            subestado_reparacion__in=SUBESTADOS_ALERTA_REPARACION,
+            fecha_alerta_reparacion=dia,
+            salida__isnull=True,
+        )
+        .select_related('cliente', 'tecnico_encargado', 'salida')
+        .order_by('-actualizado', '-pk')
+    )
+    salidas = SalidaEquipo.objects.filter(ingreso__sede__in=SEDES_EQUIPOS).select_related(
+        'ingreso', 'ingreso__cliente', 'ingreso__tecnico_encargado', 'tecnico_reparo',
+    )
+    finalizados = list(salidas.filter(fecha_salida=dia).order_by('-creado', '-pk'))
+    fuera_oficina = list(
+        salidas.filter(fecha_retiro_real=dia).order_by('-actualizado', '-pk')
+    )
+    return {
+        'fecha': dia,
+        'ingresados': ingresados,
+        'actualizados': actualizados,
+        'finalizados': finalizados,
+        'fuera_oficina': fuera_oficina,
+        'total': len(ingresados) + len(actualizados) + len(finalizados) + len(fuera_oficina),
+    }
+
+
 def home(request):
     if request.user.is_authenticated:
         return redirect('econotec:bienvenida')
@@ -508,15 +553,13 @@ def bienvenida(request):
             umbral_dias=UMBRAL_DIAS_REPARACION_TECNICO,
         )
 
-    # Admin y asistente de caja ven la alerta con observaciones; el técnico
-    # ve la misma lista de equipos, sin observaciones.
+    # Todos los roles ven la alerta; admin y asistente de caja, además, con
+    # el reporte y las observaciones de cada equipo.
     reparacion_admin_con_obs = puede_ver_reparacion_demorada(request.user)
-    reparacion_admin_qs = IngresoEquipo.objects.none()
-    if reparacion_admin_con_obs or es_tecnico(request.user):
-        reparacion_admin_qs = equipos_reparacion_demorada_qs(
-            usuario=None,
-            umbral_dias=UMBRAL_DIAS_REPARACION_ADMIN,
-        ).select_related('reporte_por').prefetch_related('observaciones')  # reporte y botón "Observaciones" de la alerta
+    reparacion_admin_qs = equipos_reparacion_demorada_qs(
+        usuario=None,
+        umbral_dias=UMBRAL_DIAS_REPARACION_ADMIN,
+    ).select_related('reporte_por').prefetch_related('observaciones')  # reporte y botón "Observaciones" de la alerta
 
     def _items_reparacion(qs):
         return [{
@@ -613,6 +656,8 @@ def bienvenida(request):
         'umbral_reparacion_tecnico': UMBRAL_DIAS_REPARACION_TECNICO,
         'umbral_reparacion_admin': UMBRAL_DIAS_REPARACION_ADMIN,
         'costo_bodegaje_dia': COSTO_BODEGAJE_DIA,
+        'actividad_hoy': actividad_equipos_del_dia(hoy),
+        'actividad_ayer': actividad_equipos_del_dia(hoy - timedelta(days=1)),
     }
     return render(request, 'bienvenida.html', ctx)
 
