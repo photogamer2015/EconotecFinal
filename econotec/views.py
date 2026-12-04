@@ -553,15 +553,13 @@ def bienvenida(request):
             umbral_dias=UMBRAL_DIAS_REPARACION_TECNICO,
         )
 
-    # Admin y asistente de caja ven la alerta con observaciones; el técnico
-    # ve la misma lista de equipos, sin observaciones.
+    # Todos los roles ven la alerta; admin y asistente de caja, además, con
+    # el reporte y las observaciones de cada equipo.
     reparacion_admin_con_obs = puede_ver_reparacion_demorada(request.user)
-    reparacion_admin_qs = IngresoEquipo.objects.none()
-    if reparacion_admin_con_obs or es_tecnico(request.user):
-        reparacion_admin_qs = equipos_reparacion_demorada_qs(
-            usuario=None,
-            umbral_dias=UMBRAL_DIAS_REPARACION_ADMIN,
-        ).select_related('reporte_por').prefetch_related('observaciones')  # reporte y botón "Observaciones" de la alerta
+    reparacion_admin_qs = equipos_reparacion_demorada_qs(
+        usuario=None,
+        umbral_dias=UMBRAL_DIAS_REPARACION_ADMIN,
+    ).select_related('reporte_por').prefetch_related('observaciones')  # reporte y botón "Observaciones" de la alerta
 
     def _items_reparacion(qs):
         return [{

@@ -2031,6 +2031,7 @@
     color: var(--text-soft);
     font-size: 12.5px;
     font-weight: 600;
+    white-space: nowrap;
   }
   .alerta-toggle-btn:hover {
     background: var(--border-color);
@@ -3095,10 +3096,17 @@
         aquí.
       </p>
     </div>
-    <a href="{% url 'econotec:alertas_demora' %}" class="ver-todos"
-      >Ver todos &rarr;</a
-    >
+    <div class="alerta-header-actions">
+      <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-demora-body" onclick="toggleAlertaBloque(event, this)">
+        <span class="toggle-label">Ver equipos</span>
+        <span class="arrow">▼</span>
+      </button>
+      <a href="{% url 'econotec:alertas_demora' %}" class="ver-todos"
+        >Ver todos &rarr;</a
+      >
+    </div>
   </div>
+  <div class="alerta-body" id="alerta-demora-body" hidden>
   {% for d in demorados %}
   <div class="alerta-item rojo">
     <span class="codigo">{{ d.ingreso.codigo_equipo }}</span>
@@ -3153,6 +3161,7 @@
     </div>
   </div>
   {% endfor %}
+  </div>
 </div>
 {% endif %}
 
@@ -3168,7 +3177,14 @@
         Revisa qué pasó con estos equipos. Si pasan de {{ umbral_reparacion_admin }} días, administración también verá la alerta.
       </p>
     </div>
+    <div class="alerta-header-actions">
+      <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-reparacion-tecnico-body" onclick="toggleAlertaBloque(event, this)">
+        <span class="toggle-label">Ver equipos</span>
+        <span class="arrow">▼</span>
+      </button>
+    </div>
   </div>
+  <div class="alerta-body" id="alerta-reparacion-tecnico-body" hidden>
   {% for item in reparacion_tecnico %}
   <div class="alerta-item azul">
     <span class="codigo">{{ item.ingreso.codigo_equipo }}</span>
@@ -3185,6 +3201,7 @@
     </div>
   </div>
   {% endfor %}
+  </div>
 </div>
 {% endif %}
 
@@ -3200,7 +3217,14 @@
         Pide al técnico responsable una explicación y seguimiento. También se le muestra al técnico en su inicio.
       </p>
     </div>
+    <div class="alerta-header-actions">
+      <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-reparacion-admin-body" onclick="toggleAlertaBloque(event, this)">
+        <span class="toggle-label">Ver equipos</span>
+        <span class="arrow">▼</span>
+      </button>
+    </div>
   </div>
+  <div class="alerta-body" id="alerta-reparacion-admin-body" hidden>
   {% for item in reparacion_admin %}
   <div class="alerta-item rojo-suave">
     <span class="codigo">{{ item.ingreso.codigo_equipo }}</span>
@@ -3234,6 +3258,7 @@
     </div>
   </div>
   {% endfor %}
+  </div>
 </div>
 {% if reparacion_admin_con_obs %}{% include 'includes/observaciones_modal.html' %}{% endif %}
 {% endif %}
@@ -3250,7 +3275,14 @@
         Siguen en la oficina como «Equipo en prueba (test)». Revisa con el técnico si ya se puede cerrar o cambiar de subcategoría.
       </p>
     </div>
+    <div class="alerta-header-actions">
+      <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-equipos-prueba-body" onclick="toggleAlertaBloque(event, this)">
+        <span class="toggle-label">Ver equipos</span>
+        <span class="arrow">▼</span>
+      </button>
+    </div>
   </div>
+  <div class="alerta-body" id="alerta-equipos-prueba-body" hidden>
   {% for item in equipos_prueba_admin %}
   <div class="alerta-item rojo-suave">
     <span class="codigo">{{ item.ingreso.codigo_equipo }}</span>
@@ -3274,6 +3306,7 @@
     </div>
   </div>
   {% endfor %}
+  </div>
 </div>
 {% if not reparacion_admin_total or not reparacion_admin_con_obs %}{% include 'includes/observaciones_modal.html' %}{% endif %}
 {% endif %}
@@ -3300,19 +3333,19 @@
         type="button"
         class="alerta-toggle-btn"
         id="btn-toggle-bodegaje"
-        aria-expanded="true"
+        aria-expanded="false"
         aria-controls="alerta-bodegaje-body"
         onclick="toggleDashboardBodegaje(event)"
       >
-        <span class="toggle-label">Ocultar</span>
-        <span class="arrow">▲</span>
+        <span class="toggle-label">Ver equipos</span>
+        <span class="arrow">▼</span>
       </button>
       <a href="{% url 'econotec:alertas_bodegaje' %}" class="ver-todos"
         >Ver todos &rarr;</a
       >
     </div>
   </div>
-  <div id="alerta-bodegaje-body">
+  <div id="alerta-bodegaje-body" style="display: none">
   {% for b in bodegajes %}
   <div class="alerta-item naranja">
     <span class="codigo">{{ b.ingreso.codigo_equipo }}</span>
@@ -3894,6 +3927,20 @@
       if (arrow) arrow.style.transform = "rotate(0deg)";
       if (btn) btn.innerHTML = 'Ver silenciados <span class="arrow">▼</span>';
     }
+  }
+
+  // Ocultar / Ver equipos de cualquier alerta del inicio (mismo botón que el bodegaje).
+  function toggleAlertaBloque(event, btn) {
+    event.stopPropagation();
+    const body = document.getElementById(btn.getAttribute("aria-controls"));
+    if (!body) return;
+    const mostrar = body.hidden;
+    body.hidden = !mostrar;
+    btn.setAttribute("aria-expanded", mostrar ? "true" : "false");
+    const label = btn.querySelector(".toggle-label");
+    const arrow = btn.querySelector(".arrow");
+    if (label) label.textContent = mostrar ? "Ocultar" : "Ver equipos";
+    if (arrow) arrow.textContent = mostrar ? "▲" : "▼";
   }
 
   function toggleDashboardBodegaje(event) {

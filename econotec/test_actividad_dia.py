@@ -79,3 +79,79 @@ class ActividadEquiposDiaTests(TestCase):
         self.assertContains(respuesta, ingreso.codigo_equipo)
         contenido = respuesta.content.decode()
         self.assertLess(contenido.index('actividad-dia-btn'), contenido.index('saludo-tiempo'))
+
+
+class AlertasInicioTodosLosRolesTests(ActividadEquiposDiaTests):
+    """Las alertas del inicio se pueden ocultar y las ven todos los roles."""
+
+    def crear_usuario(self, nombre, grupo):
+        from django.contrib.auth.models import Group
+        usuario = get_user_model().objects.create_user(username=nombre)
+        usuario.groups.add(Group.objects.get_or_create(name=grupo)[0])
+        return usuario
+
+    def test_todos_los_roles_ven_las_alertas_y_hoy_ayer_con_boton_ocultar(self):
+        from .permisos import GRUPO_ASISTENTE_CAJA
+
+        demorado = self.crear_ingreso(fecha_ingreso=self.hoy - timedelta(days=9))
+        reparacion = self.crear_ingreso(
+            fecha_ingreso=self.hoy - timedelta(days=20),
+            estado='en_reparacion', subestado_reparacion='espera_repuesto',
+        )
+        IngresoEquipo.objects.filter(pk=reparacion.pk).update(
+            fecha_alerta_reparacion=self.hoy - timedelta(days=12),
+        )
+        bodegaje = self.crear_ingreso(fecha_ingreso=self.hoy - timedelta(days=30))
+        self.crear_salida(bodegaje, fecha_salida=self.hoy - timedelta(days=15))
+
+        usuarios = [
+            self.admin,
+            self.crear_usuario('tecnico', 'Tecnicos'),
+            self.crear_usuario('asesora', 'Asesores'),
+            self.crear_usuario('caja', GRUPO_ASISTENTE_CAJA),
+        ]
+        for usuario in usuarios:
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                inicio = self.client.get(reverse('econotec:bienvenida'))
+                self.assertEqual(inicio.status_code, 200)
+                self.assertContains(inicio, 'Equipos trabajados hoy y ayer')
+                for codigo in (demorado.codigo_equipo, reparacion.codigo_equipo, bodegaje.codigo_equipo):
+                    self.assertContains(inicio, codigo)
+                # Las alertas salen ocultas: solo el título y «Ver equipos».
+                self.assertContains(inicio, 'id="alerta-demora-body" hidden')
+                self.assertContains(inicio, 'id="alerta-reparacion-admin-body" hidden')
+                self.assertContains(inicio, 'id="alerta-bodegaje-body" style="display: none"')
+                self.assertContains(inicio, '<span class="toggle-label">Ver equipos</span>', count=3)
+
+    def test_hoy_y_ayer_se_reinician_solos_al_pasar_los_dias(self):
+        import datetime
+        from unittest import mock
+
+        ingresado_hoy = self.crear_ingreso()
+        finalizado_hoy = self.crear_ingreso(fecha_ingreso=self.hoy - timedelta(days=3))
+        self.crear_salida(finalizado_hoy)
+
+        def inicio_el_dia(dia):
+            class Fecha(datetime.date):
+                @classmethod
+                def today(cls):
+                    return dia
+            with mock.patch('econotec.views.date', Fecha):
+                return self.client.get(reverse('econotec:bienvenida')).context
+
+        hoy = inicio_el_dia(self.hoy)
+        self.assertEqual([i.pk for i in hoy['actividad_hoy']['ingresados']], [ingresado_hoy.pk])
+        self.assertEqual([s.ingreso_id for s in hoy['actividad_hoy']['finalizados']], [finalizado_hoy.pk])
+
+        # Mañana: lo de hoy pasa a «Ayer» y «Hoy» empieza en cero.
+        manana = inicio_el_dia(self.hoy + timedelta(days=1))
+        self.assertEqual(manana['actividad_hoy']['total'], 0)
+        self.assertEqual(manana['actividad_ayer']['fecha'], self.hoy)
+        self.assertEqual([i.pk for i in manana['actividad_ayer']['ingresados']], [ingresado_hoy.pk])
+        self.assertEqual([s.ingreso_id for s in manana['actividad_ayer']['finalizados']], [finalizado_hoy.pk])
+
+        # Pasado mañana ya no aparece en ninguno de los dos días.
+        pasado = inicio_el_dia(self.hoy + timedelta(days=2))
+        self.assertEqual(pasado['actividad_hoy']['total'], 0)
+        self.assertEqual(pasado['actividad_ayer']['total'], 0)
