@@ -120,8 +120,9 @@ def puede_ver_seguimiento_pago(user):
 def puede_ver_reparacion_demorada(user):
     """Ve en su inicio la alerta «equipos superan 10 días en reparación» y el
     historial de observaciones de esos equipos (solo lectura).
-    → Admin o Asesora - Asistente de caja."""
-    return es_admin(user) or es_asistente_caja(user)
+    → Admin y asesoras (incluida la Asistente de caja). El técnico ve la
+    alerta, pero sin observaciones."""
+    return es_admin(user) or es_asesor(user)
 
 
 def puede_gestionar_inventario(user):
