@@ -763,6 +763,23 @@ def whatsapp_desconectar(request):
 
 
 @crm_requerido
+@require_POST
+def whatsapp_codigo(request):
+    """«Vincular con número»: pide a WhatsApp un código de 8 letras (sin escanear el QR)."""
+    from . import whatsapp_qr
+    from .roles import es_supervisor as _sup
+
+    if not _sup(request.user):
+        raise PermissionDenied
+    if request.POST.get("cancelar"):
+        whatsapp_qr.cancelar_codigo()
+        return JsonResponse({"ok": True})
+    ok, valor = whatsapp_qr.pedir_codigo(request.POST.get("numero", ""))
+    return JsonResponse({"ok": True, "codigo": valor} if ok else {"ok": False, "error": valor},
+                        status=200 if ok else 400)
+
+
+@crm_requerido
 def whatsapp_conexion_estado(request):
     from . import whatsapp_qr
     from .roles import es_supervisor as _sup

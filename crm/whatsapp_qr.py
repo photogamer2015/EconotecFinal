@@ -64,6 +64,53 @@ def desconectar():
     return True, f"Se está desconectando el número{' +' + numero if numero else ''}. En unos segundos aparecerá un QR nuevo."
 
 
+def _error_http(e):
+    if e.code == 404:
+        return ("El programa del QR todavía es la versión anterior. Reinícialo "
+                "(en el servidor: sudo systemctl restart econotec-whatsapp) y vuelve a intentar.")
+    try:
+        error = json.loads(e.read() or b"{}").get("error", "")
+    except Exception:
+        error = ""
+    return error or f"El programa del QR respondió con error {e.code}."
+
+
+def normalizar_numero(numero):
+    """Deja solo dígitos con código de país. Un celular de Ecuador escrito 09XXXXXXXX pasa a 5939XXXXXXXX."""
+    d = "".join(c for c in str(numero or "") if c.isdigit())
+    if len(d) == 10 and d.startswith("09"):
+        d = "593" + d[1:]
+    return d
+
+
+def pedir_codigo(numero):
+    """Vincular sin QR: WhatsApp da un código de 8 letras para escribir en el celular.
+    Devuelve (ok, codigo | mensaje de error)."""
+    if not activo():
+        return False, "El bot de WhatsApp por QR está apagado."
+    numero = normalizar_numero(numero)
+    if not 10 <= len(numero) <= 15:
+        return False, "Escribe el número con código de país, por ejemplo 593991234567."
+    try:
+        r = _pedir("/codigo", {"numero": numero}, timeout=40)
+    except urllib.error.HTTPError as e:
+        return False, _error_http(e)
+    except Exception as e:
+        log.info("Puente WhatsApp QR no responde al pedir código: %s", e)
+        return False, "El programa del QR no está abierto o tardó demasiado."
+    return (True, r["codigo"]) if r.get("codigo") else (False, r.get("error") or "WhatsApp no entregó el código.")
+
+
+def cancelar_codigo():
+    """Deja de usar el código y vuelve a mostrar el QR."""
+    if not activo():
+        return
+    try:
+        _pedir("/codigo/cancelar", {}, timeout=5)
+    except Exception as e:
+        log.info("Puente WhatsApp QR no responde al cancelar código: %s", e)
+
+
 def enviar(numero, texto):
     """Envía un mensaje por el WhatsApp vinculado. Devuelve (ok, estado)."""
     if not activo():
