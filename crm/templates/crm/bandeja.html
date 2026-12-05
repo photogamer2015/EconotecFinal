@@ -78,6 +78,13 @@
         <button class="wb-ic {% if activa.seguimiento %}on{% endif %}" title="{% if activa.seguimiento %}Quitar de Seguimiento{% else %}Marcar para Seguimiento{% endif %}">{% ico 'star' %}</button>
       </form>
       {% if op %}<a class="wb-ic" href="{% url 'crm:oportunidad' op.pk %}" title="Abrir ficha del cliente">{% ico 'external' %}</a>{% endif %}
+      {% if es_supervisor %}
+      <form method="post" action="{% url 'crm:bandeja_accion' activa.pk %}{% if params %}?{{ params }}{% endif %}" class="m0"
+            onsubmit="return confirm('¿Eliminar este chat?\n\nSe borran todos sus mensajes y no se puede deshacer. El cliente sigue en Clientes con su pipeline, etiquetas y seguimientos.');">{% csrf_token %}
+        <input type="hidden" name="accion" value="eliminar">
+        <button class="wb-ic" title="Eliminar chat">{% ico 'trash' %}</button>
+      </form>
+      {% endif %}
     </header>
 
     <form method="post" action="{% url 'crm:bandeja_accion' activa.pk %}{% if params %}?{{ params }}{% endif %}" class="m0">{% csrf_token %}
