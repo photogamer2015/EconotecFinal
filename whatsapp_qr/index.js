@@ -8,6 +8,7 @@
  *
  * Arranque: npm install (solo la primera vez) y luego npm start.
  * La sesión queda guardada en .wwebjs_auth/: el QR se escanea una sola vez.
+ * Si el QR da problemas, el CRM puede pedir un código de 8 letras para vincular solo con el número (POST /codigo).
  */
 const fs = require("fs");
 const http = require("http");
@@ -44,6 +45,8 @@ if (["false", "0", "no"].includes(String(ENV.WA_QR_ACTIVO || "").toLowerCase()))
 
 let estado = "iniciando";
 let qrDataUrl = null;
+let codigo = null;       // código de 8 letras para vincular solo con el número (sin escanear el QR)
+let codigoNumero = "";   // número al que se pidió ese código
 let numeroPropio = "";
 let cerrandoSesion = false; // «Desconectar número» desde el CRM en curso
 const inicio = Date.now();
@@ -98,16 +101,19 @@ client.on("qr", async qr => {
   log("(también aparece en el CRM de Econotec: Ajustes de WhatsApp → Conexión)");
   qrcodeTerminal.generate(qr, { small: true });
 });
-client.on("authenticated", () => { log("Sesión autenticada."); qrDataUrl = null; });
+client.on("code", c => { codigo = c; log(`Código de vinculación nuevo para +${codigoNumero}: ${c}`); });
+client.on("authenticated", () => { log("Sesión autenticada."); qrDataUrl = null; codigo = null; });
 client.on("auth_failure", m => { estado = "desconectado"; log("Falló la autenticación:", m); });
 client.on("ready", () => {
   estado = "conectado";
   qrDataUrl = null;
+  codigo = null;
   numeroPropio = (client.info && client.info.wid && client.info.wid.user) || "";
   log(`✓ WhatsApp conectado (+${numeroPropio}). El bot ya responde los mensajes.`);
 });
 client.on("disconnected", async motivo => {
   estado = "desconectado";
+  codigo = null;
   if (cerrandoSesion) return; // lo maneja desconectarNumero()
   log("WhatsApp se desconectó:", motivo, "— reintentando en 10 s…");
   await espera(10000);
@@ -185,6 +191,7 @@ async function desconectarNumero() {
   }
   numeroPropio = "";
   qrDataUrl = null;
+  codigo = null;
   mapa = {};
   guardarMapa();
   log(`Número ${anterior ? "+" + anterior + " " : ""}desconectado desde el CRM. Aparecerá un QR nuevo.`);
@@ -204,7 +211,39 @@ http.createServer((req, res) => {
   if (req.headers["x-bridge-token"] !== TOKEN) return responder(res, 403, { ok: false, error: "Token inválido" });
 
   if (req.method === "GET" && req.url === "/estado") {
-    return responder(res, 200, { estado, qr: qrDataUrl, numero: numeroPropio });
+    return responder(res, 200, { estado, qr: qrDataUrl, numero: numeroPropio,
+      codigo, codigo_numero: codigo ? codigoNumero : "" });
+  }
+
+  // Vincular con el número: WhatsApp da un código de 8 letras que se escribe en el celular
+  // (Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono).
+  if (req.method === "POST" && req.url === "/codigo") {
+    let cuerpo = "";
+    req.on("data", c => { cuerpo += c; if (cuerpo.length > 1e4) req.destroy(); });
+    req.on("end", async () => {
+      let d;
+      try { d = JSON.parse(cuerpo || "{}"); } catch (e) { return responder(res, 400, { ok: false, error: "JSON inválido" }); }
+      const numero = String(d.numero || "").replace(/\D/g, "");
+      if (numero.length < 10 || numero.length > 15) return responder(res, 400, { ok: false, error: "Número inválido" });
+      if (estado !== "esperando_qr") return responder(res, 409, { ok: false, error: "WhatsApp todavía no está listo para vincular; espera a que aparezca el QR." });
+      try {
+        codigoNumero = numero;
+        codigo = await client.requestPairingCode(numero);
+        log(`Código de vinculación para +${numero}: ${codigo}`);
+        responder(res, 200, { ok: true, codigo, numero });
+      } catch (e) {
+        codigo = null;
+        log("No se pudo pedir el código de vinculación:", e.message || e);
+        responder(res, 500, { ok: false, error: "WhatsApp no entregó el código. Intenta de nuevo en unos segundos." });
+      }
+    });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/codigo/cancelar") {
+    codigo = null;
+    client.cancelPairingCode().catch(e => log("No se pudo volver al QR:", e.message || e));
+    return responder(res, 200, { ok: true });
   }
 
   if (req.method === "POST" && req.url === "/desconectar") {

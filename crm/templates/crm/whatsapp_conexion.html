@@ -15,6 +15,20 @@
     <h3 id="c-titulo">Revisando…</h3>
     <p class="sub" id="c-sub"></p>
     <div id="c-qr" style="display:flex;justify-content:center;padding:12px"></div>
+    <div id="c-codigo" hidden style="text-align:center;padding:4px 12px 12px">
+      <div id="c-codigo-txt" style="font:700 34px/1.2 ui-monospace,Menlo,monospace;letter-spacing:4px;margin:6px 0"></div>
+      <p class="small">En el celular: <b>Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono</b> y escribe este código. Se renueva solo cada 3 minutos.</p>
+      <button type="button" class="btn" id="c-volver-qr">Volver al QR</button>
+    </div>
+    <form id="c-numero" hidden style="border-top:1px solid var(--line);margin-top:6px;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:center">
+      {% csrf_token %}
+      <p class="small" style="margin:0">¿Problemas con el QR? Vincula <b>solo con el número</b>:</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+        <input name="numero" type="tel" inputmode="numeric" placeholder="593991234567" required style="min-width:200px">
+        <button type="submit" class="btn pri">Pedir código</button>
+      </div>
+      <p class="small" id="c-numero-msg" style="margin:0"></p>
+    </form>
     <form id="c-desconectar" method="post" action="{% url 'crm:whatsapp_desconectar' %}" hidden
           style="display:flex;justify-content:center;padding-bottom:4px"
           onsubmit="return confirm('¿Desconectar este número de WhatsApp?\n\nEl bot dejará de responder hasta que se escanee un QR nuevo con el mismo u otro número.');">
@@ -27,7 +41,8 @@
     <ol class="small" style="padding-left:18px;display:flex;flex-direction:column;gap:6px;margin:8px 0">
       <li>En el celular de la empresa abre <b>WhatsApp</b> (o WhatsApp Business).</li>
       <li>Toca <b>⋮ / Configuración → Dispositivos vinculados → Vincular un dispositivo</b>.</li>
-      <li>Escanea el código de la izquierda. Se hace <b>una sola vez</b>: la sesión queda guardada.</li>
+      <li>Escanea el código de la izquierda. Se hace <b>una sola vez</b>: la sesión queda guardada.<br>
+        Si el QR no funciona, escribe el número debajo del QR, toca <b>Pedir código</b> y en el celular elige <b>Vincular con número de teléfono</b>.</li>
       <li>Listo: los mensajes que lleguen aparecen en <a href="{% url 'crm:bandeja' %}">Chats de WhatsApp</a> y el bot responde solo.</li>
     </ol>
     <h3 style="margin-top:16px">A tener en cuenta</h3>
@@ -47,7 +62,11 @@
 (function () {
   const box = document.getElementById("conexion"), t = document.getElementById("c-titulo"),
         sub = document.getElementById("c-sub"), qr = document.getElementById("c-qr"),
-        salir = document.getElementById("c-desconectar");
+        salir = document.getElementById("c-desconectar"), cod = document.getElementById("c-codigo"),
+        codTxt = document.getElementById("c-codigo-txt"), form = document.getElementById("c-numero"),
+        msg = document.getElementById("c-numero-msg"), URL_COD = "{% url 'crm:whatsapp_codigo' %}";
+  const csrf = form.querySelector("[name=csrfmiddlewaretoken]").value;
+  const verCodigo = c => c.slice(0, 4) + "-" + c.slice(4);
   const TXT = {
     conectado: ["WhatsApp conectado", "El bot está respondiendo los mensajes que llegan."],
     esperando_qr: ["Escanea el código QR", "Abre WhatsApp en el celular → Dispositivos vinculados → Vincular un dispositivo."],
@@ -59,13 +78,38 @@
   async function revisar() {
     try {
       const j = await (await fetch(box.dataset.estado)).json();
-      const [a, b] = TXT[j.estado] || ["Estado: " + j.estado, ""];
+      const conCodigo = j.estado === "esperando_qr" && j.codigo;
+      const [a, b] = conCodigo ? ["Escribe el código en el celular", "Vinculando el número +" + j.codigo_numero + "."]
+        : TXT[j.estado] || ["Estado: " + j.estado, ""];
       t.textContent = a; sub.textContent = b + (j.numero ? " Número: +" + j.numero : "");
-      qr.innerHTML = j.estado === "esperando_qr" && j.qr ? '<img alt="Código QR de WhatsApp" width="280" height="280" src="' + j.qr + '">'
+      cod.hidden = !conCodigo; if (conCodigo) codTxt.textContent = verCodigo(j.codigo);
+      form.hidden = j.estado !== "esperando_qr" || !!conCodigo;
+      qr.innerHTML = conCodigo ? "" : j.estado === "esperando_qr" && j.qr ? '<img alt="Código QR de WhatsApp" width="280" height="280" src="' + j.qr + '">'
         : j.estado === "conectado" ? '<span class="chip ok" style="font-size:15px;padding:8px 14px">Conectado</span>' : "";
       salir.hidden = j.estado !== "conectado";
     } catch (e) { t.textContent = "No se pudo revisar el estado"; salir.hidden = true; }
   }
+  async function enviar(datos) {
+    datos.append("csrfmiddlewaretoken", csrf);
+    const r = await fetch(URL_COD, { method: "POST", body: datos, headers: { "X-CSRFToken": csrf } });
+    return r.json();
+  }
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const btn = form.querySelector("button"); btn.disabled = true;
+    msg.textContent = "Pidiendo el código a WhatsApp… puede tardar unos segundos.";
+    try {
+      const j = await enviar(new FormData(form));
+      msg.textContent = j.ok ? "" : j.error;
+      if (j.ok) await revisar();
+    } catch (e) { msg.textContent = "No se pudo pedir el código."; }
+    btn.disabled = false;
+  });
+  document.getElementById("c-volver-qr").addEventListener("click", async () => {
+    const d = new FormData(); d.append("cancelar", "1");
+    try { await enviar(d); } catch (e) { /* se reintenta con el estado */ }
+    revisar();
+  });
   revisar(); setInterval(revisar, 3000);
 })();
 </script>
