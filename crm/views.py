@@ -663,7 +663,7 @@ def bandeja(request, pk=None):
 @crm_requerido
 @require_POST
 def bandeja_accion(request, pk):
-    """Acciones del chat: asignar, seguimiento (estrella), pausar/activar bot, etiquetas y etapa."""
+    """Acciones del chat: asignar, seguimiento (estrella), pausar/activar bot, etiquetas, etapa y eliminar."""
     conv = get_object_or_404(conversaciones_visibles(request.user).select_related("contacto"), pk=pk)
     accion = request.POST.get("accion", "")
     _, params = _params_chat(request)
@@ -671,7 +671,19 @@ def bandeja_accion(request, pk):
     op = (conv.contacto.oportunidades.filter(etapa__in=Oportunidad.ETAPAS_ABIERTAS).first()
           or conv.contacto.oportunidades.first())
 
-    if accion == "asignar":
+    if accion == "eliminar":
+        # Solo administradores. Se borran la conversación y sus mensajes; el cliente, su oportunidad,
+        # etiquetas y seguimientos quedan. Si vuelve a escribir, se abre un chat nuevo con el mismo cliente.
+        if not es_supervisor(request.user):
+            raise PermissionDenied
+        contacto, n = conv.contacto, conv.mensajes.count()
+        conv.delete()
+        Actividad.objects.create(oportunidad=op, contacto=contacto, usuario=request.user,
+                                 tipo=Actividad.Tipo.SISTEMA,
+                                 detalle=f"Chat de WhatsApp eliminado ({n} mensaje{'s' if n != 1 else ''}).")
+        messages.success(request, f"Chat de {contacto.nombre} eliminado. El cliente sigue en Clientes.")
+        return redirect(reverse("crm:bandeja") + (f"?{params}" if params else ""))
+    elif accion == "asignar":
         from .roles import usuarios_crm
 
         uid = request.POST.get("usuario", "")

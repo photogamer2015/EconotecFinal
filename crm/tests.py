@@ -9,7 +9,7 @@ from django.urls import reverse
 from econotec.models import Cliente
 
 from . import bot, services
-from .models import Canal, Categoria, Contacto, Conversacion, Etiqueta, Oportunidad, Perfil, Rol
+from .models import Canal, Categoria, Contacto, Conversacion, Etiqueta, Mensaje, Oportunidad, Perfil, Rol
 from .roles import rol_de
 
 
@@ -177,6 +177,24 @@ class BandejaTests(BaseCRM):
         self.assertEqual(self.op.etapa, "propuesta")
         r = self.client.get(reverse("crm:bandeja"), {"f": "seguimiento", "modo": "humano"})
         self.assertContains(r, "Rosa")
+
+    def test_eliminar_chat_solo_admin_y_el_cliente_queda(self):
+        url = reverse("crm:bandeja_accion", args=[self.conv.pk])
+        self.assertContains(self.client.get(reverse("crm:bandeja_conv", args=[self.conv.pk])), "Eliminar chat")
+        self.entrar(self.asesora)
+        self.assertNotContains(self.client.get(reverse("crm:bandeja_conv", args=[self.conv.pk])), "Eliminar chat")
+        self.assertEqual(self.client.post(url, {"accion": "eliminar"}).status_code, 403)
+        self.assertTrue(Conversacion.objects.filter(pk=self.conv.pk).exists())
+        self.entrar(self.admin)
+        r = self.client.post(url, {"accion": "eliminar"})
+        self.assertRedirects(r, reverse("crm:bandeja"), fetch_redirect_response=False)
+        self.assertFalse(Conversacion.objects.filter(pk=self.conv.pk).exists())
+        self.assertFalse(Mensaje.objects.filter(conversacion_id=self.conv.pk).exists())
+        self.assertTrue(Oportunidad.objects.filter(pk=self.op.pk).exists())
+        # Si vuelve a escribir, se abre un chat nuevo con el mismo cliente
+        services.registrar_entrante(Canal.WHATSAPP, "Rosa", "hola otra vez", telefono="0992222222")
+        nueva = Conversacion.objects.get()
+        self.assertEqual(nueva.contacto_id, self.op.contacto_id)
 
     def test_responder_por_wa_me_asigna_y_pausa_bot(self):
         Conversacion.objects.filter(pk=self.conv.pk).update(asignado=None)
