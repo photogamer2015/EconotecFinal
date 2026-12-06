@@ -1,9 +1,10 @@
 """Venta de producto «¿Se hizo a domicilio?».
 
 - Por defecto No: la venta funciona exactamente igual que antes.
-- Con Sí: «Valor a domicilio (USD)» con su propio método de pago (también
-  mixto). «Valor total de la venta» sigue siendo solo el producto; el total
-  a cobrar es producto + domicilio.
+- Con Sí: «Valor a domicilio (USD)», que se paga con el mismo método de la
+  venta (sin selector propio). «Valor total de la venta» sigue siendo solo el
+  producto; el total a cobrar es producto + domicilio. En pago mixto, las dos
+  partes cubren producto + domicilio.
 - El domicilio se cobra completo al registrar (también en ventas por abono)
   y entra a Ventas en Caja, Seguimiento de pago y el resumen del mes.
 - Las ventas viejas quedan con «A domicilio: No» y valor $0.00.
@@ -25,11 +26,10 @@ from .seguimiento_pago import TOTAL, cobros_del_periodo, cobros_detallados
 from .views_admin import _ingresos_dinero_mes
 
 
-def domicilio(valor='5.00', metodo='efectivo', **extra):
+def domicilio(valor='5.00', **extra):
     datos = {
         'venta_a_domicilio': 'si',
         'venta_domicilio_valor': valor,
-        'venta_domicilio_metodo': metodo,
     }
     datos.update(extra)
     return datos
@@ -51,8 +51,9 @@ class VentaDomicilioTests(TestCase):
 
         self.assertContains(response, '¿Se hizo a domicilio?')
         self.assertContains(response, 'Valor a domicilio (USD)')
-        self.assertContains(response, 'Método de pago del valor a domicilio')
-        self.assertContains(response, 'Pago Mixto (Dividir el valor a domicilio en dos)')
+        self.assertNotContains(response, 'Método de pago del valor a domicilio')
+        self.assertNotContains(response, 'name="venta_domicilio_metodo"')
+        self.assertContains(response, 'El domicilio se paga con el mismo método de pago de la venta')
         self.assertContains(response, '<option value="no" selected>No</option>', html=True)
         self.assertContains(response, 'id="venta-domicilio-total"')
         html = response.content.decode()
@@ -96,83 +97,112 @@ class VentaDomicilioTests(TestCase):
         self.assertEqual(venta.total_abonado, Decimal('30.00'))
         self.assertEqual(venta.diferencia, Decimal('0.00'))
         self.assertEqual(venta.estado_pago, 'Pagado')
-        self.assertIn('Domicilio: Efectivo', venta.resumen_metodos_pago)
+        # Mismo método que la venta: no se repite «Domicilio: …».
+        self.assertEqual(venta.resumen_metodos_pago, 'Efectivo')
 
-    def test_domicilio_con_transferencia_y_producto_con_pago_mixto(self):
+    def test_domicilio_toma_la_transferencia_de_la_venta(self):
+        # Aunque llegue un método viejo del domicilio, manda el de la venta.
+        response = self.registrar(**{
+            'ing-anticipo_metodo': 'transferencia',
+            'ing-anticipo_banco': 'pichincha',
+            **domicilio('20.00', venta_domicilio_metodo='efectivo'),
+        })
+
+        self.assertRedirects(response, reverse('econotec:venta_lista'))
+        venta = IngresoEquipo.objects.get(sede='ventas')
+        self.assertEqual(venta.domicilio_metodo, 'transferencia')
+        self.assertEqual(venta.domicilio_banco, 'pichincha')
+        self.assertEqual(venta.total_abonado, Decimal('45.00'))
+        self.assertEqual(venta.resumen_metodos_pago, 'Transferencia bancaria (Banco Pichincha)')
+
+        movimientos = [m for m in movimientos_de_dinero() if m['ingreso_id'] == venta.pk]
+        self.assertEqual(
+            sorted((parte['metodo'], parte['monto']) for m in movimientos for parte in m['partes']),
+            [('transferencia', Decimal('20.00')), ('transferencia', Decimal('25.00'))],
+        )
+
+    def test_domicilio_toma_la_tarjeta_de_la_venta(self):
+        response = self.registrar(**{
+            'ing-anticipo_metodo': 'tarjeta',
+            'ing-anticipo_tarjeta_app': 'deuna',
+            **domicilio('5.00'),
+        })
+
+        self.assertRedirects(response, reverse('econotec:venta_lista'))
+        venta = IngresoEquipo.objects.get(sede='ventas')
+        self.assertEqual(venta.domicilio_metodo, 'tarjeta')
+        self.assertEqual(venta.domicilio_tarjeta_app, 'deuna')
+
+    def test_pago_mixto_cubre_producto_mas_domicilio_y_se_reparte(self):
+        response = self.registrar(**{
+            'ing-anticipo_metodo': 'mixto',
+            'ing-anticipo_monto_1': '10.00',
+            'ing-anticipo_metodo_1': 'efectivo',
+            'ing-anticipo_monto_2': '20.00',
+            'ing-anticipo_metodo_2': 'transferencia',
+            'ing-anticipo_banco_2': 'pichincha',
+            **domicilio('5.00'),
+        })
+
+        self.assertRedirects(response, reverse('econotec:venta_lista'))
+        venta = IngresoEquipo.objects.get(sede='ventas')
+        # Total $30 = producto $25 + domicilio $5, repartido 1/3 y 2/3.
+        self.assertEqual(venta.anticipo_metodo, 'mixto')
+        self.assertEqual(venta.domicilio_metodo, 'mixto')
+        self.assertEqual(venta.domicilio_monto_1, Decimal('1.67'))
+        self.assertEqual(venta.domicilio_metodo_1, 'efectivo')
+        self.assertEqual(venta.domicilio_monto_2, Decimal('3.33'))
+        self.assertEqual(venta.domicilio_metodo_2, 'transferencia')
+        self.assertEqual(venta.domicilio_banco_2, 'pichincha')
+        self.assertEqual(venta.anticipo_monto_1, Decimal('8.33'))
+        self.assertEqual(venta.anticipo_monto_2, Decimal('16.67'))
+        self.assertEqual(venta.total_abonado, Decimal('30.00'))
+        self.assertEqual(venta.estado_pago, 'Pagado')
+
+        # Caja: por método suma lo que se escribió en cada parte.
+        por_metodo = {}
+        for m in movimientos_de_dinero():
+            if m['ingreso_id'] != venta.pk:
+                continue
+            for parte in m['partes']:
+                por_metodo[parte['metodo']] = por_metodo.get(parte['metodo'], Decimal('0.00')) + parte['monto']
+        self.assertEqual(por_metodo, {'efectivo': Decimal('10.00'), 'transferencia': Decimal('20.00')})
+
+        # Al editar, cada parte vuelve a mostrar producto + domicilio.
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('econotec:venta_editar', args=[venta.pk]))
+        self.assertContains(response, 'name="ing-anticipo_monto_1" value="10.00"')
+        self.assertContains(response, 'name="ing-anticipo_monto_2" value="20.00"')
+
+    def test_pago_mixto_que_no_suma_producto_mas_domicilio_no_registra(self):
         response = self.registrar(**{
             'ing-anticipo_metodo': 'mixto',
             'ing-anticipo_monto_1': '20.00',
             'ing-anticipo_metodo_1': 'efectivo',
             'ing-anticipo_monto_2': '5.00',
             'ing-anticipo_metodo_2': 'tarjeta',
-            **domicilio('8.00', 'transferencia', venta_domicilio_banco='otro',
-                        venta_domicilio_banco_otro='Banco Bolivariano'),
+            **domicilio('8.00'),
         })
 
-        self.assertRedirects(response, reverse('econotec:venta_lista'))
-        venta = IngresoEquipo.objects.get(sede='ventas')
-        self.assertEqual(venta.anticipo_metodo, 'mixto')
-        self.assertEqual(venta.domicilio_metodo, 'transferencia')
-        self.assertEqual(venta.domicilio_banco, 'otro')
-        self.assertEqual(venta.domicilio_banco_otro, 'Banco Bolivariano')
-        self.assertEqual(venta.total_abonado, Decimal('33.00'))
-        self.assertIn('Domicilio: Transferencia bancaria (Banco Bolivariano)', venta.resumen_metodos_pago)
-
-    def test_domicilio_con_pago_mixto_guarda_sus_dos_partes(self):
-        response = self.registrar(**domicilio(
-            '10.00', 'mixto',
-            venta_domicilio_monto_1='4.00', venta_domicilio_metodo_1='efectivo',
-            venta_domicilio_monto_2='6.00', venta_domicilio_metodo_2='transferencia',
-            venta_domicilio_banco_2='pichincha',
-        ))
-
-        self.assertRedirects(response, reverse('econotec:venta_lista'))
-        venta = IngresoEquipo.objects.get(sede='ventas')
-        self.assertEqual(venta.domicilio_metodo, 'mixto')
-        self.assertEqual(venta.domicilio_monto_1, Decimal('4.00'))
-        self.assertEqual(venta.domicilio_metodo_1, 'efectivo')
-        self.assertEqual(venta.domicilio_banco_1, '')
-        self.assertEqual(venta.domicilio_monto_2, Decimal('6.00'))
-        self.assertEqual(venta.domicilio_metodo_2, 'transferencia')
-        self.assertEqual(venta.domicilio_banco_2, 'pichincha')
-        self.assertEqual(
-            [parte['detalle'] for parte in venta.domicilio_mixto_partes],
-            ['Efectivo', 'Transferencia bancaria - Banco Pichincha'],
-        )
-        self.assertEqual(venta.total_abonado, Decimal('35.00'))
-        self.assertEqual(venta.estado_pago, 'Pagado')
-
-    def test_domicilio_mixto_que_no_suma_el_valor_no_registra(self):
-        response = self.registrar(**domicilio(
-            '10.00', 'mixto',
-            venta_domicilio_monto_1='4.00', venta_domicilio_metodo_1='efectivo',
-            venta_domicilio_monto_2='5.00', venta_domicilio_metodo_2='tarjeta',
-        ))
-
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'La suma del pago mixto del domicilio debe ser igual al valor a domicilio: $10.00.')
+        self.assertContains(response, 'La suma del pago mixto debe ser igual al total del abono / anticipo: $33.00.')
         self.assertFalse(IngresoEquipo.objects.filter(sede='ventas').exists())
         # El formulario vuelve con lo que se había escrito.
         self.assertContains(response, '<option value="si" selected>Sí</option>', html=True)
 
-    def test_domicilio_si_exige_valor_y_datos_de_su_metodo(self):
-        casos = [
-            (domicilio(''), 'Ingresa el valor a domicilio (mayor a $0.00).'),
-            (domicilio('0'), 'Ingresa el valor a domicilio (mayor a $0.00).'),
-            (domicilio('5.00', 'transferencia'), 'Indica el banco usado para la transferencia del domicilio.'),
-            (domicilio('5.00', 'tarjeta'), 'Selecciona la aplicación o tarjeta usada para pagar el domicilio.'),
-            (domicilio('5.00', 'cheque'), 'Selecciona el método de pago del valor a domicilio.'),
-        ]
-        for datos, error in casos:
+    def test_domicilio_si_exige_valor(self):
+        for datos in (domicilio(''), domicilio('0')):
             response = self.registrar(**datos)
-            self.assertContains(response, error)
+            self.assertContains(response, 'Ingresa el valor a domicilio (mayor a $0.00).')
         self.assertFalse(IngresoEquipo.objects.filter(sede='ventas').exists())
 
     def test_venta_por_abono_cobra_el_domicilio_completo(self):
         response = self.registrar(**{
             'venta_pago_modalidad': 'abono',
             'ing-abono_anticipo': '10.00',
-            **domicilio('5.00', 'tarjeta', venta_domicilio_tarjeta_app='deuna'),
+            'ing-anticipo_metodo': 'tarjeta',
+            'ing-anticipo_tarjeta_app': 'deuna',
+            **domicilio('5.00'),
         })
 
         self.assertRedirects(response, reverse('econotec:venta_lista_parciales'))
@@ -183,9 +213,12 @@ class VentaDomicilioTests(TestCase):
         self.assertEqual(venta.total_abonado, Decimal('15.00'))
         self.assertEqual(venta.diferencia, Decimal('15.00'))  # solo el producto queda pendiente
         self.assertEqual(venta.estado_pago, 'Parcial')
+        self.assertEqual(venta.domicilio_metodo, 'tarjeta')
+        self.assertEqual(venta.domicilio_tarjeta_app, 'deuna')
 
     def test_editar_venta_muestra_y_conserva_el_domicilio(self):
-        self.registrar(**domicilio('7.00', 'tarjeta', venta_domicilio_tarjeta_app='payphone'))
+        pago_tarjeta = {'ing-anticipo_metodo': 'tarjeta', 'ing-anticipo_tarjeta_app': 'payphone'}
+        self.registrar(**pago_tarjeta, **domicilio('7.00'))
         venta = IngresoEquipo.objects.get(sede='ventas')
         self.client.force_login(self.admin)
 
@@ -197,7 +230,8 @@ class VentaDomicilioTests(TestCase):
             reverse('econotec:venta_editar', args=[venta.pk]),
             self.venta_post_data(**{
                 'ing-valor_acordado': '25.00',
-                **domicilio('7.00', 'tarjeta', venta_domicilio_tarjeta_app='payphone'),
+                **pago_tarjeta,
+                **domicilio('7.00'),
             }),
         )
         self.assertRedirects(response, reverse('econotec:venta_lista'))
@@ -209,12 +243,15 @@ class VentaDomicilioTests(TestCase):
     # ── Caja, seguimiento y pagos ───────────────────────
 
     def test_domicilio_entra_a_ventas_en_caja_y_seguimiento_con_su_metodo(self):
-        self.registrar(**domicilio(
-            '10.00', 'mixto',
-            venta_domicilio_monto_1='4.00', venta_domicilio_metodo_1='efectivo',
-            venta_domicilio_monto_2='6.00', venta_domicilio_metodo_2='transferencia',
-            venta_domicilio_banco_2='pichincha',
-        ))
+        self.registrar(**{
+            'ing-anticipo_metodo': 'mixto',
+            'ing-anticipo_monto_1': '14.00',
+            'ing-anticipo_metodo_1': 'efectivo',
+            'ing-anticipo_monto_2': '21.00',
+            'ing-anticipo_metodo_2': 'transferencia',
+            'ing-anticipo_banco_2': 'pichincha',
+            **domicilio('10.00'),
+        })
         venta = IngresoEquipo.objects.get(sede='ventas')
 
         movimientos = [m for m in movimientos_de_dinero() if m['ingreso_id'] == venta.pk]
@@ -265,7 +302,7 @@ class VentaDomicilioTests(TestCase):
         return [call.args[2] for call in draw.call_args_list]
 
     def test_pdf_venta_a_domicilio_muestra_valor_metodo_y_total(self):
-        self.registrar(**domicilio('20.00', 'efectivo'))
+        self.registrar(**domicilio('20.00'))
         venta = IngresoEquipo.objects.filter(sede='ventas').latest('pk')
 
         textos = self.textos_pdf(venta)
@@ -316,3 +353,44 @@ class VentaDomicilioTests(TestCase):
         # Las reparaciones a domicilio no se tocan.
         self.assertEqual(reparacion.a_domicilio, 'si')
         self.assertEqual(reparacion.valor_domicilio, Decimal('10.00'))
+
+    def test_migracion_pasa_el_domicilio_al_metodo_de_la_venta(self):
+        base = dict(
+            sede='ventas', fecha_ingreso=date(2026, 12, 4), cliente=self.cliente_existente,
+            tipo_equipo='otro', marca='N/A', modelo_serie='N/A', problema_reportado='Venta',
+            valor_acordado=Decimal('10.00'), abono_anticipo=Decimal('10.00'), estado='entregado',
+            a_domicilio='si', valor_domicilio=Decimal('20.00'), domicilio_cobrado=Decimal('20.00'),
+            domicilio_metodo='efectivo',
+        )
+        transferencia = IngresoEquipo.objects.create(
+            **base, anticipo_metodo='transferencia', anticipo_banco='pichincha',
+        )
+        mixta = IngresoEquipo.objects.create(
+            **base, anticipo_metodo='mixto',
+            anticipo_monto_1=Decimal('4.00'), anticipo_metodo_1='efectivo',
+            anticipo_monto_2=Decimal('6.00'), anticipo_metodo_2='transferencia', anticipo_banco_2='guayaquil',
+        )
+        sin_domicilio = IngresoEquipo.objects.create(**{
+            **base, 'a_domicilio': 'no', 'valor_domicilio': Decimal('0.00'),
+            'domicilio_cobrado': Decimal('0.00'), 'anticipo_metodo': 'tarjeta',
+        })
+
+        migracion = import_module('econotec.migrations.0099_domicilio_mismo_metodo_venta')
+        migracion.domicilio_con_metodo_de_la_venta(django_apps, None)
+
+        transferencia.refresh_from_db()
+        self.assertEqual(transferencia.domicilio_metodo, 'transferencia')
+        self.assertEqual(transferencia.domicilio_banco, 'pichincha')
+        self.assertEqual(transferencia.total_abonado, Decimal('30.00'))
+        self.assertEqual(transferencia.resumen_metodos_pago, 'Transferencia bancaria (Banco Pichincha)')
+
+        mixta.refresh_from_db()
+        self.assertEqual(mixta.domicilio_metodo, 'mixto')
+        self.assertEqual(
+            [(p['monto'], p['detalle']) for p in mixta.domicilio_mixto_partes],
+            [(Decimal('8.00'), 'Efectivo'), (Decimal('12.00'), 'Transferencia bancaria - Banco Guayaquil')],
+        )
+        self.assertEqual(mixta.total_abonado, Decimal('30.00'))
+
+        sin_domicilio.refresh_from_db()
+        self.assertEqual(sin_domicilio.domicilio_metodo, 'efectivo')

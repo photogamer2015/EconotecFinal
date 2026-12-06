@@ -893,6 +893,9 @@ class IngresoEquipoForm(forms.ModelForm):
             abono = cleaned.get('abono_anticipo') or Decimal('0.00')
             monto_1 = cleaned.get('anticipo_monto_1') or Decimal('0.00')
             monto_2 = cleaned.get('anticipo_monto_2') or Decimal('0.00')
+            # Ventas a domicilio: el mixto cubre también el domicilio (mismo método).
+            if abono > 0:
+                abono += getattr(self, 'domicilio_en_pago_mixto', None) or Decimal('0.00')
 
             if abono > 0 and (monto_1 + monto_2) != abono:
                 self.add_error(
