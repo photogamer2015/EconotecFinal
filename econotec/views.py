@@ -3,7 +3,7 @@ Vistas principales de Econotec.
 Maneja: bienvenida, ayuda, ingresos de equipos, salidas y clientes.
 """
 from datetime import date, timedelta
-from decimal import Decimal as D, InvalidOperation
+from decimal import Decimal as D, InvalidOperation, ROUND_HALF_UP
 from io import BytesIO
 import json
 import unicodedata
@@ -3836,6 +3836,9 @@ def _preparar_post_venta(post_data):
 def _configurar_form_venta(ing_form):
     ing_form.fields['tecnico_encargado'].required = True
     ing_form.fields['tecnico_encargado'].label = 'Técnico vendió'
+    # El domicilio se paga con el mismo método: en mixto, las partes lo incluyen.
+    if ing_form.is_bound:
+        ing_form.domicilio_en_pago_mixto = _valor_domicilio_venta(ing_form.data)
     ing_form.fields['tecnico_encargado'].empty_label = '— Selecciona el técnico que vendió —'
     if 'equipo_garantia' in ing_form.fields:
         ing_form.fields['equipo_garantia'].required = False
@@ -3887,53 +3890,20 @@ def _venta_pago_contexto(post_data=None, venta=None):
     }
 
 
-VENTA_DOMICILIO_CAMPOS = (
-    'valor', 'metodo', 'banco', 'banco_otro', 'tarjeta_app', 'comprobante_url',
-    'monto_1', 'metodo_1', 'banco_1', 'monto_2', 'metodo_2', 'banco_2',
-)
-
-
 def _venta_domicilio_contexto(post_data=None, venta=None):
-    """Bloque «¿Se hizo a domicilio?» de la venta: del POST, de la venta o vacío (No)."""
+    """Bloque «¿Se hizo a domicilio?» de la venta: del POST, de la venta o vacío (No).
+
+    El domicilio no tiene método propio: se cobra con el mismo método de la venta.
+    """
     if post_data is not None:
-        datos = {
-            campo: (post_data.get(f'venta_domicilio_{campo}') or '').strip()
-            for campo in VENTA_DOMICILIO_CAMPOS
-        }
-        datos['a_domicilio'] = 'si' if (post_data.get('venta_a_domicilio') or '').strip() == 'si' else 'no'
-        datos['metodo'] = datos['metodo'] or 'efectivo'
-        return datos
-    if venta is not None and venta.a_domicilio == 'si':
-        def texto(valor):
-            return '' if valor is None else f'{valor:.2f}'
         return {
-            'a_domicilio': 'si',
-            'valor': texto(venta.valor_domicilio),
-            'metodo': venta.domicilio_metodo or 'efectivo',
-            'banco': venta.domicilio_banco or '',
-            'banco_otro': venta.domicilio_banco_otro or '',
-            'tarjeta_app': venta.domicilio_tarjeta_app or '',
-            'comprobante_url': venta.domicilio_comprobante_url or '',
-            'monto_1': texto(venta.domicilio_monto_1),
-            'metodo_1': venta.domicilio_metodo_1 or '',
-            'banco_1': venta.domicilio_banco_1 or '',
-            'monto_2': texto(venta.domicilio_monto_2),
-            'metodo_2': venta.domicilio_metodo_2 or '',
-            'banco_2': venta.domicilio_banco_2 or '',
+            'a_domicilio': 'si' if (post_data.get('venta_a_domicilio') or '').strip() == 'si' else 'no',
+            'valor': (post_data.get('venta_domicilio_valor') or '').strip(),
         }
-    datos = {campo: '' for campo in VENTA_DOMICILIO_CAMPOS}
-    datos['a_domicilio'] = 'no'
-    datos['metodo'] = 'efectivo'
-    return datos
-
-
-def _venta_domicilio_opciones():
-    """Mismas opciones que el método de pago del producto."""
-    return {
-        'metodos': IngresoEquipo.METODOS_PAGO,
-        'bancos': IngresoEquipo.BANCOS,
-        'tarjetas': IngresoEquipo.TARJETAS_APPS,
-    }
+    if venta is not None and venta.a_domicilio == 'si':
+        valor = venta.valor_domicilio
+        return {'a_domicilio': 'si', 'valor': '' if valor is None else f'{valor:.2f}'}
+    return {'a_domicilio': 'no', 'valor': ''}
 
 
 def _monto_venta(texto):
@@ -3947,66 +3917,40 @@ def _monto_venta(texto):
     return valor.quantize(D('0.01'))
 
 
-def _validar_domicilio_venta(post_data, ing_form):
-    """Con «A domicilio: Sí», el valor y su propio método de pago (también mixto)."""
+def _valor_domicilio_venta(post_data):
+    """Valor a domicilio de la venta (None con «No» o si no es válido)."""
     dom = _venta_domicilio_contexto(post_data)
     if dom['a_domicilio'] != 'si':
-        return
-    valor = _monto_venta(dom['valor'])
-    if valor is None:
+        return None
+    return _monto_venta(dom['valor'])
+
+
+def _validar_domicilio_venta(post_data, ing_form):
+    """Con «A domicilio: Sí», el valor es obligatorio (se paga con el método de la venta)."""
+    dom = _venta_domicilio_contexto(post_data)
+    if dom['a_domicilio'] == 'si' and _monto_venta(dom['valor']) is None:
         _agregar_error_pago_venta(ing_form, 'Ingresa el valor a domicilio (mayor a $0.00).')
 
-    metodos_validos = {codigo for codigo, _ in IngresoEquipo.METODOS_PAGO}
-    bancos_validos = {codigo for codigo, _ in IngresoEquipo.BANCOS}
-    tarjetas_validas = {codigo for codigo, _ in IngresoEquipo.TARJETAS_APPS}
-    metodo = dom['metodo']
-    if metodo not in metodos_validos:
-        _agregar_error_pago_venta(ing_form, 'Selecciona el método de pago del valor a domicilio.')
-        return
 
-    if metodo == 'transferencia':
-        if dom['banco'] not in bancos_validos:
-            _agregar_error_pago_venta(ing_form, 'Indica el banco usado para la transferencia del domicilio.')
-        elif dom['banco'] == 'otro' and not dom['banco_otro']:
-            _agregar_error_pago_venta(ing_form, 'Escribe el nombre del banco usado en la transferencia del domicilio.')
-        if dom['comprobante_url']:
-            try:
-                URLValidator()(dom['comprobante_url'])
-            except ValidationError:
-                _agregar_error_pago_venta(ing_form, 'El enlace al comprobante del domicilio no es válido.')
-    elif metodo == 'tarjeta':
-        if dom['tarjeta_app'] not in tarjetas_validas:
-            _agregar_error_pago_venta(ing_form, 'Selecciona la aplicación o tarjeta usada para pagar el domicilio.')
-    elif metodo == 'mixto':
-        suma = D('0.00')
-        for numero, nombre in ((1, 'primer'), (2, 'segundo')):
-            monto = _monto_venta(dom[f'monto_{numero}'])
-            metodo_parte = dom[f'metodo_{numero}']
-            if monto is None:
-                _agregar_error_pago_venta(ing_form, f'Ingresa el {nombre} monto del pago mixto del domicilio.')
-            else:
-                suma += monto
-            if metodo_parte not in metodos_validos or metodo_parte == 'mixto':
-                _agregar_error_pago_venta(
-                    ing_form,
-                    f'Selecciona un método válido para la {"primera" if numero == 1 else "segunda"} parte '
-                    'del pago mixto del domicilio.',
-                )
-            elif metodo_parte == 'transferencia' and dom[f'banco_{numero}'] not in bancos_validos:
-                _agregar_error_pago_venta(
-                    ing_form,
-                    f'Selecciona el banco de la {"primera" if numero == 1 else "segunda"} transferencia del domicilio.',
-                )
-        if valor is not None and suma != valor:
-            _agregar_error_pago_venta(
-                ing_form,
-                f'La suma del pago mixto del domicilio debe ser igual al valor a domicilio: ${valor:.2f}.',
-            )
+def _venta_initial_pago_mixto(venta):
+    """Al editar una venta mixta con domicilio, cada parte muestra producto + domicilio."""
+    if venta.anticipo_metodo != 'mixto' or venta.domicilio_metodo != 'mixto':
+        return {}
+    initial = {}
+    for numero in (1, 2):
+        producto = getattr(venta, f'anticipo_monto_{numero}') or D('0.00')
+        domicilio = getattr(venta, f'domicilio_monto_{numero}') or D('0.00')
+        initial[f'anticipo_monto_{numero}'] = producto + domicilio
+    return initial
 
 
 def _aplicar_domicilio_venta(venta, post_data):
-    """Guarda el domicilio de la venta; con «No» todo queda en $0.00, como antes."""
-    dom = _venta_domicilio_contexto(post_data)
+    """Guarda el domicilio de la venta con el mismo método de pago de la venta.
+
+    Con «No» todo queda en $0.00, como antes. En pago mixto, las dos partes
+    escritas cubren producto + domicilio; el domicilio se reparte entre las
+    dos partes en proporción a lo que pagó cada una.
+    """
     venta.domicilio_banco = ''
     venta.domicilio_banco_otro = ''
     venta.domicilio_tarjeta_app = ''
@@ -4017,7 +3961,7 @@ def _aplicar_domicilio_venta(venta, post_data):
     venta.domicilio_monto_2 = None
     venta.domicilio_metodo_2 = ''
     venta.domicilio_banco_2 = ''
-    valor = _monto_venta(dom['valor']) if dom['a_domicilio'] == 'si' else None
+    valor = _valor_domicilio_venta(post_data)
     if valor is None:
         venta.a_domicilio = 'no'
         venta.valor_domicilio = D('0.00')
@@ -4029,20 +3973,27 @@ def _aplicar_domicilio_venta(venta, post_data):
     venta.a_domicilio = 'si'
     venta.valor_domicilio = valor
     venta.domicilio_cobrado = valor
-    venta.domicilio_metodo = dom['metodo']
-    if dom['metodo'] == 'transferencia':
-        venta.domicilio_banco = dom['banco']
-        venta.domicilio_banco_otro = dom['banco_otro'] if dom['banco'] == 'otro' else ''
-        venta.domicilio_comprobante_url = dom['comprobante_url']
-    elif dom['metodo'] == 'tarjeta':
-        venta.domicilio_tarjeta_app = dom['tarjeta_app']
-    elif dom['metodo'] == 'mixto':
-        venta.domicilio_monto_1 = _monto_venta(dom['monto_1'])
-        venta.domicilio_metodo_1 = dom['metodo_1']
-        venta.domicilio_banco_1 = dom['banco_1'] if dom['metodo_1'] == 'transferencia' else ''
-        venta.domicilio_monto_2 = _monto_venta(dom['monto_2'])
-        venta.domicilio_metodo_2 = dom['metodo_2']
-        venta.domicilio_banco_2 = dom['banco_2'] if dom['metodo_2'] == 'transferencia' else ''
+    venta.domicilio_metodo = venta.anticipo_metodo or 'efectivo'
+    if venta.domicilio_metodo != 'mixto':
+        venta.domicilio_banco = venta.anticipo_banco or ''
+        venta.domicilio_banco_otro = venta.anticipo_banco_otro or ''
+        venta.domicilio_tarjeta_app = venta.anticipo_tarjeta_app or ''
+        venta.domicilio_comprobante_url = venta.anticipo_comprobante_url or ''
+        return
+
+    parte_1 = venta.anticipo_monto_1 or D('0.00')
+    parte_2 = venta.anticipo_monto_2 or D('0.00')
+    total = parte_1 + parte_2
+    domicilio_1 = (valor * parte_1 / total).quantize(D('0.01'), rounding=ROUND_HALF_UP) if total else valor
+    domicilio_2 = valor - domicilio_1
+    venta.anticipo_monto_1 = parte_1 - domicilio_1
+    venta.anticipo_monto_2 = parte_2 - domicilio_2
+    venta.domicilio_monto_1 = domicilio_1
+    venta.domicilio_metodo_1 = venta.anticipo_metodo_1 or ''
+    venta.domicilio_banco_1 = venta.anticipo_banco_1 or ''
+    venta.domicilio_monto_2 = domicilio_2
+    venta.domicilio_metodo_2 = venta.anticipo_metodo_2 or ''
+    venta.domicilio_banco_2 = venta.anticipo_banco_2 or ''
 
 
 def _valor_retencion_venta(texto):
@@ -4082,7 +4033,8 @@ def _validar_pago_venta(post_data, ing_form):
     else:
         abono_inicial = valor
 
-    monto_a_validar = abono_inicial
+    # El domicilio se paga con el mismo método: el mixto cubre producto + domicilio.
+    monto_a_validar = abono_inicial + (_valor_domicilio_venta(post_data) or D('0.00'))
 
     metodo = ing_form.cleaned_data.get('anticipo_metodo')
     metodos_validos = {codigo for codigo, _ in IngresoEquipo.METODOS_PAGO}
@@ -4308,7 +4260,6 @@ def venta_registrar(request, linea='producto'):
         'venta_inventario_categorias_json': _venta_inventario_categorias_json(linea_info['slug']),
         'venta_pago_form': _venta_pago_contexto(request.POST if request.method == 'POST' else None),
         'venta_domicilio_form': _venta_domicilio_contexto(request.POST if request.method == 'POST' else None),
-        'venta_domicilio_opciones': _venta_domicilio_opciones(),
         'modo': 'registrar',
         'venta_linea': linea_info,
         'venta_aplica_cliente': _venta_opcion_cliente(request, aplica_cliente),
@@ -4335,7 +4286,9 @@ def venta_editar(request, pk):
         else:
             cli_form = ClienteForm(prefix='cli')
             cliente_ok = True
-        ing_form = IngresoEquipoForm(post_data, prefix='ing', instance=venta)
+        ing_form = IngresoEquipoForm(
+            post_data, prefix='ing', instance=venta, initial=_venta_initial_pago_mixto(venta),
+        )
         _configurar_form_venta(ing_form)
         selecciones = []
 
@@ -4380,7 +4333,7 @@ def venta_editar(request, pk):
             ClienteForm(prefix='cli', instance=venta.cliente)
             if aplica_cliente else ClienteForm(prefix='cli')
         )
-        ing_form = IngresoEquipoForm(prefix='ing', instance=venta)
+        ing_form = IngresoEquipoForm(prefix='ing', instance=venta, initial=_venta_initial_pago_mixto(venta))
 
     _configurar_form_venta(ing_form)
 
@@ -4399,7 +4352,6 @@ def venta_editar(request, pk):
         'venta_domicilio_form': _venta_domicilio_contexto(
             request.POST if request.method == 'POST' else None, venta,
         ),
-        'venta_domicilio_opciones': _venta_domicilio_opciones(),
         'modo': 'editar',
         'venta_linea': _venta_linea(_venta_linea_de(venta)),
         'venta_aplica_cliente': _venta_opcion_cliente(request, aplica_cliente),

@@ -834,7 +834,7 @@ class IngresoEquipo(RetencionFactura):
 
     # ── Domicilio de una venta de producto ───────────────
     # Solo ventas: el valor a domicilio (a_domicilio / valor_domicilio) se
-    # cobra completo al registrar la venta, con su propio método de pago.
+    # cobra completo al registrar la venta, con el mismo método de pago de la venta.
     # En reparaciones el domicilio se cobra al finalizar y esto queda en 0.
     domicilio_cobrado = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal('0.00'),
@@ -1276,6 +1276,19 @@ class IngresoEquipo(RetencionFactura):
         return [p for p in partes if p]
 
     @property
+    def domicilio_mismo_metodo_que_venta(self):
+        """True si el domicilio se pagó igual que la venta (sin mixto): no hace falta repetirlo."""
+        if not (self.abono_anticipo and self.abono_anticipo > 0) or self.domicilio_metodo == 'mixto':
+            return False
+        return (
+            self.domicilio_metodo, self.domicilio_banco or '', self.domicilio_banco_otro or '',
+            self.domicilio_tarjeta_app or '',
+        ) == (
+            self.anticipo_metodo, self.anticipo_banco or '', self.anticipo_banco_otro or '',
+            self.anticipo_tarjeta_app or '',
+        )
+
+    @property
     def domicilio_metodo_texto(self):
         """Método del pago del domicilio de una venta, con banco, app o partes del mixto."""
         if not self.domicilio_cobrado:
@@ -1374,8 +1387,9 @@ class IngresoEquipo(RetencionFactura):
                         if self.anticipo_tarjeta_app: m = f"{m} ({self.get_anticipo_tarjeta_app_display()})"
                     metodos.append(m)
 
-        # 2. Domicilio de una venta (se paga al registrar, con su propio método)
-        if self.domicilio_cobrado and self.domicilio_cobrado > 0:
+        # 2. Domicilio de una venta (se paga al registrar, con el mismo método
+        # de la venta). Solo se nombra aparte si es mixto (sus montos difieren).
+        if self.domicilio_cobrado and self.domicilio_cobrado > 0 and not self.domicilio_mismo_metodo_que_venta:
             metodos.append(f'Domicilio: {self.domicilio_metodo_texto}')
 
         for a in self.abonos.all():
