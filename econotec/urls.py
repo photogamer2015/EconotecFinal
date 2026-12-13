@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views_perfiles, views, views_pagos, views_admin, views_print, views_tecnico, views_econobot, views_push
+from . import views_perfiles, views, views_pagos, views_admin, views_print, views_tecnico, views_econobot, views_push, views_busqueda
 
 app_name = 'econotec'
 
@@ -20,6 +20,7 @@ urlpatterns = [
     # ── Páginas base ───────────────────────────────────────
     path('bienvenida/', views.bienvenida, name='bienvenida'),
     path('dashboard-details/<str:tipo>/', views.dashboard_details, name='dashboard_details'),
+    path('inicio/buscar/', views_busqueda.busqueda_global, name='busqueda_global'),
     path('ayuda/', views.ayuda, name='ayuda'),
     path('musica/', views.reproductor_musica, name='reproductor_musica'),
     path('inventario/', views.inventario_menu, name='inventario_menu'),

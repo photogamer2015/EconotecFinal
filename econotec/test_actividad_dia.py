@@ -78,7 +78,8 @@ class ActividadEquiposDiaTests(TestCase):
         self.assertContains(respuesta, self.ayer.strftime('%d/%m/%Y'))
         self.assertContains(respuesta, ingreso.codigo_equipo)
         contenido = respuesta.content.decode()
-        self.assertLess(contenido.index('actividad-dia-btn'), contenido.index('saludo-tiempo'))
+        # El saludo y el buscador van primero; el apartado plegable, después.
+        self.assertLess(contenido.index('saludo-tiempo'), contenido.index('actividad-dia-btn'))
 
 
 class AlertasInicioTodosLosRolesTests(ActividadEquiposDiaTests):
@@ -228,6 +229,6 @@ class VentasProductoDiaTests(ActividadEquiposDiaTests):
                 self.assertContains(inicio, 'Ventas hoy <b>1</b>')
                 self.assertContains(inicio, 'A domicilio <b>1</b>')
                 contenido = inicio.content.decode()
-                # Va debajo de «Equipos trabajados hoy y ayer» y antes del saludo.
+                # Va debajo del saludo y de «Equipos trabajados hoy y ayer».
+                self.assertLess(contenido.index('saludo-tiempo'), contenido.index('actividad-dia-btn'))
                 self.assertLess(contenido.index('actividad-dia-btn'), contenido.index('ventas-dia-btn'))
-                self.assertLess(contenido.index('ventas-dia-btn'), contenido.index('saludo-tiempo'))

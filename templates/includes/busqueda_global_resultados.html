@@ -1,0 +1,136 @@
+{% load econotec_extras %}{# Resultados del buscador global del inicio (fragmento cargado por fetch). #}
+{% if muy_corto %}
+  <p class="bg-resumen">Escribe al menos 2 caracteres.</p>
+{% elif q %}
+  <p class="bg-resumen">
+    <strong>{{ total_exactos }}</strong> cliente{{ total_exactos|pluralize }} con «{{ q }}»{% if hay_parecidos %} · también nombres parecidos{% endif %}
+  </p>
+
+  {% for r in resultados %}
+  {% with c=r.cliente %}
+  <article class="bg-cliente">
+    <header class="bg-cliente-cab">
+      <span class="bg-avatar" aria-hidden="true">{{ r.iniciales }}</span>
+      <div class="bg-cliente-datos">
+        <div class="bg-cliente-nombre">
+          <a href="{% url 'econotec:cliente_detalle' pk=c.pk %}">{{ c.nombres }}</a>
+          <span class="bg-motivo{% if r.parecido %} parecido{% endif %}">{{ r.motivo }}</span>
+        </div>
+        <div class="bg-cliente-sub">
+          C.I. {{ c.cedula }}{% if c.whatsapp %} · {{ c.whatsapp }}{% endif %}{% if c.correo %} · {{ c.correo }}{% endif %}
+        </div>
+      </div>
+      <span class="bg-cliente-total">{{ r.total_equipos }} equipo{{ r.total_equipos|pluralize }}</span>
+    </header>
+
+    {% for i in r.equipos %}
+    {% with salida=i.salida %}
+    <div class="bg-equipo{% if i.pk in r.codigos %} buscado{% endif %}">
+      <div class="bg-equipo-fila">
+        <div class="bg-equipo-info">
+          <div class="bg-equipo-titulo">
+            <a href="{% url 'econotec:ingreso_detalle' pk=i.pk %}">{{ i.codigo_equipo }}</a>
+            · {{ i.tipo_equipo_display }}{% if i.marca %} {{ i.marca|truncatechars:30 }}{% endif %}
+          </div>
+          <div class="bg-equipo-meta">
+            <span class="badge badge-{{ i.estado_visual_key }}">{{ i.estado_visual_display }}</span>
+            {% if i.subestado_visual_display %}<span class="bg-sub">↳ {{ i.subestado_visual_display }}</span>{% endif %}
+            {% if salida %}
+              {% if i.retirado_por_cliente %}
+                <span class="bg-tag fuera">🚚 Salió de la oficina{% if salida.fecha_retiro_real %} {{ salida.fecha_retiro_real|date:"d/m/Y" }}{% endif %}</span>
+              {% else %}
+                <span class="bg-tag finalizado">✅ Finalizado {{ salida.fecha_salida|date:"d/m/Y" }}</span>
+              {% endif %}
+            {% endif %}
+            <span>Ingreso {{ i.fecha_ingreso|date:"d/m/Y" }}</span>
+            {% if i.tecnico_encargado %}<span>Técnico: {{ i.tecnico_encargado.first_name|default:i.tecnico_encargado.username }}</span>{% endif %}
+          </div>
+        </div>
+        <div class="bg-equipo-pago">
+          {% if i.estado_pago == 'Cortesía' %}
+            <span class="badge badge-cortesia">Cortesía</span>
+          {% elif i.estado_pago == 'Pagado' %}
+            <span class="badge badge-pagado">Pago completo</span>
+          {% elif i.estado_pago == 'Parcial' %}
+            <span class="badge badge-parcial">Pago parcial</span>
+          {% elif i.valor_acordado is None %}
+            <span class="badge badge-pendiente">Sin valor acordado</span>
+          {% else %}
+            <span class="badge badge-pendiente">Pendiente</span>
+          {% endif %}
+          {% if i.diferencia > 0 %}
+            <small>Saldo pendiente {{ i.diferencia|dinero_signo }}</small>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="bg-acciones">
+        {% if i.estado == 'donado' or i.estado == 'equipo_a_comprar' %}
+          <a href="{% url 'econotec:ingreso_detalle' pk=i.pk %}" class="bg-btn">Ver equipo (Donados / Compras)</a>
+        {% else %}
+
+          {# ── Técnico (y admin): todo el proceso del equipo ── #}
+          {% if acciones_tecnico %}
+            {% if acciones_pago %}
+              {% if i.estado != 'cortesia' or i.valor_domicilio_aplicable > 0 %}
+                <a href="{% url 'econotec:ingreso_abonos' pk=i.pk %}" class="bg-btn">💳 Gestionar pagos</a>
+                <a href="{% url 'econotec:abono_crear' ingreso_pk=i.pk %}" class="bg-btn verde">＋ Registrar pago</a>
+              {% endif %}
+            {% endif %}
+            {% if salida %}
+              <a href="{% url 'econotec:salida_editar' pk=salida.pk %}" class="bg-btn naranja">✅ Editar finalización</a>
+            {% elif i.valor_acordado is None %}
+              <button type="button" class="bg-btn naranja" onclick="bgAlertaValorAcordado()">✅ Finalizar equipo</button>
+            {% else %}
+              <a href="{% url 'econotec:salida_registrar' ingreso_pk=i.pk %}" class="bg-btn naranja">✅ Finalizar equipo</a>
+            {% endif %}
+            {% if i.retirado_por_cliente %}
+              <button type="button" class="bg-btn" disabled title="Ya este equipo fue retirado por el cliente">🔒 Cambiar estado</button>
+              <button type="button" class="bg-btn" disabled title="Ya este equipo fue retirado por el cliente">🔒 Editar</button>
+            {% else %}
+              <a href="{% url 'econotec:ingreso_editar' pk=i.pk %}#estado-equipo-editor" class="bg-btn">🔄 Cambiar estado</a>
+              <a href="{% url 'econotec:ingreso_editar' pk=i.pk %}" class="bg-btn">✏️ Editar</a>
+            {% endif %}
+            <a href="{% url 'econotec:ingreso_pdf' pk=i.pk %}" class="bg-btn" target="_blank">📄 PDF</a>
+          {% endif %}
+
+          {# ── Asesora (y admin): solo la salida de la oficina ── #}
+          {% if acciones_salida %}
+            {% if i.retirado_por_cliente %}
+              <button type="button" class="bg-btn" disabled>🚚 Ya salió de la oficina</button>
+            {% elif not salida %}
+              <button type="button" class="bg-btn bloqueada" onclick="bgAlertaSinFinalizar('{{ i.codigo_equipo|escapejs }}')">🚚 Salida del equipo</button>
+            {% elif not salida.pendiente_de_retiro_fisico %}
+              <button type="button" class="bg-btn bloqueada" onclick="bgAlertaNoRetirable('{{ i.codigo_equipo|escapejs }}', '{{ salida.get_estado_reparacion_display|escapejs }}')">🚚 Salida del equipo</button>
+            {% elif i.diferencia > 0 %}
+              {% with ingreso=i %}
+              <button type="button" class="bg-btn bloqueada" {% include 'includes/saldo_pendiente_datos.html' %} onclick="alertaSaldoPendienteSalida(event, this)" title="Saldo pendiente: {{ i.diferencia|dinero_signo }}">
+                💳 Salida del equipo — saldo pendiente
+              </button>
+              {% endwith %}
+            {% else %}
+              <form method="post" action="{% url 'econotec:salida_marcar_retirada' pk=salida.pk %}" class="retirar-equipo-form bg-form"
+                    onsubmit="confirmarCierre(event, this, '{{ i.codigo_equipo|escapejs }}', {% if i.bodegaje_pendiente > 0 %}true{% else %}false{% endif %}, {{ i.bodegaje_pendiente|default:0|stringformat:'.2f' }}, {{ i.bodegaje_dias_pendiente|default:0 }});">
+                {% csrf_token %}
+                <input type="hidden" name="aplicar_bodegaje" value="">
+                <input type="hidden" name="next" value="{{ url_retorno }}">
+                <button type="submit" class="bg-btn azul" aria-label="Confirmar que el equipo {{ i.codigo_equipo }} salió de la oficina">🚚 Salida del equipo</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+    {% endwith %}
+    {% empty %}
+    <p class="bg-vacio">Este cliente aún no tiene equipos registrados.</p>
+    {% endfor %}
+    {% if r.equipos_ocultos %}
+    <a class="bg-ver-mas" href="{% url 'econotec:cliente_detalle' pk=c.pk %}">Ver los {{ r.total_equipos }} equipos del cliente ({{ r.equipos_ocultos }} ya entregado{{ r.equipos_ocultos|pluralize }} más) →</a>
+    {% endif %}
+  </article>
+  {% endwith %}
+  {% empty %}
+  <p class="bg-vacio">No se encontró ningún cliente ni equipo con «{{ q }}». Revisa la cédula, el teléfono o el código (ej. G1024).</p>
+  {% endfor %}
+{% endif %}
