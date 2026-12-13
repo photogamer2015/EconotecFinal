@@ -758,7 +758,11 @@
             {{ form.uso_repuestos.errors }}
         </fieldset>
         <div id="repuestos-valor" class="repuestos-valor"{% if form.uso_repuestos.value != 'si' %} hidden{% endif %}>
-            <label class="form-label" for="{{ form.costo_repuestos.id_for_label }}">Indica el valor total que has gastado en repuestos para que este equipo quede operativo (USD) *</label>
+            <label class="form-label" for="{{ form.detalle_repuestos.id_for_label }}">Nombre del repuesto o repuestos usados *</label>
+            {{ form.detalle_repuestos }}
+            {{ form.detalle_repuestos.errors }}
+            <small>Si fueron varios, sepáralos con coma. Ej.: Cabezal Epson L3150, Almohadillas.</small>
+            <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Indica el valor total que has gastado en repuestos para que este equipo quede operativo (USD) *</label>
             {{ form.costo_repuestos }}
             {{ form.costo_repuestos.errors }}
             <small>Ej.: un cabezal de impresora de $55. Pon la suma de todos los repuestos de este equipo.</small>
@@ -776,6 +780,7 @@
         }
         .repuestos-opcion:has(input:checked) { border-color: var(--primary); background: var(--hover-bg); }
         .repuestos-valor { margin-top: 14px; }
+        .repuestos-segundo { margin-top: 14px; }
         .repuestos-valor small, .repuestos-privado { display: block; margin-top: 6px; color: var(--text-muted); font-size: 11px; line-height: 1.4; }
         .repuestos-privado { margin-top: 10px; font-weight: 700; }
     </style>
@@ -784,18 +789,21 @@
             const radios = document.querySelectorAll('input[name="{{ form.uso_repuestos.html_name }}"]');
             const bloque = document.getElementById('repuestos-valor');
             const valor = document.getElementById('{{ form.costo_repuestos.id_for_label }}');
+            const nombre = document.getElementById('{{ form.detalle_repuestos.id_for_label }}');
             function actualizar() {
                 const elegido = document.querySelector('input[name="{{ form.uso_repuestos.html_name }}"]:checked');
                 const usaRepuestos = !!elegido && elegido.value === 'si';
                 bloque.hidden = !usaRepuestos;
                 valor.disabled = !usaRepuestos;
                 valor.required = usaRepuestos;
+                nombre.disabled = !usaRepuestos;
+                nombre.required = usaRepuestos;
             }
             radios.forEach(function (radio) {
                 radio.required = true;
                 radio.addEventListener('change', function () {
                     actualizar();
-                    if (radio.checked && radio.value === 'si') valor.focus();
+                    if (radio.checked && radio.value === 'si') nombre.focus();
                 });
             });
             actualizar();

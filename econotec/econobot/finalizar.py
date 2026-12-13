@@ -148,6 +148,7 @@ class FlujoFinalizar(Flujo):
             completar_monto_2('final', self.datos, self.datos.get('pago_ahora'))
         if clave == 'uso_repuestos' and valor == 'no':
             self.datos.pop('costo_repuestos', None)
+            self.datos.pop('detalle_repuestos', None)
         if clave == 'aplica_adicional' and valor == 'no':
             for c in ('valor_adicional', 'motivo_adicional', 'pago_ahora'):
                 self.datos.pop(c, None)
@@ -203,6 +204,8 @@ class FlujoFinalizar(Flujo):
             p.append(Pregunta('uso_repuestos', 'Repuestos usados',
                               '¿Has usado repuestos para reparar este equipo?', tipo='sino'))
             if d.get('uso_repuestos') == 'si':
+                p.append(Pregunta('detalle_repuestos', 'Nombre del repuesto',
+                                  '¿Qué repuesto usaste? Escribe su nombre (ej.: Cabezal Epson L3150).'))
                 p.append(Pregunta('costo_repuestos', 'Gasto en repuestos',
                                   'Indica el valor total que has gastado en repuestos para que este equipo '
                                   'quede operativo.', tipo='dinero'))
@@ -258,6 +261,7 @@ class FlujoFinalizar(Flujo):
             'mensaje_notificacion': '',
             'uso_repuestos': d.get('uso_repuestos', ''),
             'costo_repuestos': d.get('costo_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
+            'detalle_repuestos': d.get('detalle_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
         }
         if pago and _decimal(pago) > 0:
             campos.update(post_pago('final', d))
@@ -331,6 +335,7 @@ class FlujoFinalizar(Flujo):
             'valor_acordado_adicional': 'valor_adicional', 'motivo_valor_acordado_adicional': 'motivo_adicional',
             'asesora_notificacion': 'asesora', 'fecha_salida': 'fecha_salida', 'observaciones': 'observaciones',
             'uso_repuestos': 'uso_repuestos', 'costo_repuestos': 'costo_repuestos',
+            'detalle_repuestos': 'detalle_repuestos',
             '__all__': '__all__',
         }
         errores = {}
@@ -372,7 +377,8 @@ class FlujoFinalizar(Flujo):
                 lineas.append('• Pago ahora: ' + (
                     f'{tx.dinero_legible(pago)} ({resumen_pago("final", d)})' if pago > 0 else 'No paga ahora'))
         if d.get('uso_repuestos') == 'si':
-            lineas.append(f'• Repuestos usados: {tx.dinero_legible(d.get("costo_repuestos"))} (solo lo ve el administrador)')
+            lineas.append(f'• Repuestos usados: {d.get("detalle_repuestos", "")} — '
+                          f'{tx.dinero_legible(d.get("costo_repuestos"))} (solo lo ve el administrador)')
         elif d.get('uso_repuestos') == 'no':
             lineas.append('• Repuestos usados: No')
         if d.get('resultado') == 'garantia_fallos_adicionales':

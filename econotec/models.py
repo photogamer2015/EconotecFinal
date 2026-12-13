@@ -2401,6 +2401,11 @@ class SalidaEquipo(RetencionFactura):
         verbose_name='Gasto en repuestos (USD)',
         help_text='Valor total gastado en repuestos para dejar el equipo operativo.',
     )
+    detalle_repuestos = models.CharField(
+        max_length=200, blank=True,
+        verbose_name='Repuestos usados',
+        help_text='Nombre del repuesto o repuestos (ej.: Cabezal Epson L3150).',
+    )
 
     # ── Conformidad del cliente ──────────────────────────
     cliente_recibe_conforme = models.CharField(
