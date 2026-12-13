@@ -2811,7 +2811,285 @@
     .actividad-dia-barra { position: relative; padding-right: 54px; }
     .ad-estado { max-width: 110px; }
   }
+
+  /* ════════════════════════════════════════════════════════
+       Buscador global (debajo del saludo)
+       ════════════════════════════════════════════════════════ */
+  .bg-buscador { margin: 0 0 26px; }
+  .bg-form-busqueda { display: flex; gap: 12px; align-items: stretch; }
+  .bg-input-wrap {
+    flex: 1; position: relative; display: flex; align-items: center;
+    background: var(--card-bg); border: 1.5px solid var(--border-color);
+    border-radius: 14px; box-shadow: var(--shadow-md);
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .bg-input-wrap:focus-within { border-color: #f97618; box-shadow: 0 0 0 4px rgba(249,118,24,.14); }
+  .bg-lupa { width: 20px; height: 20px; margin-left: 16px; fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; flex: none; }
+  .bg-input-wrap input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    padding: 15px 12px; font-size: 16px; color: var(--text-main);
+  }
+  .bg-input-wrap input::-webkit-search-cancel-button { display: none; }
+  .bg-limpiar {
+    width: 30px; height: 30px; margin-right: 10px; border-radius: 50%; border: 0;
+    background: var(--hover-bg, #eee); color: var(--text-muted); font-size: 20px; line-height: 1; cursor: pointer;
+  }
+  .bg-buscar {
+    padding: 0 28px; border: 0; border-radius: 14px; cursor: pointer;
+    background: #223046; color: #fff; font-weight: 800; font-size: 16px;
+  }
+  .bg-buscar:hover { background: #2d3f5c; }
+  .bg-resultados.cargando { opacity: .55; transition: opacity .15s; }
+  .bg-resumen { margin: 14px 2px 10px; color: var(--text-muted); font-size: 14px; }
+  .bg-resumen strong { color: var(--text-main); }
+  .bg-vacio { margin: 14px 2px; color: var(--text-muted); font-size: 14px; }
+  .bg-cliente {
+    background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 16px;
+    box-shadow: var(--shadow-md); margin-bottom: 14px; overflow: hidden;
+  }
+  .bg-cliente-cab { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
+  .bg-avatar {
+    width: 48px; height: 48px; border-radius: 50%; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: #223046; color: #fff; font-weight: 800; font-size: 16px;
+  }
+  .bg-cliente-datos { flex: 1; min-width: 0; }
+  .bg-cliente-nombre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .bg-cliente-nombre a { font-size: 17px; font-weight: 800; color: var(--text-main); text-decoration: none; }
+  .bg-cliente-nombre a:hover { color: #f97618; }
+  .bg-motivo {
+    font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px;
+    background: #e8f5e9; color: #2e7d32;
+  }
+  .bg-motivo.parecido { background: #fff1e3; color: #c2570c; }
+  .bg-cliente-sub { color: var(--text-muted); font-size: 13.5px; margin-top: 3px; overflow-wrap: anywhere; }
+  .bg-cliente-total { font-weight: 700; color: var(--text-muted); white-space: nowrap; font-size: 14px; }
+  .bg-equipo { border-top: 1px solid var(--border-color); padding: 14px 20px; }
+  .bg-equipo.buscado { background: rgba(249,118,24,.06); box-shadow: inset 4px 0 0 #f97618; }
+  .bg-equipo-fila { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; }
+  .bg-equipo-titulo { font-weight: 800; font-size: 15.5px; color: var(--text-main); }
+  .bg-equipo-titulo a { color: #f97618; text-decoration: none; }
+  .bg-equipo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; color: var(--text-muted); font-size: 13px; }
+  .bg-sub { font-size: 12.5px; }
+  .bg-tag { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+  .bg-tag.finalizado { background: #e8f5e9; color: #2e7d32; }
+  .bg-tag.fuera { background: #ede7f6; color: #5e35b1; }
+  .bg-equipo-pago { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+  .bg-equipo-pago small { color: var(--text-muted); font-size: 13px; font-weight: 600; }
+  .bg-ver-mas { display: block; border-top: 1px solid var(--border-color); padding: 12px 20px; font-weight: 700; font-size: 14px; color: #f97618; text-decoration: none; }
+  .bg-ver-mas:hover { background: rgba(249,118,24,.06); }
+  .bg-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .bg-acciones .bg-form { margin: 0; display: inline-flex; }
+  .bg-btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 9px 15px;
+    border-radius: 10px; border: 1.5px solid var(--border-color); background: var(--card-bg);
+    color: var(--text-main); font-weight: 700; font-size: 14px; text-decoration: none; cursor: pointer;
+    line-height: 1.2; font-family: inherit;
+  }
+  .bg-btn:hover { border-color: #f97618; color: var(--text-main); }
+  .bg-btn[disabled] { opacity: .55; cursor: not-allowed; border-color: var(--border-color); }
+  .bg-btn.verde { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+  .bg-btn.verde:hover { background: #276b2b; color: #fff; }
+  .bg-btn.naranja { background: #f08c1a; border-color: #f08c1a; color: #fff; }
+  .bg-btn.naranja:hover { background: #dd7c0d; color: #fff; }
+  .bg-btn.azul { background: #1f6fb2; border-color: #1f6fb2; color: #fff; }
+  .bg-btn.azul:hover { background: #195d96; color: #fff; }
+  .bg-btn.bloqueada { background: #fff4ec; border-color: #f6c8a6; color: #c2570c; }
+  @media (max-width: 640px) {
+    .bg-form-busqueda { flex-direction: column; }
+    .bg-buscar { padding: 13px; }
+    .bg-equipo-fila { flex-direction: column; }
+    .bg-equipo-pago { align-items: flex-start; text-align: left; }
+    .bg-cliente-cab { flex-wrap: wrap; }
+  }
 </style>
+
+<div class="dashboard-header{% if crm_acceso %} con-crm{% endif %}">
+  <span class="dashboard-eyebrow">ECONOTEC / CENTRO DE OPERACIONES</span>
+  {% if crm_acceso %}
+  <a class="dashboard-crm-btn" href="{% url 'crm:dashboard' %}" title="CRM comercial: clientes, pipelines, etiquetas y WhatsApp">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/></svg>
+    <span>CRM</span>
+  </a>
+  {% endif %}
+  <img
+    id="logo-bienvenida"
+    class="dashboard-logo"
+    src="{% static 'logo.jpg' %}"
+    alt="Econotec"
+  />
+  <h2>
+    <span id="saludo-tiempo">Hola</span>,
+    <span class="accent"
+      >{{ usuario.first_name|default:usuario.username }}</span
+    >
+  </h2>
+  <p>
+    Sistema de Gestión Econotec — Reparación de Tecnología {% if es_admin %} —
+    <strong>Administrador</strong> {% elif es_tecnico %} —
+    <strong>Técnico</strong> {% elif es_asistente_caja %} — <strong>Asesora - Asistente de caja</strong>
+    {% elif es_asesor %} — <strong>Asesor</strong>
+    {% endif %}
+  </p>
+</div>
+
+<script>
+  (function() {
+    // Saludo según la hora del día
+    var hora = new Date().getHours();
+    var saludo = "Hola";
+    if (hora >= 5 && hora < 12) {
+      saludo = "Buenos días";
+    } else if (hora >= 12 && hora < 19) {
+      saludo = "Buenas tardes";
+    } else {
+      saludo = "Buenas noches";
+    }
+    document.getElementById("saludo-tiempo").textContent = saludo;
+
+    // Precargar voces
+    var availableVoices = [];
+    window.speechSynthesis.onvoiceschanged = function() {
+      availableVoices = window.speechSynthesis.getVoices();
+    };
+
+    // Voz de bienvenida al hacer clic en el logo
+    var nombreUsuario = "{{ usuario.first_name|default:usuario.username|escapejs }}";
+    
+    var logo = document.getElementById("logo-bienvenida");
+    logo.addEventListener("click", function() {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel(); // Detener cualquier audio previo
+        var msg = new SpeechSynthesisUtterance(saludo + ", " + nombreUsuario);
+        msg.lang = "es-ES"; // Voz en español
+        
+        if (availableVoices.length === 0) {
+          availableVoices = window.speechSynthesis.getVoices();
+        }
+        
+        // Buscar una voz de alta calidad en español (Google, Paulina, Monica, Jorge, etc.)
+        var bestVoice = availableVoices.find(v => v.lang.startsWith('es') && (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Premium')));
+        if (!bestVoice) bestVoice = availableVoices.find(v => v.lang.startsWith('es'));
+        
+        if (bestVoice) {
+          msg.voice = bestVoice;
+        }
+
+        msg.rate = 0.95; // Velocidad un poco más natural
+        msg.pitch = 1.0;
+
+        msg.onstart = function() {
+            logo.classList.add('is-speaking');
+        };
+        msg.onend = function() {
+            logo.classList.remove('is-speaking');
+        };
+        msg.onerror = function() {
+            logo.classList.remove('is-speaking');
+        };
+
+        window.speechSynthesis.speak(msg);
+      }
+    });
+
+  })();
+</script>
+
+{# ──────── Buscador global: cédula, nombre, teléfono o código de equipo ──────── #}
+{% if puede_gestionar_equipos %}
+<section class="bg-buscador" aria-label="Buscador global de clientes y equipos">
+  <form class="bg-form-busqueda" id="bg-form" action="{% url 'econotec:bienvenida' %}" method="get" role="search">
+    <div class="bg-input-wrap">
+      <svg class="bg-lupa" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="bg-q" name="q" value="{{ request.GET.q|default:'' }}" autocomplete="off"
+             placeholder="Busca por cédula, nombre, teléfono o código de equipo (ej. G1024)"
+             aria-label="Buscar cliente por cédula, nombre, teléfono o código de equipo">
+      <button type="button" class="bg-limpiar" id="bg-limpiar" aria-label="Limpiar búsqueda" hidden>×</button>
+    </div>
+    <button type="submit" class="bg-buscar">Buscar</button>
+  </form>
+  <div class="bg-resultados" id="bg-resultados" aria-live="polite"></div>
+</section>
+<script>
+  (function () {
+    var form = document.getElementById('bg-form');
+    var input = document.getElementById('bg-q');
+    var limpiar = document.getElementById('bg-limpiar');
+    var caja = document.getElementById('bg-resultados');
+    if (!form || !input || !caja) return;
+    var url = "{% url 'econotec:busqueda_global' %}";
+    var temporizador = null;
+    var ultima = null;
+    var pedido = 0;
+
+    function marcarUrl(q) {
+      try {
+        var u = new URL(window.location.href);
+        if (q) { u.searchParams.set('q', q); } else { u.searchParams.delete('q'); }
+        window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+
+    function buscar(q) {
+      q = (q || '').trim();
+      limpiar.hidden = !input.value;
+      if (q === ultima) return;
+      ultima = q;
+      marcarUrl(q);
+      if (!q) { caja.innerHTML = ''; return; }
+      var mio = ++pedido;
+      caja.classList.add('cargando');
+      fetch(url + '?q=' + encodeURIComponent(q), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+        .then(function (r) {
+          // Sesión vencida: el servidor redirige al login; se recarga para iniciar sesión.
+          if (r.redirected && /\/login\//.test(r.url)) { window.location.reload(); return Promise.reject('login'); }
+          return r.ok ? r.text() : Promise.reject(r.status);
+        })
+        .then(function (html) { if (mio === pedido) caja.innerHTML = html; })
+        .catch(function () { if (mio === pedido) caja.innerHTML = '<p class="bg-vacio">No se pudo buscar. Intenta de nuevo.</p>'; })
+        .then(function () { if (mio === pedido) caja.classList.remove('cargando'); });
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      clearTimeout(temporizador);
+      ultima = null;
+      buscar(input.value);
+    });
+    input.addEventListener('input', function () {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(function () { buscar(input.value); }, 350);
+    });
+    limpiar.addEventListener('click', function () {
+      input.value = '';
+      buscar('');
+      input.focus();
+    });
+    if (input.value.trim()) { buscar(input.value); }
+  })();
+
+  // Avisos de los botones del buscador.
+  function bgAviso(icono, titulo, texto) {
+    if (typeof Swal !== 'undefined') {
+      Swal.fire({ icon: icono, title: titulo, html: texto, confirmButtonText: 'Entendido', confirmButtonColor: '#f97618' });
+    } else {
+      alert(titulo + '\n\n' + texto.replace(/<[^>]+>/g, ''));
+    }
+  }
+  function bgAlertaSinFinalizar(codigo) {
+    bgAviso('info', 'Aún no está finalizado',
+      'Los técnicos aún no han finalizado el equipo <b>' + codigo + '</b>.<br>La salida se podrá hacer cuando el técnico registre el equipo como finalizado.');
+  }
+  function bgAlertaNoRetirable(codigo, estado) {
+    bgAviso('info', 'Sin salida de oficina',
+      'El equipo <b>' + codigo + '</b> quedó como «' + estado + '» y no está pendiente de retiro en la oficina.');
+  }
+  function bgAlertaValorAcordado() {
+    bgAviso('warning', 'Valor acordado pendiente', 'Por favor registra un valor acordado para finalizar el equipo.');
+  }
+</script>
+{% endif %}
+
 
 {% if ingreso_registrado %}
 <div class="ingreso-registrado-aviso" id="ingreso-registrado-aviso" role="status" aria-live="polite">
@@ -2953,97 +3231,6 @@
       btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
       cuerpo.hidden = !abrir;
     });
-  })();
-</script>
-
-<div class="dashboard-header{% if crm_acceso %} con-crm{% endif %}">
-  <span class="dashboard-eyebrow">ECONOTEC / CENTRO DE OPERACIONES</span>
-  {% if crm_acceso %}
-  <a class="dashboard-crm-btn" href="{% url 'crm:dashboard' %}" title="CRM comercial: clientes, pipelines, etiquetas y WhatsApp">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/></svg>
-    <span>CRM</span>
-  </a>
-  {% endif %}
-  <img
-    id="logo-bienvenida"
-    class="dashboard-logo"
-    src="{% static 'logo.jpg' %}"
-    alt="Econotec"
-  />
-  <h2>
-    <span id="saludo-tiempo">Hola</span>,
-    <span class="accent"
-      >{{ usuario.first_name|default:usuario.username }}</span
-    >
-  </h2>
-  <p>
-    Sistema de Gestión Econotec — Reparación de Tecnología {% if es_admin %} —
-    <strong>Administrador</strong> {% elif es_tecnico %} —
-    <strong>Técnico</strong> {% elif es_asistente_caja %} — <strong>Asesora - Asistente de caja</strong>
-    {% elif es_asesor %} — <strong>Asesor</strong>
-    {% endif %}
-  </p>
-</div>
-
-<script>
-  (function() {
-    // Saludo según la hora del día
-    var hora = new Date().getHours();
-    var saludo = "Hola";
-    if (hora >= 5 && hora < 12) {
-      saludo = "Buenos días";
-    } else if (hora >= 12 && hora < 19) {
-      saludo = "Buenas tardes";
-    } else {
-      saludo = "Buenas noches";
-    }
-    document.getElementById("saludo-tiempo").textContent = saludo;
-
-    // Precargar voces
-    var availableVoices = [];
-    window.speechSynthesis.onvoiceschanged = function() {
-      availableVoices = window.speechSynthesis.getVoices();
-    };
-
-    // Voz de bienvenida al hacer clic en el logo
-    var nombreUsuario = "{{ usuario.first_name|default:usuario.username|escapejs }}";
-    
-    var logo = document.getElementById("logo-bienvenida");
-    logo.addEventListener("click", function() {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel(); // Detener cualquier audio previo
-        var msg = new SpeechSynthesisUtterance(saludo + ", " + nombreUsuario);
-        msg.lang = "es-ES"; // Voz en español
-        
-        if (availableVoices.length === 0) {
-          availableVoices = window.speechSynthesis.getVoices();
-        }
-        
-        // Buscar una voz de alta calidad en español (Google, Paulina, Monica, Jorge, etc.)
-        var bestVoice = availableVoices.find(v => v.lang.startsWith('es') && (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Premium')));
-        if (!bestVoice) bestVoice = availableVoices.find(v => v.lang.startsWith('es'));
-        
-        if (bestVoice) {
-          msg.voice = bestVoice;
-        }
-
-        msg.rate = 0.95; // Velocidad un poco más natural
-        msg.pitch = 1.0;
-
-        msg.onstart = function() {
-            logo.classList.add('is-speaking');
-        };
-        msg.onend = function() {
-            logo.classList.remove('is-speaking');
-        };
-        msg.onerror = function() {
-            logo.classList.remove('is-speaking');
-        };
-
-        window.speechSynthesis.speak(msg);
-      }
-    });
-
   })();
 </script>
 
