@@ -1,0 +1,291 @@
+{% extends 'base.html' %}
+{% load econotec_extras %}
+
+{% block title %}Egresos de producto con equipo — Econotec{% endblock %}
+
+{% block content %}
+<style>
+    .rep-cabecera { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px; }
+    .rep-privado {
+        display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+        padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+        background: var(--tint-red-bg); color: var(--tint-red-fg);
+    }
+    .rep-filtros {
+        margin-top: 18px; padding: 16px; border-radius: var(--radius-lg, 14px);
+        background: var(--card-bg); border: 1px solid var(--border-color); box-shadow: var(--shadow-soft);
+    }
+    .rep-periodos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .rep-periodo {
+        padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border-color);
+        background: var(--surface-muted, var(--hover-bg)); color: var(--text-main);
+        font-weight: 700; font-size: 13px; text-decoration: none; cursor: pointer;
+    }
+    .rep-periodo:hover { border-color: var(--primary); }
+    .rep-periodo.activo { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .rep-campos { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .rep-campos > div { min-width: 140px; }
+    .rep-campos [hidden] { display: none; }
+
+    .rep-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 18px; }
+    .rep-tarjeta {
+        padding: 18px; border-radius: var(--radius-lg, 14px); background: var(--card-bg);
+        border: 1px solid var(--border-color); border-top: 4px solid var(--primary); box-shadow: var(--shadow-soft);
+    }
+    .rep-tarjeta .lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
+    .rep-tarjeta .val { font-size: 26px; font-weight: 800; margin-top: 6px; color: var(--text-main); }
+    .rep-tarjeta .sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .rep-tarjeta.gasto { border-top-color: var(--danger); }
+    .rep-tarjeta.gasto .val { color: var(--danger); }
+    .rep-tarjeta.valor { border-top-color: var(--info); }
+    .rep-tarjeta.resultado { border-top-color: var(--success); }
+    .rep-tarjeta.resultado .val { color: var(--success); }
+    .rep-tarjeta.resultado.negativo { border-top-color: var(--danger); }
+    .rep-tarjeta.resultado.negativo .val { color: var(--danger); }
+
+    .rep-bloque {
+        margin-top: 22px; padding: 18px; border-radius: var(--radius-lg, 14px);
+        background: var(--card-bg); border: 1px solid var(--border-color); box-shadow: var(--shadow-soft);
+    }
+    .rep-bloque h3 { margin: 0 0 4px; font-size: 17px; }
+    .rep-bloque > p { margin: 0 0 14px; color: var(--text-muted); font-size: 13px; }
+    .rep-tabla-wrap { overflow-x: auto; }
+    .rep-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .rep-tabla th {
+        text-align: left; padding: 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .3px;
+        background: var(--table-head-bg); color: var(--table-head-color); white-space: nowrap;
+    }
+    .rep-tabla td { padding: 10px; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+    .rep-tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .rep-tabla .gasto { color: var(--danger); font-weight: 700; }
+    .rep-tabla .pos { color: var(--success); font-weight: 800; }
+    .rep-tabla .neg { color: var(--danger); font-weight: 800; }
+    .rep-tabla tfoot td { font-weight: 800; border-top: 2px solid var(--primary); border-bottom: 0; background: var(--surface-muted, var(--hover-bg)); }
+    .rep-tabla tr.mes-actual td { background: var(--tint-orange-bg); }
+    .rep-tabla tr.mes-vacio td { color: var(--text-muted); }
+    .rep-codigo { font-weight: 800; color: var(--primary); text-decoration: none; }
+    .rep-tabla td a:not(.rep-pdf) { color: var(--primary); font-weight: 700; }
+    .rep-muted { display: block; font-size: 12px; color: var(--text-muted); }
+    .rep-pdf {
+        display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 8px;
+        font-size: 12px; font-weight: 700; text-decoration: none;
+        background: var(--tint-red-bg); color: var(--tint-red-fg); white-space: nowrap;
+    }
+    .rep-vacio { padding: 28px 10px; text-align: center; color: var(--text-muted); }
+    .rep-final { display: flex; justify-content: flex-end; margin-top: 18px; }
+    .rep-final .btn { font-size: 15px; padding: 12px 20px; }
+
+    @media (max-width: 768px) {
+        .rep-tabla thead { display: none; }
+        .rep-tabla.lista tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+        .rep-tabla.lista td { display: flex; justify-content: space-between; gap: 10px; border: 0; padding: 4px 2px; text-align: right; }
+        .rep-tabla.lista td::before { content: attr(data-label); font-weight: 700; color: var(--text-muted); text-align: left; }
+        .rep-tabla.lista tfoot tr { display: block; }
+    }
+</style>
+
+<div class="crumb">
+    <a href="{% url 'econotec:bienvenida' %}">Inicio</a> /
+    <a href="{% url 'econotec:admin_dashboard' %}">Reg. Administrativo</a> / Egresos de producto con equipo
+</div>
+
+<div class="rep-cabecera">
+    <div>
+        <h2 class="page-title">Egresos de producto <span class="accent">con equipo</span></h2>
+        <p class="page-subtitle">Lo que los técnicos gastaron en repuestos para dejar cada equipo operativo · {{ texto_periodo }}</p>
+        <span class="rep-privado">🔒 Solo administrador · el cliente no ve estos valores</span>
+    </div>
+    <a href="{% url 'econotec:admin_repuestos_equipos_pdf' %}?{{ consulta }}" class="btn btn-primary" target="_blank" rel="noopener">📄 Ver PDF (solo para mí)</a>
+</div>
+
+<form method="get" class="rep-filtros" id="rep-form" aria-label="Filtrar egresos de producto con equipo">
+    <input type="hidden" name="periodo" id="rep-periodo" value="{{ filtros.periodo }}">
+    <div class="rep-periodos" role="group" aria-label="Periodo">
+        {% for clave, nombre in periodos %}
+        <button type="submit" class="rep-periodo{% if filtros.periodo == clave %} activo{% endif %}" data-periodo="{{ clave }}" aria-pressed="{% if filtros.periodo == clave %}true{% else %}false{% endif %}">{{ nombre }}</button>
+        {% endfor %}
+    </div>
+    <div class="rep-campos">
+        <div data-solo="mes"{% if filtros.periodo != 'mes' %} hidden{% endif %}>
+            <label class="form-label" for="rep-mes">Mes</label>
+            <select name="mes" id="rep-mes" class="form-input">
+                {% for numero, nombre in meses_nombres %}
+                <option value="{{ numero }}"{% if numero == filtros.month %} selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div data-solo="mes"{% if filtros.periodo != 'mes' %} hidden{% endif %}>
+            <label class="form-label" for="rep-ano">Año</label>
+            <select name="ano" id="rep-ano" class="form-input">
+                {% for a in anos %}
+                <option value="{{ a }}"{% if a == filtros.year %} selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div data-solo="rango"{% if filtros.periodo != 'rango' %} hidden{% endif %}>
+            <label class="form-label" for="rep-desde">Desde</label>
+            <input type="date" name="desde" id="rep-desde" class="form-input" value="{{ filtros.desde|date:'Y-m-d' }}">
+        </div>
+        <div data-solo="rango"{% if filtros.periodo != 'rango' %} hidden{% endif %}>
+            <label class="form-label" for="rep-hasta">Hasta</label>
+            <input type="date" name="hasta" id="rep-hasta" class="form-input" value="{{ filtros.hasta|date:'Y-m-d' }}">
+        </div>
+        <div>
+            <label class="form-label" for="rep-sede">Oficina</label>
+            <select name="sede" id="rep-sede" class="form-input">
+                <option value="">Todas</option>
+                {% for valor, nombre in sedes %}
+                <option value="{{ valor }}"{% if filtros.sede == valor %} selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="rep-tecnico">Técnico</label>
+            <select name="tecnico" id="rep-tecnico" class="form-input">
+                <option value="">Todos</option>
+                {% for t in tecnicos %}
+                <option value="{{ t.pk }}"{% if filtros.tecnico == t.pk %} selected{% endif %}>{{ t.get_full_name|default:t.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary">Filtrar</button>
+    </div>
+</form>
+
+<div class="rep-tarjetas">
+    <div class="rep-tarjeta">
+        <div class="lbl">Equipos con repuestos</div>
+        <div class="val">{{ totales.cantidad }}</div>
+        <div class="sub">{{ texto_periodo }}</div>
+    </div>
+    <div class="rep-tarjeta valor">
+        <div class="lbl">Valor de los equipos</div>
+        <div class="val">{{ totales.valor|dinero_signo }}</div>
+        <div class="sub">Lo que se le cobra al cliente</div>
+    </div>
+    <div class="rep-tarjeta gasto">
+        <div class="lbl">Gastado en repuestos</div>
+        <div class="val">{{ totales.repuestos|dinero_signo }}</div>
+        <div class="sub">Egreso declarado por los técnicos</div>
+    </div>
+    <div class="rep-tarjeta resultado{% if totales.resultado < 0 %} negativo{% endif %}">
+        <div class="lbl">Resultado</div>
+        <div class="val">{% if totales.resultado < 0 %}-{{ totales.resultado|cut:"-"|dinero_signo }}{% else %}{{ totales.resultado|dinero_signo }}{% endif %}</div>
+        <div class="sub">Valor del equipo − repuestos</div>
+    </div>
+</div>
+
+<section class="rep-bloque" aria-labelledby="rep-lista-titulo">
+    <h3 id="rep-lista-titulo">Equipos · {{ texto_periodo }}</h3>
+    <p>Por fecha de finalización del equipo. Cada fila tiene su PDF interno.</p>
+    <div class="rep-tabla-wrap">
+        <table class="rep-tabla lista">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Equipo</th>
+                    <th>Cliente</th>
+                    <th>Técnico</th>
+                    <th class="num">Valor del equipo</th>
+                    <th class="num">Repuestos</th>
+                    <th class="num">Resultado</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in filas %}
+                <tr>
+                    <td data-label="Fecha">{{ f.salida.fecha_salida|date:"d/m/Y" }}</td>
+                    <td data-label="Equipo">
+                        <span>
+                            <a class="rep-codigo" href="{% url 'econotec:ingreso_detalle' f.ingreso.pk %}">{{ f.ingreso.codigo_equipo }}</a>
+                            <span class="rep-muted">{{ f.equipo|default:"—" }}</span>
+                        </span>
+                    </td>
+                    <td data-label="Cliente">{{ f.ingreso.cliente.nombres }}</td>
+                    <td data-label="Técnico">{{ f.tecnico }}</td>
+                    <td data-label="Valor del equipo" class="num">{{ f.valor|dinero_signo }}</td>
+                    <td data-label="Repuestos" class="num gasto">-{{ f.repuestos|dinero_signo }}</td>
+                    <td data-label="Resultado" class="num {% if f.resultado < 0 %}neg{% else %}pos{% endif %}">{% if f.resultado < 0 %}-{{ f.resultado|cut:"-"|dinero_signo }}{% else %}{{ f.resultado|dinero_signo }}{% endif %}</td>
+                    <td data-label="PDF"><a class="rep-pdf" href="{% url 'econotec:admin_repuestos_equipos_pdf' %}?salida={{ f.salida.pk }}" target="_blank" rel="noopener">📄 PDF</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="rep-vacio">No hay equipos con repuestos en {{ texto_periodo }}.</td></tr>
+                {% endfor %}
+            </tbody>
+            {% if filas %}
+            <tfoot>
+                <tr>
+                    <td colspan="4" data-label="Total">{{ totales.cantidad }} equipo{{ totales.cantidad|pluralize }}</td>
+                    <td class="num" data-label="Valor del equipo">{{ totales.valor|dinero_signo }}</td>
+                    <td class="num gasto" data-label="Repuestos">-{{ totales.repuestos|dinero_signo }}</td>
+                    <td class="num {% if totales.resultado < 0 %}neg{% else %}pos{% endif %}" data-label="Resultado">{% if totales.resultado < 0 %}-{{ totales.resultado|cut:"-"|dinero_signo }}{% else %}{{ totales.resultado|dinero_signo }}{% endif %}</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</section>
+
+<section class="rep-bloque" aria-labelledby="rep-meses-titulo">
+    <h3 id="rep-meses-titulo">Resultado total por mes · {{ year_resumen }}</h3>
+    <p>Todos los meses del año{% if filtros.sede or filtros.tecnico %}, con la oficina y el técnico elegidos{% endif %}.</p>
+    <div class="rep-tabla-wrap">
+        <table class="rep-tabla">
+            <thead>
+                <tr>
+                    <th>Mes</th>
+                    <th class="num">Equipos</th>
+                    <th class="num">Valor de los equipos</th>
+                    <th class="num">Repuestos</th>
+                    <th class="num">Resultado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in meses %}
+                <tr class="{% if filtros.periodo == 'mes' and m.month == filtros.month %}mes-actual{% elif not m.cantidad %}mes-vacio{% endif %}">
+                    <td>{% if m.cantidad %}<a href="?periodo=mes&mes={{ m.month }}&ano={{ year_resumen }}{% if filtros.sede %}&sede={{ filtros.sede }}{% endif %}{% if filtros.tecnico %}&tecnico={{ filtros.tecnico }}{% endif %}">{{ m.nombre }}</a>{% else %}{{ m.nombre }}{% endif %}</td>
+                    <td class="num">{{ m.cantidad }}</td>
+                    <td class="num">{{ m.valor|dinero_signo }}</td>
+                    <td class="num{% if m.repuestos %} gasto{% endif %}">{% if m.repuestos %}-{% endif %}{{ m.repuestos|dinero_signo }}</td>
+                    <td class="num {% if m.resultado < 0 %}neg{% elif m.cantidad %}pos{% endif %}">{% if m.resultado < 0 %}-{{ m.resultado|cut:"-"|dinero_signo }}{% else %}{{ m.resultado|dinero_signo }}{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td>Total {{ year_resumen }}</td>
+                    <td class="num">{{ total_ano.cantidad }}</td>
+                    <td class="num">{{ total_ano.valor|dinero_signo }}</td>
+                    <td class="num gasto">-{{ total_ano.repuestos|dinero_signo }}</td>
+                    <td class="num {% if total_ano.resultado < 0 %}neg{% else %}pos{% endif %}">{% if total_ano.resultado < 0 %}-{{ total_ano.resultado|cut:"-"|dinero_signo }}{% else %}{{ total_ano.resultado|dinero_signo }}{% endif %}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+
+<div class="rep-final">
+    <a href="{% url 'econotec:admin_repuestos_equipos_pdf' %}?{{ consulta }}" class="btn btn-primary" target="_blank" rel="noopener">📄 Ver PDF exclusivo para mí</a>
+</div>
+
+<script>
+    (function () {
+        const form = document.getElementById('rep-form');
+        const periodo = document.getElementById('rep-periodo');
+        form.querySelectorAll('[data-periodo]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+                periodo.value = boton.dataset.periodo;
+            });
+        });
+        // Solo se envían los campos del periodo elegido.
+        form.addEventListener('submit', function () {
+            form.querySelectorAll('[data-solo]').forEach(function (bloque) {
+                const usar = bloque.dataset.solo === periodo.value;
+                bloque.querySelectorAll('input, select').forEach(function (campo) { campo.disabled = !usar; });
+            });
+        });
+    })();
+</script>
+{% endblock %}

@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views_perfiles, views, views_pagos, views_admin, views_print, views_tecnico, views_econobot, views_push, views_busqueda
+from . import views_perfiles, views, views_pagos, views_admin, views_print, views_tecnico, views_econobot, views_push, views_busqueda, views_repuestos
 
 app_name = 'econotec'
 
@@ -228,6 +228,10 @@ urlpatterns = [
     # ── Registro Administrativo ────────────────────────────
     path('admin-panel/',
          views_admin.admin_dashboard, name='admin_dashboard'),
+    path('admin-panel/egresos-producto-equipo/',
+         views_repuestos.admin_repuestos_equipos, name='admin_repuestos_equipos'),
+    path('admin-panel/egresos-producto-equipo/pdf/',
+         views_repuestos.admin_repuestos_equipos_pdf, name='admin_repuestos_equipos_pdf'),
     path('admin-panel/caja/abrir/',
          views_admin.admin_caja_abrir, name='admin_caja_abrir'),
     path('admin-panel/caja/cerrar/',

@@ -52,6 +52,7 @@ class AvisoFacturaTests(TestCase):
         datos = {
             'fecha_salida': date.today().isoformat(),
             'estado_reparacion': 'pendiente_retiro',
+            'uso_repuestos': 'no',
             'tecnico_reparo': str(self.tecnico.pk),
             'reporte_tecnico': 'Equipo revisado.',
             'observaciones': '',

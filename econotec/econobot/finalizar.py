@@ -146,6 +146,8 @@ class FlujoFinalizar(Flujo):
     def al_capturar(self, clave, valor):
         if clave == 'final__monto_1':
             completar_monto_2('final', self.datos, self.datos.get('pago_ahora'))
+        if clave == 'uso_repuestos' and valor == 'no':
+            self.datos.pop('costo_repuestos', None)
         if clave == 'aplica_adicional' and valor == 'no':
             for c in ('valor_adicional', 'motivo_adicional', 'pago_ahora'):
                 self.datos.pop(c, None)
@@ -196,6 +198,14 @@ class FlujoFinalizar(Flujo):
         if resultado == 'garantia_fallos_adicionales':
             p.append(Pregunta('valor_fallos', 'Valor por fallos adicionales',
                               '¿Cuál es el valor acordado por los fallos adicionales?', tipo='dinero'))
+        if resultado and not negativo:
+            # Igual que el formulario web: obligatorio, solo lo ve el administrador.
+            p.append(Pregunta('uso_repuestos', 'Repuestos usados',
+                              '¿Has usado repuestos para reparar este equipo?', tipo='sino'))
+            if d.get('uso_repuestos') == 'si':
+                p.append(Pregunta('costo_repuestos', 'Gasto en repuestos',
+                                  'Indica el valor total que has gastado en repuestos para que este equipo '
+                                  'quede operativo.', tipo='dinero'))
         if resultado and self.necesita_asesora():
             p.append(Pregunta(
                 'asesora', 'Asesora a notificar',
@@ -246,6 +256,8 @@ class FlujoFinalizar(Flujo):
             'factura_realizada': 'no', 'factura_nombres': '', 'factura_cedula': '', 'factura_correo': '',
             'asesora_notificacion': d.get('asesora', ''),
             'mensaje_notificacion': '',
+            'uso_repuestos': d.get('uso_repuestos', ''),
+            'costo_repuestos': d.get('costo_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
         }
         if pago and _decimal(pago) > 0:
             campos.update(post_pago('final', d))
@@ -290,7 +302,7 @@ class FlujoFinalizar(Flujo):
         if ingreso.valor_acordado is None and valor not in (None, ''):
             # Solo en memoria: se valida el saldo tal como quedará al registrar el valor primero.
             ingreso.valor_acordado = _decimal(valor)
-        return SalidaEquipoForm(self.campos_salida(), instance=SalidaEquipo(ingreso=ingreso))
+        return SalidaEquipoForm(self.campos_salida(), instance=SalidaEquipo(ingreso=ingreso), pedir_repuestos=True)
 
     def errores_salida(self):
         return self.cache('errores_salida', self._errores_salida)
@@ -318,6 +330,7 @@ class FlujoFinalizar(Flujo):
             'reporte_tecnico': 'reporte_tecnico', 'valor_acordado_revision': 'valor_revision',
             'valor_acordado_adicional': 'valor_adicional', 'motivo_valor_acordado_adicional': 'motivo_adicional',
             'asesora_notificacion': 'asesora', 'fecha_salida': 'fecha_salida', 'observaciones': 'observaciones',
+            'uso_repuestos': 'uso_repuestos', 'costo_repuestos': 'costo_repuestos',
             '__all__': '__all__',
         }
         errores = {}
@@ -358,6 +371,10 @@ class FlujoFinalizar(Flujo):
                 pago = _decimal(d.get('pago_ahora'))
                 lineas.append('• Pago ahora: ' + (
                     f'{tx.dinero_legible(pago)} ({resumen_pago("final", d)})' if pago > 0 else 'No paga ahora'))
+        if d.get('uso_repuestos') == 'si':
+            lineas.append(f'• Repuestos usados: {tx.dinero_legible(d.get("costo_repuestos"))} (solo lo ve el administrador)')
+        elif d.get('uso_repuestos') == 'no':
+            lineas.append('• Repuestos usados: No')
         if d.get('resultado') == 'garantia_fallos_adicionales':
             lineas.append(f'• Valor por fallos adicionales: {tx.dinero_legible(d.get("valor_fallos"))}')
         if d.get('asesora'):

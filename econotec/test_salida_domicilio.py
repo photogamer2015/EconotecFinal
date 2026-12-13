@@ -54,6 +54,7 @@ class SalidaDomicilioTests(TestCase):
         datos = {
             'fecha_salida': date.today().isoformat(),
             'estado_reparacion': estado,
+            'uso_repuestos': 'no',
             'tecnico_reparo': str(self.tecnico.pk),
             'reporte_tecnico': 'Se cambió el cargador.',
             'observaciones': '',

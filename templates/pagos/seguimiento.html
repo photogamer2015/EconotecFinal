@@ -589,6 +589,18 @@
         border-radius: 12px;
         background: var(--surface-muted);
     }
+    .sp-egreso-bloqueado {
+        display: grid;
+        gap: 4px;
+        padding: 12px 14px;
+        border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+        border-radius: 12px;
+        background: var(--tint-red-bg);
+        color: var(--tint-red-fg);
+        font-size: 13px;
+        line-height: 1.45;
+    }
+    .sp-egreso-bloqueado strong { font-size: 14px; }
     .sp-egreso-extra-titulo { margin-bottom: 10px; color: var(--text-main); font-size: 13.5px; font-weight: 800; }
     .sp-egreso-opciones { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 10px; padding: 0; border: 0; }
     .sp-egreso-opciones legend { width: 100%; margin-bottom: 6px; padding: 0; color: var(--text-soft); font-size: 13px; font-weight: 700; }
@@ -868,6 +880,12 @@
                 <label for="{{ form_egreso.categoria.id_for_label }}">{{ form_egreso.categoria.label }} *</label>
                 {{ form_egreso.categoria }}
                 {{ form_egreso.categoria.errors }}
+            </div>
+
+            {# Repuestos: ya no se registran aquí, sino al finalizar el equipo. #}
+            <div class="is-ancho sp-egreso-bloqueado" id="sp-egreso-repuesto-bloqueado" data-categorias="{{ form_egreso.categorias_repuestos_bloqueadas|join:',' }}" role="alert" hidden>
+                <strong>🔒 Repuesto ya no se registra aquí</strong>
+                <span>{{ form_egreso.mensaje_repuestos_bloqueados }}</span>
             </div>
 
             {# Repuestos: para un equipo (sede + número, debe existir) o general. #}
@@ -1182,7 +1200,13 @@
         const repetido = fuera && errorFechaServidor && fecha.value === fechaInicial;
         aviso.textContent = fuera ? aviso.dataset.avisoFecha : aviso.dataset.avisoMonto;
         aviso.hidden = !((fuera && !repetido) || excede);
-        enviar.disabled = fuera || excede || cargando;
+        enviar.disabled = fuera || excede || cargando || repuestoBloqueado();
+    }
+    // «Repuestos» ya no se registra aquí: con esa categoría no se puede guardar.
+    function repuestoBloqueado() {
+        const aviso = document.getElementById('sp-egreso-repuesto-bloqueado');
+        const elegida = form.querySelector('[name="categoria"]').value;
+        return Boolean(elegida) && (aviso.dataset.categorias || '').split(',').includes(elegida);
     }
     async function actualizar() {
         if (!fecha.value || fueraDeSemana()) {
@@ -1243,6 +1267,8 @@
     const compraOtro = document.getElementById('sp-egreso-compra-otro');
     const idsDe = bloque => (bloque.dataset.categorias || '').split(',').filter(Boolean);
     function porCategoria() {
+        document.getElementById('sp-egreso-repuesto-bloqueado').hidden = !repuestoBloqueado();
+        revisar();
         bloqueRepuesto.hidden = !idsDe(bloqueRepuesto).includes(categoria.value);
         bloqueCompra.hidden = !idsDe(bloqueCompra).includes(categoria.value);
         const alcance = form.querySelector('[name="repuesto_alcance"]:checked');

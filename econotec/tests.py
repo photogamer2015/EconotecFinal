@@ -423,6 +423,7 @@ class VentasTests(TestCase):
         data = {
             'fecha_salida': '2026-07-17',
             'estado_reparacion': 'pendiente_retiro',
+            'uso_repuestos': 'no',
             'tecnico_reparo': str(self.usuario.pk),
             'reporte_tecnico': 'Equipo revisado.',
             'observaciones': '',
@@ -9246,6 +9247,7 @@ class VentasTests(TestCase):
             {
                 'fecha_salida': '2026-07-17',
                 'estado_reparacion': 'garantia_fallos_adicionales',
+                'uso_repuestos': 'no',
                 'tecnico_reparo': str(self.usuario.pk),
                 'reporte_tecnico': 'Se detectaron fallos adicionales.',
                 'observaciones': '',
