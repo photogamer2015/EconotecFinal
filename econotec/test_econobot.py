@@ -275,17 +275,22 @@ class EconoBotTests(TestCase):
         ingreso = self.crear_ingreso(valor_acordado=None)
         self.chat(f'finalizar {ingreso.codigo_equipo} reparado')
         datos = self.conversar('30', 'Cambio de pantalla', 'no', 'sí')
+        self.assertIn('Qué repuesto usaste', datos['reply'])
+        datos = self.chat('Pantalla 15.6')
         self.assertIn('gastado en repuestos', datos['reply'])
         datos = self.chat('12.50')
         self.assertIn('asesora', datos['reply'])
         datos = self.chat('Kimberly')
         self.assertIn('Valor acordado (se registrará primero): $30,00', datos['reply'])
-        self.assertIn('Repuestos usados: $12,50', datos['reply'])
+        self.assertIn('Repuestos usados: Pantalla 15.6 — $12,50', datos['reply'])
         self.chat('sí')
         ingreso.refresh_from_db()
         self.assertEqual(ingreso.valor_acordado, Decimal('30.00'))
         salida = SalidaEquipo.objects.get(ingreso=ingreso)
-        self.assertEqual((salida.uso_repuestos, salida.costo_repuestos), ('si', Decimal('12.50')))
+        self.assertEqual(
+            (salida.uso_repuestos, salida.detalle_repuestos, salida.costo_repuestos),
+            ('si', 'Pantalla 15.6', Decimal('12.50')),
+        )
         self.assertEqual(ingreso.reporte_tecnico, 'Cambio de pantalla')
         self.assertTrue(SalidaEquipo.objects.filter(ingreso=ingreso, estado_reparacion='pendiente_retiro').exists())
 

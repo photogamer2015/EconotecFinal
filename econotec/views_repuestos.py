@@ -8,6 +8,7 @@ equipo una vez restado lo gastado en repuestos.
 """
 from datetime import date, timedelta
 from decimal import Decimal
+from html import escape
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
@@ -119,6 +120,7 @@ def _fila(salida):
         'ingreso': ingreso,
         'equipo': _equipo_texto(ingreso),
         'tecnico': _nombre(salida.tecnico_reparo),
+        'detalle': salida.detalle_repuestos or '',
         'valor': valor,
         'repuestos': repuestos,
         'resultado': valor - repuestos,
@@ -282,34 +284,36 @@ def admin_repuestos_equipos_pdf(request):
 
     historia = [
         Paragraph('Econotec — Egresos de producto con equipo', titulo),
-        Paragraph(
+        Paragraph(escape(
             f"{periodo}{' · ' + ' · '.join(extras) if extras else ''} · "
-            f'Generado el {generado} por {_nombre(request.user)}', sub,
-        ),
+            f'Generado el {generado} por {_nombre(request.user)}'
+        ), sub),
         Paragraph('DOCUMENTO INTERNO — SOLO ADMINISTRADOR. No entregar al cliente.', aviso),
         Spacer(1, 6 * mm),
     ]
 
-    cabecera = ['Fecha', 'Código', 'Cliente', 'Equipo', 'Técnico', 'Valor del equipo', 'Repuestos', 'Resultado']
+    cabecera = ['Fecha', 'Código', 'Cliente', 'Equipo', 'Técnico', 'Repuesto usado',
+                'Valor equipo', 'Repuestos', 'Resultado']
     datos = [cabecera]
     for f in filas:
         datos.append([
             f['salida'].fecha_salida.strftime('%d/%m/%Y'),
             f['ingreso'].codigo_equipo,
-            Paragraph(f['ingreso'].cliente.nombres or '—', celda),
-            Paragraph(f['equipo'] or '—', celda),
-            Paragraph(f['tecnico'], celda),
+            Paragraph(escape(f['ingreso'].cliente.nombres or '—'), celda),
+            Paragraph(escape(f['equipo'] or '—'), celda),
+            Paragraph(escape(f['tecnico']), celda),
+            Paragraph(escape(f['detalle']) or '—', celda),
             _dinero(f['valor']),
             _dinero(-f['repuestos']),
             _dinero(f['resultado']),
         ])
     if not filas:
-        datos.append(['Sin equipos con repuestos en este periodo.', '', '', '', '', '', '', ''])
+        datos.append(['Sin equipos con repuestos en este periodo.'] + [''] * 8)
     datos.append([
-        f"TOTAL ({totales['cantidad']} equipo{'s' if totales['cantidad'] != 1 else ''})", '', '', '', '',
+        f"TOTAL ({totales['cantidad']} equipo{'s' if totales['cantidad'] != 1 else ''})", '', '', '', '', '',
         _dinero(totales['valor']), _dinero(-totales['repuestos']), _dinero(totales['resultado']),
     ])
-    anchos = [22 * mm, 20 * mm, 48 * mm, 62 * mm, 38 * mm, 30 * mm, 25 * mm, 27 * mm]
+    anchos = [20 * mm, 17 * mm, 36 * mm, 44 * mm, 28 * mm, 52 * mm, 24 * mm, 22 * mm, 24 * mm]
     tabla = Table(datos, colWidths=anchos, repeatRows=1)
     estilo = [
         ('BACKGROUND', (0, 0), (-1, 0), naranja),
@@ -317,11 +321,11 @@ def admin_repuestos_equipos_pdf(request):
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('FONTSIZE', (0, 0), (-1, -1), 8),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('ALIGN', (5, 0), (-1, -1), 'RIGHT'),
+        ('ALIGN', (6, 0), (-1, -1), 'RIGHT'),
         ('GRID', (0, 0), (-1, -1), 0.4, colors.Color(0.8, 0.8, 0.8)),
         ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.Color(0.98, 0.96, 0.94)]),
-        ('TEXTCOLOR', (6, 1), (6, -1), rojo),
-        ('SPAN', (0, -1), (4, -1)),
+        ('TEXTCOLOR', (7, 1), (7, -1), rojo),
+        ('SPAN', (0, -1), (5, -1)),
         ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
         ('BACKGROUND', (0, -1), (-1, -1), colors.Color(1, 0.95, 0.89)),
         ('LINEABOVE', (0, -1), (-1, -1), 1.2, naranja),
@@ -329,7 +333,7 @@ def admin_repuestos_equipos_pdf(request):
     if not filas:
         estilo.append(('SPAN', (0, 1), (-1, 1)))
     for i, f in enumerate(filas, start=1):
-        estilo.append(('TEXTCOLOR', (7, i), (7, i), rojo if f['resultado'] < 0 else verde))
+        estilo.append(('TEXTCOLOR', (8, i), (8, i), rojo if f['resultado'] < 0 else verde))
     tabla.setStyle(TableStyle(estilo))
     historia.append(tabla)
 

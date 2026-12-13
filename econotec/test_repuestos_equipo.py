@@ -37,12 +37,13 @@ class RepuestosEquipoTests(TestCase):
             estado='en_reparacion', subestado_reparacion='en_reparacion',
         )
 
-    def crear_salida(self, costo, fecha=None, sede='guayaquil', valor='85.00', uso='si'):
+    def crear_salida(self, costo, fecha=None, sede='guayaquil', valor='85.00', uso='si', detalle='Cabezal Epson'):
         ingreso = self.crear_ingreso(sede=sede, valor=valor)
         return SalidaEquipo.objects.create(
             ingreso=ingreso, fecha_salida=fecha or date.today(), estado_reparacion='pendiente_retiro',
             tecnico_reparo=self.tecnico, registrado_por=self.tecnico,
             uso_repuestos=uso, costo_repuestos=Decimal(costo),
+            detalle_repuestos=detalle if uso == 'si' else '',
         )
 
     def datos(self, **extra):
@@ -83,6 +84,7 @@ class RepuestosEquipoTests(TestCase):
         self.assertContains(respuesta, '¿Has usado repuestos para reparar este equipo?')
         self.assertContains(respuesta, 'type="radio" name="uso_repuestos"', count=2)
         self.assertContains(respuesta, 'solo lo ve el administrador')
+        self.assertContains(respuesta, 'Nombre del repuesto o repuestos usados')
 
     def test_sin_responder_no_se_finaliza(self):
         ingreso = self.crear_ingreso()
@@ -94,32 +96,45 @@ class RepuestosEquipoTests(TestCase):
     def test_si_exige_el_valor(self):
         ingreso = self.crear_ingreso()
         for valor in ('', '0'):
-            respuesta = self.finalizar(ingreso, uso_repuestos='si', costo_repuestos=valor)
+            respuesta = self.finalizar(ingreso, uso_repuestos='si', detalle_repuestos='Cabezal', costo_repuestos=valor)
             self.assertContains(respuesta, 'Indica el valor total que gastaste en repuestos')
+        self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
+
+    def test_si_exige_el_nombre_del_repuesto(self):
+        ingreso = self.crear_ingreso()
+        for nombre in ('', '   '):
+            respuesta = self.finalizar(ingreso, uso_repuestos='si', detalle_repuestos=nombre, costo_repuestos='55')
+            self.assertContains(respuesta, 'Escribe el nombre del repuesto que usaste.')
         self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
 
     def test_si_guarda_el_valor_y_no_crea_egreso(self):
         ingreso = self.crear_ingreso()
-        respuesta = self.finalizar(ingreso, uso_repuestos='si', costo_repuestos='55.00')
+        respuesta = self.finalizar(
+            ingreso, uso_repuestos='si', detalle_repuestos='  Cabezal Epson L3150 ', costo_repuestos='55.00',
+        )
         salida = SalidaEquipo.objects.get(ingreso=ingreso)
         self.assertRedirects(respuesta, reverse('econotec:salida_listo_aviso', kwargs={'pk': salida.pk}),
                              fetch_redirect_response=False)
         self.assertEqual((salida.uso_repuestos, salida.costo_repuestos), ('si', Decimal('55.00')))
+        self.assertEqual(salida.detalle_repuestos, 'Cabezal Epson L3150')
         self.assertFalse(Egreso.objects.exists())
 
     def test_no_guarda_cero_aunque_venga_un_valor(self):
         ingreso = self.crear_ingreso()
-        self.finalizar(ingreso, uso_repuestos='no', costo_repuestos='40')
+        self.finalizar(ingreso, uso_repuestos='no', detalle_repuestos='Cabezal', costo_repuestos='40')
         salida = SalidaEquipo.objects.get(ingreso=ingreso)
         self.assertEqual((salida.uso_repuestos, salida.costo_repuestos), ('no', Decimal('0.00')))
+        self.assertEqual(salida.detalle_repuestos, '')
 
     def test_editar_finalizacion_cambia_los_repuestos(self):
         salida = self.crear_salida('20.00')
         url = reverse('econotec:salida_editar', kwargs={'pk': salida.pk})
-        self.assertContains(self.client.get(url), 'value="20.00"')
-        self.client.post(url, self.datos(uso_repuestos='si', costo_repuestos='35.50'))
+        pagina = self.client.get(url)
+        self.assertContains(pagina, 'value="20.00"')
+        self.assertContains(pagina, 'value="Cabezal Epson"')
+        self.client.post(url, self.datos(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='35.50'))
         salida.refresh_from_db()
-        self.assertEqual(salida.costo_repuestos, Decimal('35.50'))
+        self.assertEqual((salida.detalle_repuestos, salida.costo_repuestos), ('Rodillo', Decimal('35.50')))
 
     def test_hoja_del_cliente_no_muestra_los_repuestos(self):
         salida = self.crear_salida('55.00')
@@ -127,6 +142,7 @@ class RepuestosEquipoTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertNotContains(respuesta, 'epuesto')
         self.assertNotContains(respuesta, '55,00')
+        self.assertNotContains(respuesta, 'Cabezal Epson')
 
     # ── Apartado del administrador ───────────────────────────────────
     def test_solo_el_administrador_entra(self):
@@ -151,6 +167,7 @@ class RepuestosEquipoTests(TestCase):
         resultados = sorted(f['resultado'] for f in respuesta.context['filas'])
         self.assertEqual(resultados, [Decimal('-40.00'), Decimal('30.00')])
         self.assertContains(respuesta, 'Ver PDF exclusivo para mí')
+        self.assertContains(respuesta, 'Cabezal Epson')
         self.assertContains(respuesta, 'Resultado total por mes')
 
     def test_filtros_hoy_ayer_y_oficina(self):
@@ -179,7 +196,7 @@ class RepuestosEquipoTests(TestCase):
         self.assertEqual(respuesta.context['total_ano']['repuestos'], Decimal('55.00'))
 
     def test_pdf_del_periodo_y_de_un_equipo(self):
-        salida = self.crear_salida('55.00')
+        salida = self.crear_salida('55.00', detalle='Cabezal & tinta <negra>')
         self.client.force_login(self.admin)
         url = reverse('econotec:admin_repuestos_equipos_pdf')
         for consulta in ({}, {'salida': salida.pk}):

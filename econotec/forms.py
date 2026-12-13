@@ -1609,12 +1609,15 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
             'factura_realizada', 'factura_nombres',
             'factura_cedula', 'factura_correo',
             'aplica_retencion', 'valor_con_retencion',
-            'uso_repuestos', 'costo_repuestos',
+            'uso_repuestos', 'detalle_repuestos', 'costo_repuestos',
         ]
         widgets = {
             'fecha_salida': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
             'estado_reparacion': forms.Select(attrs={'class': 'form-input'}),
             'tecnico_reparo': forms.Select(attrs={'class': 'form-input'}),
+            'detalle_repuestos': forms.TextInput(attrs={
+                'class': 'form-input', 'maxlength': '200', 'placeholder': 'Ej.: Cabezal Epson L3150',
+            }),
             'costo_repuestos': forms.NumberInput(attrs={
                 'class': 'form-input', 'step': '0.01', 'min': '0.01',
                 'inputmode': 'decimal', 'placeholder': 'Ej.: 55.00',
@@ -2152,6 +2155,7 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         if not self.pedir_repuestos:
             # Sin la pregunta, la finalización no toca lo ya declarado.
             del self.fields['uso_repuestos']
+            del self.fields['detalle_repuestos']
             del self.fields['costo_repuestos']
             return
         campo = self.fields['uso_repuestos']
@@ -2160,6 +2164,8 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         campo.widget = forms.RadioSelect(choices=campo.choices)
         campo.label = '¿Has usado repuestos para reparar este equipo?'
         campo.error_messages['required'] = 'Indica si usaste repuestos para este equipo (Sí o No).'
+        self.fields['detalle_repuestos'].required = False
+        self.fields['detalle_repuestos'].label = 'Nombre del repuesto o repuestos usados'
         costo = self.fields['costo_repuestos']
         costo.required = False
         costo.label = 'Valor total gastado en repuestos (USD)'
@@ -2171,7 +2177,12 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
             return
         if cleaned.get('uso_repuestos') != 'si':
             cleaned['costo_repuestos'] = Decimal('0.00')
+            cleaned['detalle_repuestos'] = ''
             return
+        detalle = (cleaned.get('detalle_repuestos') or '').strip()
+        cleaned['detalle_repuestos'] = detalle
+        if not detalle and 'detalle_repuestos' not in self.errors:
+            self.add_error('detalle_repuestos', 'Escribe el nombre del repuesto que usaste.')
         costo = cleaned.get('costo_repuestos')
         if (costo is None or costo <= 0) and 'costo_repuestos' not in self.errors:
             self.add_error(

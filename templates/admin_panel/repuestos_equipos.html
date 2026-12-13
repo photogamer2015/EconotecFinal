@@ -186,6 +186,7 @@
                     <th>Equipo</th>
                     <th>Cliente</th>
                     <th>Técnico</th>
+                    <th>Repuesto usado</th>
                     <th class="num">Valor del equipo</th>
                     <th class="num">Repuestos</th>
                     <th class="num">Resultado</th>
@@ -204,19 +205,20 @@
                     </td>
                     <td data-label="Cliente">{{ f.ingreso.cliente.nombres }}</td>
                     <td data-label="Técnico">{{ f.tecnico }}</td>
+                    <td data-label="Repuesto usado">{{ f.detalle|default:"—" }}</td>
                     <td data-label="Valor del equipo" class="num">{{ f.valor|dinero_signo }}</td>
                     <td data-label="Repuestos" class="num gasto">-{{ f.repuestos|dinero_signo }}</td>
                     <td data-label="Resultado" class="num {% if f.resultado < 0 %}neg{% else %}pos{% endif %}">{% if f.resultado < 0 %}-{{ f.resultado|cut:"-"|dinero_signo }}{% else %}{{ f.resultado|dinero_signo }}{% endif %}</td>
                     <td data-label="PDF"><a class="rep-pdf" href="{% url 'econotec:admin_repuestos_equipos_pdf' %}?salida={{ f.salida.pk }}" target="_blank" rel="noopener">📄 PDF</a></td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="rep-vacio">No hay equipos con repuestos en {{ texto_periodo }}.</td></tr>
+                <tr><td colspan="9" class="rep-vacio">No hay equipos con repuestos en {{ texto_periodo }}.</td></tr>
                 {% endfor %}
             </tbody>
             {% if filas %}
             <tfoot>
                 <tr>
-                    <td colspan="4" data-label="Total">{{ totales.cantidad }} equipo{{ totales.cantidad|pluralize }}</td>
+                    <td colspan="5" data-label="Total">{{ totales.cantidad }} equipo{{ totales.cantidad|pluralize }}</td>
                     <td class="num" data-label="Valor del equipo">{{ totales.valor|dinero_signo }}</td>
                     <td class="num gasto" data-label="Repuestos">-{{ totales.repuestos|dinero_signo }}</td>
                     <td class="num {% if totales.resultado < 0 %}neg{% else %}pos{% endif %}" data-label="Resultado">{% if totales.resultado < 0 %}-{{ totales.resultado|cut:"-"|dinero_signo }}{% else %}{{ totales.resultado|dinero_signo }}{% endif %}</td>
