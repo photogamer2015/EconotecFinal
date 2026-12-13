@@ -9,6 +9,7 @@ from django.contrib.auth.models import Group
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
+from .forms import MENSAJE_REPUESTOS_BLOQUEADOS
 from .models import (
     Abono, CategoriaEgreso, Cliente, Egreso, IngresoEquipo, InventarioItem, NotificacionCambioAdmin,
     SalidaEquipo, VentaInventarioItem,
@@ -856,51 +857,61 @@ class EgresoSeguimientoTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.context['form_egreso'].errors
 
-    def test_repuesto_para_un_equipo(self):
-        codigo = self.equipo.codigo_equipo
-
-        response = self.registrar(
-            categoria=self.repuestos.pk, repuesto_alcance='equipo',
-            repuesto_sede='guayaquil', repuesto_numero=self.equipo.numero_equipo,
+    def egreso_de_repuesto(self, **extra):
+        """Egreso de repuestos registrado antes del bloqueo."""
+        datos = dict(
+            fecha=MIERCOLES, categoria=self.repuestos, concepto='Pantalla', monto=Decimal('40.00'),
+            metodo='efectivo', sede='guayaquil', asesora=self.asesora, ingreso_repuesto=self.equipo,
         )
+        datos.update(extra)
+        return Egreso.objects.create(**datos)
 
-        self.assertEqual(response.status_code, 302)
-        egreso = Egreso.objects.get()
-        self.assertEqual(egreso.ingreso_repuesto, self.equipo)
-        self.assertEqual(egreso.detalle_categoria, f'Repuesto para {codigo} · María Loor')
-        aviso = NotificacionCambioAdmin.objects.get()
-        self.assertEqual(aviso.ingreso, self.equipo)
-        self.assertEqual(aviso.codigo, codigo)
-        self.assertIn(f'(Repuesto para {codigo} · María Loor)', aviso.mensaje)
-        self.assertIn('Pago: Efectivo.', aviso.mensaje)
+    def test_repuestos_ya_no_se_registran_aqui(self):
+        for alcance in ('equipo', 'general'):
+            with self.subTest(alcance=alcance):
+                errores = self.errores(
+                    categoria=self.repuestos.pk, repuesto_alcance=alcance,
+                    repuesto_sede='guayaquil', repuesto_numero=self.equipo.numero_equipo,
+                )
+                self.assertEqual(errores['categoria'], [MENSAJE_REPUESTOS_BLOQUEADOS])
+        self.assertFalse(Egreso.objects.exists())
+        self.assertFalse(NotificacionCambioAdmin.objects.exists())
+
+    def test_la_hoja_avisa_que_repuestos_esta_bloqueado(self):
         response = self.ver(semana=MIERCOLES.isoformat())
-        self.assertContains(response, f'Repuesto para {codigo} · María Loor')
+        self.assertContains(response, '🔒 Repuestos (se registra en Equipo finalizado)')
+        self.assertContains(response, 'Repuesto ya no se registra aquí')
+        self.assertContains(
+            response, f'id="sp-egreso-repuesto-bloqueado" data-categorias="{self.repuestos.pk}"',
+        )
+        self.assertContains(response, 'id="sp-egreso-repuesto" data-categorias=""')
 
-    def test_repuesto_valida_el_equipo(self):
-        datos = {'categoria': self.repuestos.pk}
+    def test_un_egreso_de_otra_categoria_no_puede_pasar_a_repuestos(self):
+        egreso = Egreso.objects.create(
+            fecha=MIERCOLES, categoria=self.categoria, concepto='Cable', monto=Decimal('10.00'),
+            metodo='efectivo', sede='guayaquil', asesora=self.asesora,
+        )
+        errores = self.errores(
+            url=self.url(semana=MIERCOLES.isoformat(), editar=egreso.pk),
+            categoria=self.repuestos.pk, repuesto_alcance='general',
+        )
+        self.assertEqual(errores['categoria'], [MENSAJE_REPUESTOS_BLOQUEADOS])
+        egreso.refresh_from_db()
+        self.assertEqual(egreso.categoria, self.categoria)
+
+    def test_egreso_de_repuesto_ya_registrado_se_puede_editar(self):
+        egreso = self.egreso_de_repuesto()
+        url = self.url(semana=MIERCOLES.isoformat(), editar=egreso.pk)
+        datos = {'url': url, 'categoria': self.repuestos.pk}
         self.assertIn('Indica si el repuesto es para un equipo o general.', self.errores(**datos)['repuesto_alcance'])
-        errores = self.errores(repuesto_alcance='equipo', **datos)
-        self.assertIn('Elige la sede del equipo.', errores['repuesto_sede'])
-        self.assertIn('Escribe el número del equipo.', errores['repuesto_numero'])
         errores = self.errores(repuesto_alcance='equipo', repuesto_sede='guayaquil', repuesto_numero='999999', **datos)
         self.assertIn('No existe el equipo G999999 en el sistema.', errores['repuesto_numero'])
-        # El número es de la sede elegida: en Quito ese equipo no existe.
-        errores = self.errores(
-            repuesto_alcance='equipo', repuesto_sede='quito', repuesto_numero=self.equipo.numero_equipo, **datos,
-        )
-        self.assertIn(f'No existe el equipo U{self.equipo.numero_equipo} en el sistema.', errores['repuesto_numero'])
-        self.assertFalse(Egreso.objects.exists())
 
-    def test_repuesto_general(self):
-        self.registrar(
-            categoria=self.repuestos.pk, repuesto_alcance='general',
-            repuesto_sede='guayaquil', repuesto_numero=self.equipo.numero_equipo,
-        )
+        response = self.registrar(repuesto_alcance='general', concepto='Pantalla nueva', **datos)
 
-        egreso = Egreso.objects.get()
-        self.assertIsNone(egreso.ingreso_repuesto)
-        self.assertEqual(egreso.detalle_categoria, 'Repuesto general')
-        self.assertEqual(NotificacionCambioAdmin.objects.get().codigo, 'Egreso')
+        self.assertEqual(response.status_code, 302)
+        egreso.refresh_from_db()
+        self.assertEqual((egreso.concepto, egreso.detalle_categoria), ('Pantalla nueva', 'Repuesto general'))
 
     def test_compra_de_equipo(self):
         self.assertIn('Elige qué equipo vas a comprar.', self.errores(categoria=self.compra.pk)['compra_tipo_equipo'])
@@ -982,10 +993,7 @@ class EgresoSeguimientoTests(TestCase):
         self.assertEqual(self.client.get(url, {'sede': 'guayaquil', 'numero': '1'}).status_code, 302)
 
     def test_detalle_en_egresos_del_admin(self):
-        self.registrar(
-            categoria=self.repuestos.pk, repuesto_alcance='equipo', repuesto_sede='guayaquil',
-            repuesto_numero=self.equipo.numero_equipo, metodo='transferencia', banco='pichincha',
-        )
+        self.egreso_de_repuesto(metodo='transferencia', banco='pichincha')
 
         response = self.client.get(reverse('econotec:admin_egresos_lista'))
 
@@ -1039,8 +1047,7 @@ class EgresoSeguimientoTests(TestCase):
 
         antes = foto()
         response = self.registrar(
-            monto='40.00', categoria=self.repuestos.pk, repuesto_alcance='equipo',
-            repuesto_sede='guayaquil', repuesto_numero=self.equipo.numero_equipo,
+            monto='40.00', categoria=self.compra.pk, compra_tipo_equipo='laptop',
             metodo='mixto', monto_1='25.00', metodo_1='efectivo', monto_2='15.00', metodo_2='transferencia',
             banco_2='pichincha',
         )

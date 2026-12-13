@@ -2387,6 +2387,21 @@ class SalidaEquipo(RetencionFactura):
         verbose_name='Último aviso de factura a la asesora',
     )
 
+    # ── Repuestos usados (solo lo ve el administrador) ───
+    # El técnico declara al finalizar si gastó en repuestos para dejar el
+    # equipo operativo. No sale en el PDF del cliente ni toca caja ni Egresos:
+    # se muestra en «Egresos de producto con equipo» del Registro Administrativo.
+    # Vacío = finalización anterior a esta pregunta (o hecha por otra vía).
+    uso_repuestos = models.CharField(
+        max_length=2, choices=SI_NO, blank=True, default='',
+        verbose_name='¿Se usaron repuestos?',
+    )
+    costo_repuestos = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='Gasto en repuestos (USD)',
+        help_text='Valor total gastado en repuestos para dejar el equipo operativo.',
+    )
+
     # ── Conformidad del cliente ──────────────────────────
     cliente_recibe_conforme = models.CharField(
         max_length=2, choices=SI_NO, default='si',

@@ -40,6 +40,7 @@ from .models import (
     AvisoPanel, BitacoraTecnico, HorarioTecnico, InventarioItem,
     NotificacionCambioAdmin, SEDES_EQUIPOS, VentaInventarioItem,
 )
+from .views_repuestos import repuestos_mes
 from .pagination import paginar_resultados
 from .avisos_cambios import avisar_cambio
 from .gamificacion import PUNTOS_EQUIPO_REACONDICIONADO
@@ -566,6 +567,7 @@ def admin_dashboard(request):
     dinero_in = _ingresos_dinero_mes(year, month)
     egresos_total = _egresos_mes(year, month)
     utilidad = dinero_in['total'] - egresos_total
+    repuestos_equipos = repuestos_mes(year, month)
 
     # Equipos del mes
     equipos_ingresados = IngresoEquipo.objects.filter(
@@ -773,6 +775,7 @@ def admin_dashboard(request):
         'avisos_fuera_laboral_hoy': avisos_fuera_laboral_hoy,
         'dinero_in': dinero_in,
         'egresos_total': egresos_total,
+        'repuestos_equipos': repuestos_equipos,
         'utilidad': utilidad,
         'equipos_ingresados': equipos_ingresados,
         'equipos_entregados': equipos_entregados,

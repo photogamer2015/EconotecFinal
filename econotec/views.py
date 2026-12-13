@@ -4816,7 +4816,7 @@ def salida_registrar(request, ingreso_pk):
 
     if request.method == 'POST':
         salida_inst = SalidaEquipo(ingreso=ingreso)
-        form = SalidaEquipoForm(request.POST, instance=salida_inst, estados_domicilio=True, pedir_asesora_factura=True)
+        form = SalidaEquipoForm(request.POST, instance=salida_inst, estados_domicilio=True, pedir_asesora_factura=True, pedir_repuestos=True)
         if form.is_valid():
             salida = form.save(commit=False)
             salida.registrado_por = request.user
@@ -4852,7 +4852,7 @@ def salida_registrar(request, ingreso_pk):
             estado_salida_inicial = 'revision:cliente_no_acepta'
         metodo_salida_inicial = 'cortesia' if ingreso.estado == 'cortesia' else 'efectivo'
         salida_inst = SalidaEquipo(ingreso=ingreso)
-        form = SalidaEquipoForm(instance=salida_inst, estados_domicilio=True, pedir_asesora_factura=True, initial={
+        form = SalidaEquipoForm(instance=salida_inst, estados_domicilio=True, pedir_asesora_factura=True, pedir_repuestos=True, initial={
             'fecha_salida': date.today(),
             'estado_reparacion': estado_salida_inicial,
             'metodo_pago_final': metodo_salida_inicial,
@@ -4880,7 +4880,7 @@ def salida_editar(request, pk):
         subestado_revision_anterior = salida.subestado_revision
         tecnico_anterior = salida.tecnico_reparo_id
         valor_anterior = salida.valor_final_cobrado
-        form = SalidaEquipoForm(request.POST, instance=salida, estados_domicilio=True, pedir_asesora_factura=True)
+        form = SalidaEquipoForm(request.POST, instance=salida, estados_domicilio=True, pedir_asesora_factura=True, pedir_repuestos=True)
         if form.is_valid():
             salida = form.save()
             _sincronizar_notificacion_asesora(form, salida, request.user)
@@ -4907,7 +4907,7 @@ def salida_editar(request, pk):
             request.session['confirmar_ubicacion_salida_id'] = salida.pk
             return redirect('econotec:salida_listo_aviso', pk=salida.pk)
     else:
-        form = SalidaEquipoForm(instance=salida, estados_domicilio=True, pedir_asesora_factura=True)
+        form = SalidaEquipoForm(instance=salida, estados_domicilio=True, pedir_asesora_factura=True, pedir_repuestos=True)
     return render(request, 'salidas/form.html', {
         'form': form,
         'ingreso': salida.ingreso,

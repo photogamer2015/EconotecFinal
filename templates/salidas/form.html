@@ -745,6 +745,64 @@
         </div>
     </div>
 
+    {% if 'uso_repuestos' in form.fields %}
+    <div class="form-section repuestos-seccion" id="seccion-repuestos">
+        <h3>🔩 Repuestos usados</h3>
+        <fieldset class="repuestos-pregunta">
+            <legend class="form-label">{{ form.uso_repuestos.label }} *</legend>
+            <div class="repuestos-opciones">
+                {% for opcion in form.uso_repuestos %}
+                <label class="repuestos-opcion">{{ opcion.tag }} <span>{{ opcion.choice_label }}</span></label>
+                {% endfor %}
+            </div>
+            {{ form.uso_repuestos.errors }}
+        </fieldset>
+        <div id="repuestos-valor" class="repuestos-valor"{% if form.uso_repuestos.value != 'si' %} hidden{% endif %}>
+            <label class="form-label" for="{{ form.costo_repuestos.id_for_label }}">Indica el valor total que has gastado en repuestos para que este equipo quede operativo (USD) *</label>
+            {{ form.costo_repuestos }}
+            {{ form.costo_repuestos.errors }}
+            <small>Ej.: un cabezal de impresora de $55. Pon la suma de todos los repuestos de este equipo.</small>
+        </div>
+        <small class="repuestos-privado">🔒 Este valor solo lo ve el administrador. No sale en el PDF ni en la hoja del cliente.</small>
+    </div>
+    <style>
+        .repuestos-seccion { border: 1px solid rgba(249, 118, 24, 0.35); border-radius: 10px; padding: 14px; }
+        .repuestos-pregunta { border: 0; margin: 0; padding: 0; min-width: 0; }
+        .repuestos-opciones { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+        .repuestos-opcion {
+            display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+            padding: 10px 18px; border-radius: 10px; border: 1px solid var(--border-color, #ddd);
+            background: var(--card-bg); font-weight: 700;
+        }
+        .repuestos-opcion:has(input:checked) { border-color: var(--primary); background: var(--hover-bg); }
+        .repuestos-valor { margin-top: 14px; }
+        .repuestos-valor small, .repuestos-privado { display: block; margin-top: 6px; color: var(--text-muted); font-size: 11px; line-height: 1.4; }
+        .repuestos-privado { margin-top: 10px; font-weight: 700; }
+    </style>
+    <script>
+        (function () {
+            const radios = document.querySelectorAll('input[name="{{ form.uso_repuestos.html_name }}"]');
+            const bloque = document.getElementById('repuestos-valor');
+            const valor = document.getElementById('{{ form.costo_repuestos.id_for_label }}');
+            function actualizar() {
+                const elegido = document.querySelector('input[name="{{ form.uso_repuestos.html_name }}"]:checked');
+                const usaRepuestos = !!elegido && elegido.value === 'si';
+                bloque.hidden = !usaRepuestos;
+                valor.disabled = !usaRepuestos;
+                valor.required = usaRepuestos;
+            }
+            radios.forEach(function (radio) {
+                radio.required = true;
+                radio.addEventListener('change', function () {
+                    actualizar();
+                    if (radio.checked && radio.value === 'si') valor.focus();
+                });
+            });
+            actualizar();
+        })();
+    </script>
+    {% endif %}
+
     <div class="actions-bar">
         <a href="{% url 'econotec:ingreso_detalle' pk=ingreso.pk %}" class="btn btn-secondary">Cancelar</a>
         <button type="submit" id="btn-registrar" class="btn btn-primary">
