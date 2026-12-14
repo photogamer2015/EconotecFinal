@@ -2899,7 +2899,9 @@ _METODOS_PARTE = [('', '— Método —')] + [m for m in Egreso.METODOS_PAGO if 
 
 MENSAJE_REPUESTOS_BLOQUEADOS = (
     'Los repuestos ya no se registran aquí. El técnico registra lo que gastó en repuestos '
-    'directamente al finalizar el equipo (formulario de Equipo finalizado).'
+    'directamente al finalizar el equipo (formulario de Equipo finalizado). '
+    'Si el repuesto no es de ningún equipo (tinta, almohadillas, etc.), elige la categoría '
+    '«Repuestos sin equipo».'
 )
 
 
