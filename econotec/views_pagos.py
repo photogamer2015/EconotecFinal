@@ -22,7 +22,7 @@ from .avisos_cambios import avisar_cambio, avisar_egreso
 from .bitacora import registrar_bitacora
 from .emails import enviar_correo_abono_seguro
 from .forms import AbonoForm, EgresoSeguimientoForm, ValorAcordadoPagoForm
-from .models import SEDES_EQUIPOS, Abono, Egreso, IngresoEquipo
+from .models import SEDES_EQUIPOS, Abono, Egreso, IngresoEquipo, SalidaEquipo
 from .pagination import paginar_resultados
 from . import salida_asesora
 from .permisos import (
@@ -523,6 +523,9 @@ def seguimiento_pago(request):
         lunes, recaudado=hoja['total'] if tipo == TOTAL and not sede and not forma_pago else None,
     )
     caja['disponible_texto'] = _dinero(caja['disponible'])
+    # Repuestos para equipos de la semana: de caja y los que declaró el técnico.
+    from .repuestos_equipo import repuestos_semana
+    repuestos = repuestos_semana(lunes, fin_semana(lunes))
     # Egresos y total neto de la semana con los filtros de la hoja (solo en el total).
     neto = egresos_y_neto(lunes, hoja['total'], sede, forma_pago) if tipo == TOTAL else None
     if neto:
@@ -580,6 +583,7 @@ def seguimiento_pago(request):
         'pestanas': pestanas,
         'meses_pestanas': meses,
         'caja': caja,
+        'repuestos': repuestos,
         'neto': neto,
         'form_egreso': form_egreso,
         # Si el egreso tuvo errores, el formulario se abre solo para corregirlos.
@@ -737,7 +741,14 @@ def seguimiento_pago_excel(request):
 
 @seguimiento_pago_requerido
 def seguimiento_pago_equipo(request):
-    """Equipo de ?sede=guayaquil|quito&numero=N, para confirmar el de un repuesto."""
+    """Equipo de ?sede=guayaquil|quito&numero=N, para confirmar el de un repuesto.
+
+    Trae también los repuestos que ya tiene ese equipo: los registrados por
+    caja (sin el egreso ?excluir= que se está editando) y el que declaró el
+    técnico al finalizar, para que no se registre el mismo dos veces.
+    """
+    from .repuestos_equipo import repuesto_tecnico, repuestos_caja
+
     sede = (request.GET.get('sede') or '').strip()
     numero = (request.GET.get('numero') or '').strip()
     if sede not in SEDES_EQUIPOS or not numero.isdigit():
@@ -748,11 +759,35 @@ def seguimiento_pago_equipo(request):
     )
     if ingreso is None:
         return JsonResponse({'existe': False})
+    excluir = (request.GET.get('excluir') or '').strip()
+    caja = repuestos_caja(ingreso, excluir=int(excluir) if excluir.isdigit() else None)
+    salida = SalidaEquipo.objects.filter(ingreso=ingreso).select_related('tecnico_reparo').first()
+    tecnico = repuesto_tecnico(salida)
+
+    def nombre(user):
+        return (user.get_full_name() or user.username) if user else '—'
+
     return JsonResponse({
         'existe': True,
         'codigo': ingreso.codigo_equipo,
         'cliente': ingreso.cliente.nombres,
         'equipo': ' '.join(filter(None, [ingreso.tipo_equipo_display, ingreso.marca, ingreso.modelo_serie])),
+        'finalizado': salida is not None,
+        'caja': [
+            {
+                'concepto': e.concepto,
+                'monto_texto': _dinero(e.monto),
+                'fecha': f'{e.fecha:%d/%m/%Y}',
+                'asesora': nombre(e.asesora or e.registrado_por),
+            }
+            for e in caja
+        ],
+        'tecnico': {
+            'detalle': tecnico['detalle'],
+            'costo_texto': _dinero(tecnico['costo']),
+            'tecnico': tecnico['tecnico'],
+            'fecha': f"{tecnico['fecha']:%d/%m/%Y}",
+        } if tecnico else None,
     })
 
 

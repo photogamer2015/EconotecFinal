@@ -1,10 +1,13 @@
 """
-Egresos de producto con equipo: lo que el técnico gastó en repuestos para
-dejar cada equipo operativo (se declara al finalizar el equipo).
+Egresos de producto con equipo: lo que se gastó en repuestos para dejar cada
+equipo operativo, de las dos vías (ver repuestos_equipo.py):
 
-Solo lo ve el administrador. No sale en el PDF del cliente ni toca caja,
-arqueo ni el módulo de Egresos: es un control aparte de cuánto deja cada
-equipo una vez restado lo gastado en repuestos.
+- Caja: egresos «Repuestos» para el equipo registrados en Seguimiento de pago
+  (ya restan en caja y Egresos; aquí solo se muestran).
+- Técnico: el otro repuesto que declaró al finalizar el equipo (no sale de caja).
+
+Solo lo ve el administrador. No sale en el PDF del cliente: es un control de
+cuánto deja cada equipo una vez restado lo gastado en repuestos.
 """
 from datetime import date, timedelta
 from decimal import Decimal
@@ -12,13 +15,14 @@ from html import escape
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Sum
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
 from .models import SEDES, SEDES_EQUIPOS, SalidaEquipo
 from .permisos import admin_requerido
+from .repuestos_equipo import caja_por_ingreso, costo_tecnico, total as total_egresos
 
 CERO = Decimal('0.00')
 
@@ -88,8 +92,21 @@ def _filtros(request):
     }
 
 
+def _con_repuestos():
+    """Equipos finalizados con repuestos: los que declaró el técnico o los de caja.
+    Con caja cuenta aunque el técnico haya marcado «No»."""
+    ids = (
+        SalidaEquipo.objects.filter(
+            Q(uso_repuestos='si')
+            | Q(ingreso__egresos_repuesto__categoria__nombre__iexact='repuestos')
+        )
+        .values('pk')
+    )
+    return SalidaEquipo.objects.filter(pk__in=ids)
+
+
 def _base(filtros):
-    qs = SalidaEquipo.objects.filter(uso_repuestos='si')
+    qs = _con_repuestos()
     if filtros['sede']:
         qs = qs.filter(ingreso__sede=filtros['sede'])
     if filtros['tecnico']:
@@ -111,26 +128,52 @@ def _nombre(user):
     return user.get_full_name() or user.username
 
 
-def _fila(salida):
+def _detalle_texto(caja, salida):
+    """«Caja: Cabezal ($55,00) · Técnico: Rodillo ($10,00)», para el PDF."""
+    partes = [f'Caja: {e.concepto} ({_dinero(e.monto)})' for e in caja]
+    if costo_tecnico(salida) > 0:
+        partes.append(f'Técnico: {salida.detalle_repuestos or "Repuesto"} ({_dinero(salida.costo_repuestos)})')
+    return ' · '.join(partes)
+
+
+def _fila(salida, caja):
     ingreso = salida.ingreso
     valor = ingreso.valor_efectivo_a_cobrar
-    repuestos = salida.costo_repuestos or CERO
+    repuestos_caja = total_egresos(caja)
+    repuestos_tecnico = costo_tecnico(salida)
+    repuestos = repuestos_caja + repuestos_tecnico
     return {
         'salida': salida,
         'ingreso': ingreso,
         'equipo': _equipo_texto(ingreso),
         'tecnico': _nombre(salida.tecnico_reparo),
-        'detalle': salida.detalle_repuestos or '',
+        'detalle': salida.detalle_repuestos if repuestos_tecnico > 0 else '',
+        'detalle_texto': _detalle_texto(caja, salida),
+        'caja': caja,
+        'repuestos_caja': repuestos_caja,
+        'repuestos_tecnico': repuestos_tecnico,
+        # El técnico marcó «No» pero caja registró repuestos para el equipo.
+        'tecnico_dijo_no': bool(caja) and salida.uso_repuestos == 'no',
         'valor': valor,
         'repuestos': repuestos,
         'resultado': valor - repuestos,
     }
 
 
+def _filas_de(salidas):
+    salidas = list(salidas)
+    caja = caja_por_ingreso(s.ingreso_id for s in salidas)
+    return [_fila(s, caja.get(s.ingreso_id, [])) for s in salidas]
+
+
 def _totales(filas):
     valor = sum((f['valor'] for f in filas), CERO)
     repuestos = sum((f['repuestos'] for f in filas), CERO)
-    return {'cantidad': len(filas), 'valor': valor, 'repuestos': repuestos, 'resultado': valor - repuestos}
+    return {
+        'cantidad': len(filas), 'valor': valor, 'repuestos': repuestos, 'resultado': valor - repuestos,
+        'caja': sum((f['repuestos_caja'] for f in filas), CERO),
+        'tecnico': sum((f['repuestos_tecnico'] for f in filas), CERO),
+    }
 
 
 def _filas(filtros):
@@ -139,7 +182,7 @@ def _filas(filtros):
         qs = qs.filter(pk=filtros['salida'])
     else:
         qs = qs.filter(fecha_salida__range=(filtros['desde'], filtros['hasta']))
-    return [_fila(s) for s in qs.order_by('-fecha_salida', '-creado')]
+    return _filas_de(qs.order_by('-fecha_salida', '-creado'))
 
 
 def _resumen_mensual(filtros, year):
@@ -153,11 +196,11 @@ def _resumen_mensual(filtros, year):
         .filter(fecha_salida__year=year)
         .select_related('ingreso')
     )
-    for salida in qs:
-        mes = meses[salida.fecha_salida.month]
+    for fila in _filas_de(qs):
+        mes = meses[fila['salida'].fecha_salida.month]
         mes['cantidad'] += 1
-        mes['valor'] += salida.ingreso.valor_efectivo_a_cobrar
-        mes['repuestos'] += salida.costo_repuestos or CERO
+        mes['valor'] += fila['valor']
+        mes['repuestos'] += fila['repuestos']
     filas = []
     for mes in meses.values():
         mes['resultado'] = mes['valor'] - mes['repuestos']
@@ -172,11 +215,11 @@ def _resumen_mensual(filtros, year):
 
 
 def repuestos_mes(year, month):
-    """Gasto en repuestos y número de equipos del mes (para el Registro Administrativo)."""
-    datos = SalidaEquipo.objects.filter(
-        uso_repuestos='si', fecha_salida__year=year, fecha_salida__month=month,
-    ).aggregate(total=Sum('costo_repuestos'), cantidad=Count('pk'))
-    return {'total': datos['total'] or CERO, 'cantidad': datos['cantidad']}
+    """Gasto en repuestos (caja + técnico) y número de equipos del mes (para el Registro Administrativo)."""
+    filas = _filas_de(
+        _con_repuestos().filter(fecha_salida__year=year, fecha_salida__month=month).select_related('ingreso')
+    )
+    return {'total': sum((f['repuestos'] for f in filas), CERO), 'cantidad': len(filas)}
 
 
 def _texto_periodo(filtros):
@@ -189,7 +232,7 @@ def _texto_periodo(filtros):
 
 def _tecnicos():
     ids = (
-        SalidaEquipo.objects.filter(uso_repuestos='si')
+        _con_repuestos()
         .exclude(tecnico_reparo__isnull=True)
         .values_list('tecnico_reparo_id', flat=True)
         .distinct()
@@ -200,7 +243,7 @@ def _tecnicos():
 def _anos():
     anos = {timezone.localdate().year}
     anos.update(
-        d.year for d in SalidaEquipo.objects.filter(uso_repuestos='si').dates('fecha_salida', 'year')
+        d.year for d in _con_repuestos().dates('fecha_salida', 'year')
     )
     return sorted(anos, reverse=True)
 
@@ -292,7 +335,7 @@ def admin_repuestos_equipos_pdf(request):
         Spacer(1, 6 * mm),
     ]
 
-    cabecera = ['Fecha', 'Código', 'Cliente', 'Equipo', 'Técnico', 'Repuesto usado',
+    cabecera = ['Fecha', 'Código', 'Cliente', 'Equipo', 'Técnico', 'Repuestos (caja / técnico)',
                 'Valor equipo', 'Repuestos', 'Resultado']
     datos = [cabecera]
     for f in filas:
@@ -302,7 +345,7 @@ def admin_repuestos_equipos_pdf(request):
             Paragraph(escape(f['ingreso'].cliente.nombres or '—'), celda),
             Paragraph(escape(f['equipo'] or '—'), celda),
             Paragraph(escape(f['tecnico']), celda),
-            Paragraph(escape(f['detalle']) or '—', celda),
+            Paragraph(escape(f['detalle_texto']) or '—', celda),
             _dinero(f['valor']),
             _dinero(-f['repuestos']),
             _dinero(f['resultado']),
