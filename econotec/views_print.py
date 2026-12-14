@@ -88,6 +88,8 @@ def salida_imprimir(request, pk):
         'cliente': salida.ingreso.cliente,
         'mensaje_estado_salida': _mensaje_estado_salida(salida),
         'estado_finalizado': _estado_finalizado_salida(salida),
+        # Mismo criterio que el aviso «Su equipo salió de la oficina el …».
+        'salio_de_oficina': salida.cliente_ya_retiro or salida.estado_reparacion == 'retirado',
         'pagos_detallados': _pagos_detallados_salida(salida),
     })
 
