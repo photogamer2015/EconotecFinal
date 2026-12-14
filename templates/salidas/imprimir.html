@@ -353,42 +353,42 @@
     <!-- RESULTADO FINAL DEL EQUIPO -->
     <div class="section-header">RESULTADO FINAL DEL EQUIPO</div>
     <div class="estado-grid">
-        {% if salida.estado_reparacion == 'cortesia' %}
+        {% if estado_finalizado == 'cortesia' %}
         <div class="checkbox-item-l activo">
             <span class="check-box">X</span>
             EQUIPO DE CORTESÍA FINALIZADO
         </div>
         {% else %}
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'pendiente_retiro' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'pendiente_retiro' %}X{% endif %}</span>
+        <div class="checkbox-item-l {% if estado_finalizado == 'pendiente_retiro' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'pendiente_retiro' %}X{% endif %}</span>
             ⏳ REPARADO — PENDIENTE DE RETIRO
         </div>
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'retirado' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'retirado' %}X{% endif %}</span>
+        <div class="checkbox-item-l {% if estado_finalizado == 'retirado' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'retirado' %}X{% endif %}</span>
             ✅ SALIÓ DE LA OFICINA
         </div>
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'revision' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'revision' %}X{% endif %}</span>
-            🔎 REVISIÓN{% if salida.estado_reparacion == 'revision' and salida.subestado_revision %} — {{ salida.subestado_revision_texto|upper }}{% endif %}
+        <div class="checkbox-item-l {% if estado_finalizado == 'revision' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'revision' %}X{% endif %}</span>
+            🔎 REVISIÓN{% if estado_finalizado == 'revision' and salida.subestado_revision %} — {{ salida.subestado_revision_texto|upper }}{% endif %}
         </div>
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'reparado_parcial' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'reparado_parcial' %}X{% endif %}</span>
+        <div class="checkbox-item-l {% if estado_finalizado == 'reparado_parcial' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'reparado_parcial' %}X{% endif %}</span>
             ⚠️ REPARADO PARCIALMENTE
         </div>
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'no_reparable' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'no_reparable' %}X{% endif %}</span>
+        <div class="checkbox-item-l {% if estado_finalizado == 'no_reparable' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'no_reparable' %}X{% endif %}</span>
             ❌ NO SE PUDO REPARAR
         </div>
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'cliente_no_acepta' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'cliente_no_acepta' %}X{% endif %}</span>
+        <div class="checkbox-item-l {% if estado_finalizado == 'cliente_no_acepta' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'cliente_no_acepta' %}X{% endif %}</span>
             🚫 CLIENTE NO QUISO REPARAR
         </div>
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'garantia' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'garantia' %}X{% endif %}</span>
+        <div class="checkbox-item-l {% if estado_finalizado == 'garantia' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'garantia' %}X{% endif %}</span>
             🛡 GARANTÍA FINALIZADA
         </div>
-        <div class="checkbox-item-l {% if salida.estado_reparacion == 'garantia_fallos_adicionales' %}activo{% endif %}">
-            <span class="check-box">{% if salida.estado_reparacion == 'garantia_fallos_adicionales' %}X{% endif %}</span>
+        <div class="checkbox-item-l {% if estado_finalizado == 'garantia_fallos_adicionales' %}activo{% endif %}">
+            <span class="check-box">{% if estado_finalizado == 'garantia_fallos_adicionales' %}X{% endif %}</span>
             🛡 GARANTÍA FINALIZADA + FALLOS ADICIONALES
         </div>
         {% endif %}
