@@ -1992,8 +1992,14 @@ def generar_salida_pdf_bytes(salida):
                        ingreso.problema_reportado, max_w=500, lines=2, tema=tema)
     y -= 4
 
-    c.setStrokeColor(principal)
-    c.setFillColorRGB(*tema['fondo'])
+    # Cuando el equipo ya salió de la oficina, el aviso con la fecha de salida
+    # se resalta en naranja (mismo criterio que _mensaje_estado_salida).
+    if salida.cliente_ya_retiro or salida.estado_reparacion == 'retirado':
+        c.setStrokeColor(Color(*ECO_NARANJA))
+        c.setFillColorRGB(0xFF / 255, 0xED / 255, 0xD5 / 255)
+    else:
+        c.setStrokeColor(principal)
+        c.setFillColorRGB(*tema['fondo'])
     c.roundRect(margen, y - 24, 500, 24, 4, stroke=1, fill=1)
     c.setFillColor(black)
     c.setFont('Helvetica-Bold', 8.5)
