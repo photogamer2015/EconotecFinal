@@ -516,6 +516,24 @@ PDF_TEMA_LADRILLO = {
     'marco': False,
 }
 
+# Azul marino (#1F3B6E) para el registro de venta de productos, con azules
+# muy suaves para sus fondos y bordes.
+ECO_AZUL_MARINO = (0x1F / 255, 0x3B / 255, 0x6E / 255)
+PDF_TEMA_AZUL_MARINO = {
+    'principal': ECO_AZUL_MARINO,
+    'cabecera': (0xEA / 255, 0xF0 / 255, 0xF8 / 255),
+    'fondo': (0xF2 / 255, 0xF6 / 255, 0xFB / 255),
+    'fondo_reporte': (0xF7 / 255, 0xF9 / 255, 0xFD / 255),
+    'borde': (0xB7 / 255, 0xC6 / 255, 0xDD / 255),
+    'divisor': (0xD9 / 255, 0xE2 / 255, 0xEF / 255),
+    'borde_tabla': (0x9D / 255, 0xB2 / 255, 0xD1 / 255),
+    'borde_anexo': (0xB7 / 255, 0xC6 / 255, 0xDD / 255),
+    'aviso_borde': ECO_AZUL_MARINO,
+    'aviso_fondo': (0xF2 / 255, 0xF6 / 255, 0xFB / 255),
+    'aviso_texto': (0x15 / 255, 0x29 / 255, 0x4D / 255),
+    'marco': False,
+}
+
 
 def _draw_marco_pagina(c, width, height, color):
     """Marco doble alrededor de la hoja (borde grueso + filete interior)."""
@@ -1102,9 +1120,9 @@ def generar_ingreso_pdf_bytes(ingreso):
     buf = BytesIO()
     
     es_venta = (ingreso.sede == 'ventas')
-    # La solicitud de ingreso va en ladrillo claro (el acta finalizado, en
-    # verde); el registro de venta conserva la naranja de siempre.
-    tema = PDF_TEMA_NARANJA if es_venta else PDF_TEMA_LADRILLO
+    # La solicitud de ingreso va en ladrillo claro y el registro de venta en
+    # azul marino (el acta de equipo finalizado, en verde).
+    tema = PDF_TEMA_AZUL_MARINO if es_venta else PDF_TEMA_LADRILLO
     naranja = Color(*tema['principal'])
     titulo_doc = 'REGISTRO DE VENTA' if es_venta else 'SOLICITUD DE INGRESO'
     c, width, height = _setup_pdf(buf, f'{titulo_doc} {ingreso.codigo_equipo}')
