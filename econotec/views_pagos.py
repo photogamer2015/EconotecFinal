@@ -30,8 +30,8 @@ from .permisos import (
     puede_ver_seguimiento_pago, seguimiento_pago_requerido, tecnico_requerido,
 )
 from .seguimiento_pago import (
-    EQUIPO, FORMAS_PAGO, PRODUCTO, TOTAL, TIPOS, cobros_del_periodo, cobros_detallados, etiqueta_semana,
-    fecha_larga, fin_semana, hoja_semana, totales_por_metodo,
+    EQUIPO, FORMAS_PAGO, PRODUCTO, TOTAL, TIPOS, cobros_del_periodo, cobros_detallados, egresos_y_neto,
+    etiqueta_semana, fecha_larga, fin_semana, hoja_semana, totales_por_metodo,
     inicio_semana, pestanas_semanas, saldo_semana, texto_cantidades, titulo_semana,
     totales_por_semana,
 )
@@ -523,6 +523,10 @@ def seguimiento_pago(request):
         lunes, recaudado=hoja['total'] if tipo == TOTAL and not sede and not forma_pago else None,
     )
     caja['disponible_texto'] = _dinero(caja['disponible'])
+    # Egresos y total neto de la semana con los filtros de la hoja (solo en el total).
+    neto = egresos_y_neto(lunes, hoja['total'], sede, forma_pago) if tipo == TOTAL else None
+    if neto:
+        neto['neto_texto'] = _dinero(neto['neto'])
     if form_egreso is None and egreso_editar is not None:
         form_egreso = EgresoSeguimientoForm(instance=egreso_editar, semana=lunes)
     if form_egreso is None:
@@ -576,6 +580,7 @@ def seguimiento_pago(request):
         'pestanas': pestanas,
         'meses_pestanas': meses,
         'caja': caja,
+        'neto': neto,
         'form_egreso': form_egreso,
         # Si el egreso tuvo errores, el formulario se abre solo para corregirlos.
         'abrir_egreso': form_egreso.is_bound or egreso_editar is not None,
