@@ -21,6 +21,9 @@ Seguimiento de pago: hoja semanal con lo que se cobró de equipos y productos.
   seguimiento, todas las sedes) menos los egresos con fecha en esa semana. Un
   egreso registrado desde aquí lleva una fecha de la hoja abierta y no puede
   pasar de ese saldo.
+- En «Total de seguimiento», junto al total de la semana van sus egresos y el
+  total neto (ingresos − egresos), con los mismos filtros de sede y forma de
+  pago de la hoja (ver egresos_y_neto).
 """
 from collections import defaultdict
 from datetime import date, timedelta
@@ -714,4 +717,41 @@ def saldo_semana(dia, recaudado=None):
         'egresos': egresos,
         'total_egresos': total_egresos,
         'disponible': recaudado - total_egresos,
+    }
+
+
+# ─────────────────────────────────────────────────────────
+# Egresos y total neto de la hoja (Total de seguimiento)
+# ─────────────────────────────────────────────────────────
+
+def monto_egreso_en(egreso, forma_pago=''):
+    """Lo que salió del egreso con `forma_pago`; de un mixto, solo esa parte.
+    Sin forma de pago, el egreso completo."""
+    if not forma_pago:
+        return egreso.monto or CERO
+    if egreso.metodo == 'mixto':
+        partes = ((egreso.monto_1, egreso.metodo_1), (egreso.monto_2, egreso.metodo_2))
+        return sum((monto or CERO for monto, metodo in partes if metodo == forma_pago), CERO)
+    return (egreso.monto or CERO) if egreso.metodo == forma_pago else CERO
+
+
+def egresos_y_neto(lunes, ingresos, sede='', forma_pago=''):
+    """Egresos de la semana y total neto (ingresos − egresos), con los filtros de la hoja.
+
+    Con sede solo cuentan los egresos de esa oficina (los «General» y los viejos
+    sin oficina solo con «Todas»), como en el Arqueo de caja. Con forma de pago
+    solo lo que salió con ese método; de un egreso mixto, solo esa parte.
+    """
+    egresos = Egreso.objects.filter(fecha__range=(lunes, fin_semana(lunes)))
+    if sede:
+        egresos = egresos.filter(sede=sede)
+    if forma_pago:
+        egresos = egresos.filter(Q(metodo=forma_pago) | Q(metodo='mixto'))
+    montos = [monto for monto in (monto_egreso_en(egreso, forma_pago) for egreso in egresos) if monto > 0]
+    total = sum(montos, CERO)
+    return {
+        'ingresos': ingresos,
+        'egresos': total,
+        'cantidad': len(montos),
+        'neto': ingresos - total,
     }

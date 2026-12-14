@@ -498,6 +498,24 @@ PDF_TEMA_VERDE = {
     'marco': True,
 }
 
+# Ladrillo claro (#B54A3C, un poco más claro que rgb(171, 49, 33)) para la
+# hoja de ingreso, y rosados muy suaves para sus fondos.
+ECO_LADRILLO = (0xB5 / 255, 0x4A / 255, 0x3C / 255)
+PDF_TEMA_LADRILLO = {
+    'principal': ECO_LADRILLO,
+    'cabecera': (0xFB / 255, 0xEC / 255, 0xE9 / 255),
+    'fondo': (0xFD / 255, 0xF3 / 255, 0xF1 / 255),
+    'fondo_reporte': (0xFE / 255, 0xF7 / 255, 0xF6 / 255),
+    'borde': (0xE6 / 255, 0xB3 / 255, 0xAB / 255),
+    'divisor': (0xF3 / 255, 0xDA / 255, 0xD6 / 255),
+    'borde_tabla': (0xDB / 255, 0x9C / 255, 0x92 / 255),
+    'borde_anexo': (0xE6 / 255, 0xB3 / 255, 0xAB / 255),
+    'aviso_borde': ECO_LADRILLO,
+    'aviso_fondo': (0xFD / 255, 0xF3 / 255, 0xF1 / 255),
+    'aviso_texto': (0x7A / 255, 0x2A / 255, 0x1F / 255),
+    'marco': False,
+}
+
 
 def _draw_marco_pagina(c, width, height, color):
     """Marco doble alrededor de la hoja (borde grueso + filete interior)."""
@@ -670,11 +688,11 @@ def _draw_box_field(c, x, y, w, h, label, value, fill_label_color=None, tema=Non
     c.drawCentredString(x + w / 2, y + h / 2 - 4, str(value or ''))
 
 
-def _draw_checkbox_row(c, x, y, items, marcado_key=None):
+def _draw_checkbox_row(c, x, y, items, marcado_key=None, tema=None):
     """Dibuja una fila de checkboxes tipo: [ ] Impresora  [ ] Laptop ..."""
     from reportlab.lib.colors import Color, black
 
-    naranja = Color(*ECO_NARANJA)
+    naranja = Color(*(tema or PDF_TEMA_NARANJA)['principal'])
     c.setFont('Helvetica-Bold', 9)
     cur_x = x
     for key, label in items:
@@ -1034,11 +1052,12 @@ def _venta_metodo_pago_pdf(ingreso):
     return '—'
 
 
-def _draw_productos_venta_pdf(c, x, y, ingreso, max_w=510):
+def _draw_productos_venta_pdf(c, x, y, ingreso, max_w=510, tema=None):
     from reportlab.lib.colors import Color, black
 
-    naranja = Color(*ECO_NARANJA)
-    borde = Color(0.88, 0.78, 0.72)
+    tema = tema or PDF_TEMA_NARANJA
+    naranja = Color(*tema['principal'])
+    borde = Color(*tema['borde_anexo'])
 
     c.setFillColor(naranja)
     c.setFont('Helvetica-Bold', 10)
@@ -1078,21 +1097,24 @@ def _draw_productos_venta_pdf(c, x, y, ingreso, max_w=510):
 def generar_ingreso_pdf_bytes(ingreso):
     """Genera el PDF oficial de la solicitud y devuelve su contenido en bytes."""
     from reportlab.lib.colors import Color, black
-    naranja = Color(*ECO_NARANJA)
 
     cliente = ingreso.cliente
     buf = BytesIO()
     
     es_venta = (ingreso.sede == 'ventas')
+    # La solicitud de ingreso va en ladrillo claro (el acta finalizado, en
+    # verde); el registro de venta conserva la naranja de siempre.
+    tema = PDF_TEMA_NARANJA if es_venta else PDF_TEMA_LADRILLO
+    naranja = Color(*tema['principal'])
     titulo_doc = 'REGISTRO DE VENTA' if es_venta else 'SOLICITUD DE INGRESO'
     c, width, height = _setup_pdf(buf, f'{titulo_doc} {ingreso.codigo_equipo}')
 
-    body_y = _draw_header_econotec(c, width, height, titulo_doc)
+    body_y = _draw_header_econotec(c, width, height, titulo_doc, tema=tema)
 
     # Cajas Equipo N° y Factura N° (a izquierda y derecha del título)
     lbl_codigo = 'VENTA N°' if es_venta else 'EQUIPO'
-    _draw_box_field(c, 40, height - 95, 90, 32, lbl_codigo, ingreso.codigo_equipo)
-    _draw_box_field(c, width - 130, height - 95, 90, 32, 'FACTURA N°', ingreso.numero_factura or '')
+    _draw_box_field(c, 40, height - 95, 90, 32, lbl_codigo, ingreso.codigo_equipo, tema=tema)
+    _draw_box_field(c, width - 130, height - 95, 90, 32, 'FACTURA N°', ingreso.numero_factura or '', tema=tema)
 
     # ── Datos generales ─────────────
     y = body_y - 10
@@ -1100,25 +1122,25 @@ def generar_ingreso_pdf_bytes(ingreso):
     line_w = 380
 
     if es_venta:
-        _draw_label_value(c, margen, y, 'Asesor Comercial:', ingreso.asesor_comercial, label_w=120, line_w=line_w)
+        _draw_label_value(c, margen, y, 'Asesor Comercial:', ingreso.asesor_comercial, label_w=120, line_w=line_w, tema=tema)
         y -= 22
-        _draw_label_value(c, margen, y, 'Técnico vendió:', ingreso.tecnico_encargado_nombre, label_w=120, line_w=line_w)
+        _draw_label_value(c, margen, y, 'Técnico vendió:', ingreso.tecnico_encargado_nombre, label_w=120, line_w=line_w, tema=tema)
         y -= 22
-        _draw_label_value(c, margen, y, 'Fecha de Venta:', ingreso.fecha_ingreso.strftime('%d/%m/%Y'), label_w=120, line_w=line_w)
+        _draw_label_value(c, margen, y, 'Fecha de Venta:', ingreso.fecha_ingreso.strftime('%d/%m/%Y'), label_w=120, line_w=line_w, tema=tema)
         y -= 22
     else:
-        _draw_label_value(c, margen, y, 'Asesora Comercial:', ingreso.asesor_comercial, label_w=120, line_w=line_w)
+        _draw_label_value(c, margen, y, 'Asesora Comercial:', ingreso.asesor_comercial, label_w=120, line_w=line_w, tema=tema)
         y -= 19
-        _draw_label_value(c, margen, y, 'Técnico Encargado:', ingreso.tecnico_encargado_nombre, label_w=120, line_w=line_w)
+        _draw_label_value(c, margen, y, 'Técnico Encargado:', ingreso.tecnico_encargado_nombre, label_w=120, line_w=line_w, tema=tema)
         y -= 19
-        _draw_label_value(c, margen, y, 'Fecha de Ingreso:', ingreso.fecha_ingreso.strftime('%d/%m/%Y'), label_w=120, line_w=line_w)
+        _draw_label_value(c, margen, y, 'Fecha de Ingreso:', ingreso.fecha_ingreso.strftime('%d/%m/%Y'), label_w=120, line_w=line_w, tema=tema)
         y -= 19
 
-    _draw_label_value(c, margen, y, 'Nombres del Cliente:', cliente.nombres, label_w=120, line_w=line_w)
+    _draw_label_value(c, margen, y, 'Nombres del Cliente:', cliente.nombres, label_w=120, line_w=line_w, tema=tema)
     y -= 22 if es_venta else 19
-    _draw_label_value(c, margen, y, 'Cédula o Ruc / Para la emisión de la factura:', cliente.cedula, label_w=240, line_w=260)
+    _draw_label_value(c, margen, y, 'Cédula o Ruc / Para la emisión de la factura:', cliente.cedula, label_w=240, line_w=260, tema=tema)
     y -= 22 if es_venta else 19
-    _draw_label_value(c, margen, y, 'WhatsApp:', cliente.whatsapp, label_w=80, line_w=420)
+    _draw_label_value(c, margen, y, 'WhatsApp:', cliente.whatsapp, label_w=80, line_w=420, tema=tema)
     y -= 22 if es_venta else 19
 
     # Correo + Sector en una línea
@@ -1140,7 +1162,7 @@ def generar_ingreso_pdf_bytes(ingreso):
     c.drawString(margen + 364, y + 1, cliente.sector_display)
     if not es_venta:
         y -= 18
-        _draw_label_value(c, margen, y, 'A domicilio:', ingreso.get_a_domicilio_display(), label_w=80, line_w=420)
+        _draw_label_value(c, margen, y, 'A domicilio:', ingreso.get_a_domicilio_display(), label_w=80, line_w=420, tema=tema)
     y -= 30
 
     if es_venta:
@@ -1151,7 +1173,7 @@ def generar_ingreso_pdf_bytes(ingreso):
         y -= 18
 
         # ── Productos vendidos ─────────
-        y = _draw_productos_venta_pdf(c, margen, y, ingreso, max_w=510)
+        y = _draw_productos_venta_pdf(c, margen, y, ingreso, max_w=510, tema=tema)
         y -= 14
 
         # ── Valores ──────
@@ -1267,29 +1289,29 @@ def generar_ingreso_pdf_bytes(ingreso):
             ('maquina_coser', 'MAQUINA DE COSER'),
             ('otro', 'OTROS EQUIPOS'),
         ]
-        _draw_checkbox_row(c, margen, y, tipos_fila1, marcado_key=ingreso.tipo_equipo)
+        _draw_checkbox_row(c, margen, y, tipos_fila1, marcado_key=ingreso.tipo_equipo, tema=tema)
         y -= 22
-        _draw_checkbox_row(c, margen, y, tipos_fila2, marcado_key=ingreso.tipo_equipo)
+        _draw_checkbox_row(c, margen, y, tipos_fila2, marcado_key=ingreso.tipo_equipo, tema=tema)
         y -= 25
 
-        _draw_label_value(c, margen, y, 'MARCA:', ingreso.marca, label_w=60, line_w=440)
+        _draw_label_value(c, margen, y, 'MARCA:', ingreso.marca, label_w=60, line_w=440, tema=tema)
         y -= 22
-        _draw_label_value(c, margen, y, 'MODELO:', ingreso.modelo_serie, label_w=70, line_w=430)
+        _draw_label_value(c, margen, y, 'MODELO:', ingreso.modelo_serie, label_w=70, line_w=430, tema=tema)
         y -= 22
-        _draw_label_value(c, margen, y, 'SERIE:', ingreso.serie, label_w=60, line_w=440)
+        _draw_label_value(c, margen, y, 'SERIE:', ingreso.serie, label_w=60, line_w=440, tema=tema)
         y -= 22
-        _draw_label_value(c, margen, y, 'ACCESORIOS ENTREGADOS:', ingreso.accesorios_entregados[:60] if ingreso.accesorios_entregados else '', label_w=170, line_w=330)
+        _draw_label_value(c, margen, y, 'ACCESORIOS ENTREGADOS:', ingreso.accesorios_entregados[:60] if ingreso.accesorios_entregados else '', label_w=170, line_w=330, tema=tema)
         y -= 30
 
         # ── PROBLEMA REPORTADO ─────────
         y = _draw_paragraph(c, margen, y, 'PROBLEMA REPORTADO',
-                           ingreso.problema_reportado, max_w=500, lines=2)
+                           ingreso.problema_reportado, max_w=500, lines=2, tema=tema)
         y -= 12
 
         # ── REPORTE DEL TÉCNICO ────────
         y = _draw_paragraph(c, margen, y,
                            'REPORTE DEL TÉCNICO DETALLAR LO QUE SE LE REALIZÓ AL EQUIPO:',
-                           ingreso.reporte_tecnico, max_w=500, lines=4)
+                           ingreso.reporte_tecnico, max_w=500, lines=4, tema=tema)
         y -= 18
 
         # ── Diagnóstico / Valores ──────
@@ -1992,8 +2014,14 @@ def generar_salida_pdf_bytes(salida):
                        ingreso.problema_reportado, max_w=500, lines=2, tema=tema)
     y -= 4
 
-    c.setStrokeColor(principal)
-    c.setFillColorRGB(*tema['fondo'])
+    # Cuando el equipo ya salió de la oficina, el aviso con la fecha de salida
+    # se resalta en naranja (mismo criterio que _mensaje_estado_salida).
+    if salida.cliente_ya_retiro or salida.estado_reparacion == 'retirado':
+        c.setStrokeColor(Color(*ECO_NARANJA))
+        c.setFillColorRGB(0xFF / 255, 0xED / 255, 0xD5 / 255)
+    else:
+        c.setStrokeColor(principal)
+        c.setFillColorRGB(*tema['fondo'])
     c.roundRect(margen, y - 24, 500, 24, 4, stroke=1, fill=1)
     c.setFillColor(black)
     c.setFont('Helvetica-Bold', 8.5)

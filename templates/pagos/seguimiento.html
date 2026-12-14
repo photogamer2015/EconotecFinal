@@ -158,6 +158,12 @@
     .sp-card .num { color: var(--text-main); font-size: 22px; font-weight: 800; line-height: 1.25; }
     .sp-card.is-total .num { color: var(--success); font-size: 26px; }
     .sp-card.is-saldo .num { color: var(--danger); }
+    /* Total de seguimiento: egresos de la semana y total neto (ingresos − egresos). */
+    .sp-card.is-egresos { border-left-color: var(--danger); }
+    .sp-card.is-egresos .num { color: var(--danger); }
+    .sp-card.is-neto { border-left-color: #f97618; }
+    .sp-card.is-neto .num { color: var(--success); }
+    .sp-card.is-neto.is-negativo .num { color: var(--danger); }
     .sp-card .sub { color: var(--text-muted); font-size: 12px; font-weight: 600; line-height: 1.45; }
     .sp-card .sp-desglose b { color: var(--sp-tipo-color); font-weight: 800; }
     .sp-card .sp-desglose {
@@ -733,6 +739,18 @@
         </div>
         {% endif %}
     </div>
+    {% if neto %}
+    <div class="sp-card is-egresos" title="Egresos con fecha en esta semana{% if sede %} de esta oficina{% endif %}{% if forma_pago %}, solo lo pagado en {{ forma_pago_nombre }} (de un egreso mixto, solo esa parte){% endif %}">
+        <div class="lbl">Egresos{% if forma_pago %} · {{ forma_pago_nombre }}{% endif %}</div>
+        <div class="num">{% if neto.egresos %}−{% endif %}{{ neto.egresos|dinero_signo }}</div>
+        <div class="sub">{% if neto.cantidad %}{{ neto.cantidad }} egreso{{ neto.cantidad|pluralize }}{% else %}Sin egresos{% endif %}</div>
+    </div>
+    <div class="sp-card is-neto{% if neto.neto < 0 %} is-negativo{% endif %}" title="Total de la semana menos los egresos">
+        <div class="lbl">Total neto{% if forma_pago %} · {{ forma_pago_nombre }}{% endif %}</div>
+        <div class="num">{{ neto.neto_texto }}</div>
+        <div class="sub">Ingresos {{ neto.ingresos|dinero_signo }} − egresos {{ neto.egresos|dinero_signo }}</div>
+    </div>
+    {% endif %}
     {% for m in metodos %}
     <div class="sp-card is-{{ m.clave }}">
         <div class="lbl">{{ m.nombre }}</div>
