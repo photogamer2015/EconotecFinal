@@ -63,6 +63,7 @@ ALIAS = {
     'fecha': 'fecha_salida', 'fecha de finalizacion': 'fecha_salida',
     'observaciones': 'observaciones', 'observacion': 'observaciones',
     'confirmar pagos': 'confirmar_pagos',
+    'otro repuesto': 'otro_repuesto',
 }
 
 
@@ -111,6 +112,18 @@ class FlujoFinalizar(Flujo):
     def negativo(self):
         return self.datos.get('resultado') in ESTADO_INGRESO_NEGATIVO
 
+    def repuestos_caja(self):
+        """Repuestos que caja (la asesora) ya registró para este equipo."""
+        from ..repuestos_equipo import repuestos_caja
+        return self.cache('repuestos_caja', lambda: repuestos_caja(self.ingreso()))
+
+    def texto_repuestos_caja(self):
+        from ..repuestos_equipo import total
+        caja = self.repuestos_caja()
+        lineas = [f'  – {e.concepto}: {tx.dinero_legible(e.monto)}' for e in caja]
+        lineas.append(f'  Total de caja: {tx.dinero_legible(total(caja))}')
+        return '\n'.join(lineas)
+
     def opciones_resultado(self):
         ingreso = self.ingreso()
         if ingreso is None:
@@ -147,6 +160,10 @@ class FlujoFinalizar(Flujo):
         if clave == 'final__monto_1':
             completar_monto_2('final', self.datos, self.datos.get('pago_ahora'))
         if clave == 'uso_repuestos' and valor == 'no':
+            self.datos.pop('otro_repuesto', None)
+            self.datos.pop('costo_repuestos', None)
+            self.datos.pop('detalle_repuestos', None)
+        if clave == 'otro_repuesto' and valor == 'no':
             self.datos.pop('costo_repuestos', None)
             self.datos.pop('detalle_repuestos', None)
         if clave == 'aplica_adicional' and valor == 'no':
@@ -201,14 +218,24 @@ class FlujoFinalizar(Flujo):
                               '¿Cuál es el valor acordado por los fallos adicionales?', tipo='dinero'))
         if resultado and not negativo:
             # Igual que el formulario web: obligatorio, solo lo ve el administrador.
-            p.append(Pregunta('uso_repuestos', 'Repuestos usados',
-                              '¿Has usado repuestos para reparar este equipo?', tipo='sino'))
-            if d.get('uso_repuestos') == 'si':
+            # Lo que caja ya registró para el equipo se muestra y no se vuelve a pedir.
+            caja = self.repuestos_caja()
+            texto_uso = '¿Has usado repuestos para reparar este equipo?'
+            if caja:
+                texto_uso = (f'Caja ya registró estos repuestos para {ingreso.codigo_equipo}:\n'
+                             f'{self.texto_repuestos_caja()}\n{texto_uso}')
+            p.append(Pregunta('uso_repuestos', 'Repuestos usados', texto_uso, tipo='sino'))
+            if d.get('uso_repuestos') == 'si' and caja:
+                p.append(Pregunta('otro_repuesto', 'Otro repuesto',
+                                  '¿Usaste otro repuesto que no está en la lista de caja?', tipo='sino'))
+            if d.get('uso_repuestos') == 'si' and (not caja or d.get('otro_repuesto') == 'si'):
                 p.append(Pregunta('detalle_repuestos', 'Nombre del repuesto',
-                                  '¿Qué repuesto usaste? Escribe su nombre (ej.: Cabezal Epson L3150).'))
+                                  ('¿Qué otro repuesto usaste? Escribe su nombre.' if caja else
+                                   '¿Qué repuesto usaste? Escribe su nombre (ej.: Cabezal Epson L3150).')))
                 p.append(Pregunta('costo_repuestos', 'Gasto en repuestos',
-                                  'Indica el valor total que has gastado en repuestos para que este equipo '
-                                  'quede operativo.', tipo='dinero'))
+                                  ('¿Cuánto gastaste en ese otro repuesto?' if caja else
+                                   'Indica el valor total que has gastado en repuestos para que este equipo '
+                                   'quede operativo.'), tipo='dinero'))
         if resultado and self.necesita_asesora():
             p.append(Pregunta(
                 'asesora', 'Asesora a notificar',
@@ -376,11 +403,18 @@ class FlujoFinalizar(Flujo):
                 pago = _decimal(d.get('pago_ahora'))
                 lineas.append('• Pago ahora: ' + (
                     f'{tx.dinero_legible(pago)} ({resumen_pago("final", d)})' if pago > 0 else 'No paga ahora'))
+        caja = self.repuestos_caja() if d.get('uso_repuestos') else []
         if d.get('uso_repuestos') == 'si':
-            lineas.append(f'• Repuestos usados: {d.get("detalle_repuestos", "")} — '
-                          f'{tx.dinero_legible(d.get("costo_repuestos"))} (solo lo ve el administrador)')
+            if caja:
+                lineas.append('• Repuestos de caja (ya registrados):\n' + self.texto_repuestos_caja())
+            if d.get('detalle_repuestos'):
+                lineas.append(f'• {"Otro repuesto" if caja else "Repuestos usados"}: {d.get("detalle_repuestos", "")} — '
+                              f'{tx.dinero_legible(d.get("costo_repuestos"))} (solo lo ve el administrador)')
         elif d.get('uso_repuestos') == 'no':
             lineas.append('• Repuestos usados: No')
+            if caja:
+                lineas.append('⚠️ Caja registró repuestos para este equipo; seguirán contando para él en el '
+                              'administrador. Si no se usaron, avisa a la asesora para que corrija el egreso.')
         if d.get('resultado') == 'garantia_fallos_adicionales':
             lineas.append(f'• Valor por fallos adicionales: {tx.dinero_legible(d.get("valor_fallos"))}')
         if d.get('asesora'):

@@ -757,15 +757,45 @@
             </div>
             {{ form.uso_repuestos.errors }}
         </fieldset>
+        {% if form.repuestos_caja %}
+        {# Caja (la asesora) ya registró repuestos para este equipo: se avisa si marca «No». #}
+        <div id="repuestos-aviso-no" class="repuestos-aviso" role="alert"{% if form.uso_repuestos.value != 'no' %} hidden{% endif %}>
+            ⚠️ Caja registró {{ form.total_repuestos_caja|dinero_signo }} en repuestos para este equipo. Ese gasto seguirá contando para este equipo en el administrador. Si no se usaron, avisa a la asesora para que corrija el egreso.
+        </div>
+        {% endif %}
         <div id="repuestos-valor" class="repuestos-valor"{% if form.uso_repuestos.value != 'si' %} hidden{% endif %}>
+            {% if form.repuestos_caja %}
+            <div class="repuestos-caja" data-total="{{ form.total_repuestos_caja|stringformat:'s' }}">
+                <div class="repuestos-caja-titulo">🧾 Repuestos que caja ya registró para {{ ingreso.codigo_equipo }}</div>
+                <ul>
+                    {% for e in form.repuestos_caja %}
+                    <li>
+                        <span><strong>{{ e.concepto }}</strong> <span class="repuestos-caja-quien">{{ e.fecha|date:"d/m/Y" }} · {% if e.asesora %}{{ e.asesora.get_full_name|default:e.asesora.username }}{% elif e.registrado_por %}{{ e.registrado_por.get_full_name|default:e.registrado_por.username }}{% else %}Caja{% endif %}</span></span>
+                        <b>{{ e.monto|dinero_signo }}</b>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <div class="repuestos-caja-total"><span>Total de caja</span><b>{{ form.total_repuestos_caja|dinero_signo }}</b></div>
+                <small>Ya están registrados: no los vuelvas a escribir.</small>
+            </div>
+            <label class="form-label repuestos-segundo" for="{{ form.detalle_repuestos.id_for_label }}">¿Usaste otro repuesto que no está en esta lista? Escribe su nombre (opcional)</label>
+            {{ form.detalle_repuestos }}
+            {{ form.detalle_repuestos.errors }}
+            <small>Déjalo vacío si solo usaste los repuestos de la lista.</small>
+            <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Valor de ese otro repuesto (USD)</label>
+            {{ form.costo_repuestos }}
+            {{ form.costo_repuestos.errors }}
+            <div class="repuestos-total" id="repuestos-total" aria-live="polite">Total de repuestos de este equipo: <b>{{ form.total_repuestos_caja|dinero_signo }}</b></div>
+            {% else %}
             <label class="form-label" for="{{ form.detalle_repuestos.id_for_label }}">Nombre del repuesto o repuestos usados *</label>
             {{ form.detalle_repuestos }}
             {{ form.detalle_repuestos.errors }}
-            <small>Si fueron varios, sepáralos con coma. Ej.: Cabezal Epson L3150, Almohadillas.</small>
+            <small>Caja no registró repuestos para este equipo. Si fueron varios, sepáralos con coma. Ej.: Cabezal Epson L3150, Almohadillas.</small>
             <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Indica el valor total que has gastado en repuestos para que este equipo quede operativo (USD) *</label>
             {{ form.costo_repuestos }}
             {{ form.costo_repuestos.errors }}
             <small>Ej.: un cabezal de impresora de $55. Pon la suma de todos los repuestos de este equipo.</small>
+            {% endif %}
         </div>
         <small class="repuestos-privado">🔒 Este valor solo lo ve el administrador. No sale en el PDF ni en la hoja del cliente.</small>
     </div>
@@ -783,6 +813,17 @@
         .repuestos-segundo { margin-top: 14px; }
         .repuestos-valor small, .repuestos-privado { display: block; margin-top: 6px; color: var(--text-muted); font-size: 11px; line-height: 1.4; }
         .repuestos-privado { margin-top: 10px; font-weight: 700; }
+        .repuestos-caja { padding: 12px 14px; border-radius: 10px; background: var(--tint-orange-bg, var(--hover-bg)); }
+        .repuestos-caja-titulo { font-weight: 800; font-size: 13.5px; margin-bottom: 8px; }
+        .repuestos-caja ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+        .repuestos-caja li, .repuestos-caja-total { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+        .repuestos-caja-quien { display: block; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
+        .repuestos-caja-total { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-color, #ccc); font-weight: 800; }
+        .repuestos-total { margin-top: 12px; font-size: 13.5px; }
+        .repuestos-aviso {
+            margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1.45;
+            background: var(--tint-red-bg, #fee2e2); color: var(--tint-red-fg, #b91c1c);
+        }
     </style>
     <script>
         (function () {
@@ -790,22 +831,36 @@
             const bloque = document.getElementById('repuestos-valor');
             const valor = document.getElementById('{{ form.costo_repuestos.id_for_label }}');
             const nombre = document.getElementById('{{ form.detalle_repuestos.id_for_label }}');
+            const caja = bloque.querySelector('.repuestos-caja');
+            const avisoNo = document.getElementById('repuestos-aviso-no');
+            const total = document.getElementById('repuestos-total');
+            const dinero = n => '$' + n.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             function actualizar() {
                 const elegido = document.querySelector('input[name="{{ form.uso_repuestos.html_name }}"]:checked');
                 const usaRepuestos = !!elegido && elegido.value === 'si';
                 bloque.hidden = !usaRepuestos;
+                if (avisoNo) avisoNo.hidden = !(elegido && elegido.value === 'no');
                 valor.disabled = !usaRepuestos;
-                valor.required = usaRepuestos;
                 nombre.disabled = !usaRepuestos;
-                nombre.required = usaRepuestos;
+                // Con la lista de caja, el otro repuesto es opcional: si escribe uno, pide los dos datos.
+                const otro = Boolean((nombre.value || '').trim() || (valor.value || '').trim());
+                const obligatorio = usaRepuestos && (!caja || otro);
+                valor.required = obligatorio;
+                nombre.required = obligatorio;
+                if (total) {
+                    const suma = Number(caja.dataset.total || 0) + (Number(valor.value) > 0 ? Number(valor.value) : 0);
+                    total.querySelector('b').textContent = dinero(suma);
+                }
             }
             radios.forEach(function (radio) {
                 radio.required = true;
                 radio.addEventListener('change', function () {
                     actualizar();
-                    if (radio.checked && radio.value === 'si') nombre.focus();
+                    if (radio.checked && radio.value === 'si' && !caja) nombre.focus();
                 });
             });
+            nombre.addEventListener('input', actualizar);
+            valor.addEventListener('input', actualizar);
             actualizar();
         })();
     </script>

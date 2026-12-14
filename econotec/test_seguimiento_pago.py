@@ -9,7 +9,7 @@ from django.contrib.auth.models import Group
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from .forms import MENSAJE_REPUESTOS_BLOQUEADOS
+from .forms import MENSAJE_REPUESTO_SIN_EQUIPO
 from .models import (
     Abono, CategoriaEgreso, Cliente, Egreso, IngresoEquipo, InventarioItem, NotificacionCambioAdmin,
     SalidaEquipo, VentaInventarioItem,
@@ -858,7 +858,7 @@ class EgresoSeguimientoTests(TestCase):
         return response.context['form_egreso'].errors
 
     def egreso_de_repuesto(self, **extra):
-        """Egreso de repuestos registrado antes del bloqueo."""
+        """Egreso de repuestos para el equipo, ya registrado."""
         datos = dict(
             fecha=MIERCOLES, categoria=self.repuestos, concepto='Pantalla', monto=Decimal('40.00'),
             metodo='efectivo', sede='guayaquil', asesora=self.asesora, ingreso_repuesto=self.equipo,
@@ -866,46 +866,47 @@ class EgresoSeguimientoTests(TestCase):
         datos.update(extra)
         return Egreso.objects.create(**datos)
 
-    def test_repuestos_ya_no_se_registran_aqui(self):
-        for alcance in ('equipo', 'general'):
-            with self.subTest(alcance=alcance):
-                errores = self.errores(
-                    categoria=self.repuestos.pk, repuesto_alcance=alcance,
-                    repuesto_sede='guayaquil', repuesto_numero=self.equipo.numero_equipo,
-                )
-                self.assertEqual(errores['categoria'], [MENSAJE_REPUESTOS_BLOQUEADOS])
+    def test_repuesto_para_equipo_se_registra_aqui(self):
+        errores = self.errores(categoria=self.repuestos.pk)
+        self.assertIn('Elige la sede del equipo.', errores['repuesto_sede'])
+        self.assertIn('Escribe el número del equipo.', errores['repuesto_numero'])
+        errores = self.errores(categoria=self.repuestos.pk, repuesto_sede='guayaquil', repuesto_numero='999999')
+        self.assertIn('No existe el equipo G999999 en el sistema.', errores['repuesto_numero'])
+
+        # Sin opción «General» llega como «equipo» (campo oculto).
+        response = self.registrar(
+            categoria=self.repuestos.pk, repuesto_alcance='equipo', concepto='Cabezal',
+            repuesto_sede='guayaquil', repuesto_numero=self.equipo.numero_equipo,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        egreso = Egreso.objects.get()
+        self.assertEqual(egreso.ingreso_repuesto, self.equipo)
+        self.assertEqual(egreso.detalle_categoria, f'Repuesto para {self.equipo.codigo_equipo} · María Loor')
+        # Es un egreso más: resta del saldo y se avisa al admin.
+        self.assertEqual(saldo_semana(MIERCOLES)['total_egresos'], Decimal('40.00'))
+        self.assertTrue(NotificacionCambioAdmin.objects.exists())
+
+    def test_repuesto_nuevo_no_puede_ser_general(self):
+        errores = self.errores(categoria=self.repuestos.pk, repuesto_alcance='general')
+        self.assertEqual(errores['repuesto_alcance'], [MENSAJE_REPUESTO_SIN_EQUIPO])
         self.assertFalse(Egreso.objects.exists())
-        self.assertFalse(NotificacionCambioAdmin.objects.exists())
 
-    def test_la_hoja_avisa_que_repuestos_esta_bloqueado(self):
+    def test_la_hoja_ofrece_repuestos_para_equipo(self):
         response = self.ver(semana=MIERCOLES.isoformat())
-        self.assertContains(response, '🔒 Repuestos (se registra en Equipo finalizado)')
-        self.assertContains(response, 'Repuesto ya no se registra aquí')
-        self.assertContains(
-            response, f'id="sp-egreso-repuesto-bloqueado" data-categorias="{self.repuestos.pk}"',
-        )
-        self.assertContains(response, 'id="sp-egreso-repuesto" data-categorias=""')
+        self.assertContains(response, 'Repuestos para equipo</option>')
+        self.assertNotContains(response, 'se registra en Equipo finalizado')
+        self.assertContains(response, f'id="sp-egreso-repuesto" data-categorias="{self.repuestos.pk}"')
+        self.assertContains(response, 'name="repuesto_alcance" value="equipo"')
+        self.assertNotContains(response, 'General (no aplica número de equipo)')
 
-    def test_un_egreso_de_otra_categoria_no_puede_pasar_a_repuestos(self):
-        egreso = Egreso.objects.create(
-            fecha=MIERCOLES, categoria=self.categoria, concepto='Cable', monto=Decimal('10.00'),
-            metodo='efectivo', sede='guayaquil', asesora=self.asesora,
-        )
-        errores = self.errores(
-            url=self.url(semana=MIERCOLES.isoformat(), editar=egreso.pk),
-            categoria=self.repuestos.pk, repuesto_alcance='general',
-        )
-        self.assertEqual(errores['categoria'], [MENSAJE_REPUESTOS_BLOQUEADOS])
-        egreso.refresh_from_db()
-        self.assertEqual(egreso.categoria, self.categoria)
-
-    def test_egreso_de_repuesto_ya_registrado_se_puede_editar(self):
-        egreso = self.egreso_de_repuesto()
+    def test_egreso_de_repuesto_general_viejo_se_puede_editar(self):
+        egreso = self.egreso_de_repuesto(ingreso_repuesto=None)
         url = self.url(semana=MIERCOLES.isoformat(), editar=egreso.pk)
         datos = {'url': url, 'categoria': self.repuestos.pk}
+        response = self.ver(semana=MIERCOLES.isoformat(), editar=egreso.pk)
+        self.assertContains(response, 'General (no aplica número de equipo)')
         self.assertIn('Indica si el repuesto es para un equipo o general.', self.errores(**datos)['repuesto_alcance'])
-        errores = self.errores(repuesto_alcance='equipo', repuesto_sede='guayaquil', repuesto_numero='999999', **datos)
-        self.assertIn('No existe el equipo G999999 en el sistema.', errores['repuesto_numero'])
 
         response = self.registrar(repuesto_alcance='general', concepto='Pantalla nueva', **datos)
 
@@ -985,6 +986,7 @@ class EgresoSeguimientoTests(TestCase):
 
         self.assertEqual(datos, {
             'existe': True, 'codigo': self.equipo.codigo_equipo, 'cliente': 'María Loor', 'equipo': 'Laptop HP Pavilion',
+            'finalizado': False, 'caja': [], 'tecnico': None,
         })
         self.assertEqual(self.client.get(url, {'sede': 'quito', 'numero': '999999'}).json(), {'existe': False})
         self.assertEqual(self.client.get(url, {'sede': 'ventas', 'numero': '1'}).status_code, 400)

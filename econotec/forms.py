@@ -2152,12 +2152,21 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         return cleaned
 
     def _preparar_repuestos(self):
+        self.repuestos_caja = []
+        self.total_repuestos_caja = Decimal('0.00')
         if not self.pedir_repuestos:
             # Sin la pregunta, la finalización no toca lo ya declarado.
             del self.fields['uso_repuestos']
             del self.fields['detalle_repuestos']
             del self.fields['costo_repuestos']
             return
+        # Repuestos que caja (la asesora) ya registró para este equipo: el técnico
+        # los ve con su valor y no los vuelve a escribir. Lo suyo es solo lo que
+        # no está en esa lista.
+        from .repuestos_equipo import repuestos_caja, total
+        ingreso = self.instance.ingreso if self.instance.ingreso_id else None
+        self.repuestos_caja = repuestos_caja(ingreso)
+        self.total_repuestos_caja = total(self.repuestos_caja)
         campo = self.fields['uso_repuestos']
         campo.required = True
         campo.choices = [('si', 'Sí'), ('no', 'No')]
@@ -2165,11 +2174,14 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         campo.label = '¿Has usado repuestos para reparar este equipo?'
         campo.error_messages['required'] = 'Indica si usaste repuestos para este equipo (Sí o No).'
         self.fields['detalle_repuestos'].required = False
-        self.fields['detalle_repuestos'].label = 'Nombre del repuesto o repuestos usados'
+        self.fields['detalle_repuestos'].label = (
+            'Otro repuesto que no está en la lista de caja' if self.repuestos_caja
+            else 'Nombre del repuesto o repuestos usados'
+        )
         costo = self.fields['costo_repuestos']
         costo.required = False
         costo.label = 'Valor total gastado en repuestos (USD)'
-        if self.instance.uso_repuestos != 'si':
+        if self.instance.uso_repuestos != 'si' or not self.instance.costo_repuestos:
             self.initial['costo_repuestos'] = None
 
     def _clean_repuestos(self, cleaned):
@@ -2181,14 +2193,22 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
             return
         detalle = (cleaned.get('detalle_repuestos') or '').strip()
         cleaned['detalle_repuestos'] = detalle
-        if not detalle and 'detalle_repuestos' not in self.errors:
-            self.add_error('detalle_repuestos', 'Escribe el nombre del repuesto que usaste.')
         costo = cleaned.get('costo_repuestos')
-        if (costo is None or costo <= 0) and 'costo_repuestos' not in self.errors:
-            self.add_error(
-                'costo_repuestos',
-                'Indica el valor total que gastaste en repuestos (mayor a $0).',
-            )
+        sin_costo = costo is None or costo <= 0
+        if self.repuestos_caja and not detalle and sin_costo and 'costo_repuestos' not in self.errors:
+            # Con la lista de caja basta: no usó otro repuesto.
+            cleaned['costo_repuestos'] = Decimal('0.00')
+            return
+        if not detalle and 'detalle_repuestos' not in self.errors:
+            self.add_error('detalle_repuestos', (
+                'Escribe el nombre del otro repuesto que usaste (o deja los dos campos vacíos).'
+                if self.repuestos_caja else 'Escribe el nombre del repuesto que usaste.'
+            ))
+        if sin_costo and 'costo_repuestos' not in self.errors:
+            self.add_error('costo_repuestos', (
+                'Indica cuánto gastaste en ese otro repuesto (mayor a $0).'
+                if self.repuestos_caja else 'Indica el valor total que gastaste en repuestos (mayor a $0).'
+            ))
 
     def _clean_asesora_factura(self, cleaned):
         if 'asesora_factura' not in self.fields:
@@ -2897,11 +2917,9 @@ _APPS_EGRESO = [('', '— Selecciona —')] + list(Egreso._meta.get_field('tarje
 _METODOS_PARTE = [('', '— Método —')] + [m for m in Egreso.METODOS_PAGO if m[0] != 'mixto']
 
 
-MENSAJE_REPUESTOS_BLOQUEADOS = (
-    'Los repuestos ya no se registran aquí. El técnico registra lo que gastó en repuestos '
-    'directamente al finalizar el equipo (formulario de Equipo finalizado). '
-    'Si el repuesto no es de ningún equipo (tinta, almohadillas, etc.), elige la categoría '
-    '«Repuestos sin equipo».'
+MENSAJE_REPUESTO_SIN_EQUIPO = (
+    'Aquí «Repuestos» es solo para un equipo. Si el repuesto no es de ningún equipo '
+    '(tinta, almohadillas, etc.), elige la categoría «Repuestos sin equipo».'
 )
 
 
@@ -2916,9 +2934,9 @@ class EgresoSeguimientoForm(forms.ModelForm):
     `semana` es el lunes de la hoja abierta: la fecha debe caer en esa semana.
     Para registrar en otra semana se abre su hoja.
 
-    Según la categoría pide más datos: en «Repuestos», el equipo (sede G/U y
-    número, que debe existir) o «General»; en «Compra de equipo», el tipo de
-    equipo. El método de pago es el de cualquier egreso, mixto incluido.
+    Según la categoría pide más datos: en «Repuestos» (repuesto para equipo),
+    el equipo (sede G/U y número, que debe existir), y el técnico lo ve al
+    finalizar ese equipo; en «Compra de equipo», el tipo de equipo. El método de pago es el de cualquier egreso, mixto incluido.
 
     Con `instance` edita un egreso ya registrado: su monto anterior ya está
     restado del saldo de la semana, así que no cuenta dos veces.
@@ -3043,17 +3061,22 @@ class EgresoSeguimientoForm(forms.ModelForm):
         # Para mostrar los campos de cada categoría en el navegador.
         repuestos = [c.pk for c in categorias if c.es_repuestos]
         self.categorias_compra = [c.pk for c in categorias if c.es_compra_equipo]
-        # Repuestos ya no se registran aquí: los declara el técnico al finalizar
-        # el equipo. Un egreso de repuestos ya registrado se puede seguir editando.
-        repuesto_previo = self.editando and self.instance.categoria_id in repuestos
-        self.categorias_repuestos = repuestos if repuesto_previo else []
-        self.categorias_repuestos_bloqueadas = [] if repuesto_previo else repuestos
-        self.mensaje_repuestos_bloqueados = MENSAJE_REPUESTOS_BLOQUEADOS
-        if self.categorias_repuestos_bloqueadas:
-            bloqueadas = set(self.categorias_repuestos_bloqueadas)
+        # «Repuestos» es el repuesto para un equipo (sede + número): el técnico lo
+        # ve al finalizar ese equipo. Los de ningún equipo van en «Repuestos sin
+        # equipo»; solo un egreso viejo de repuesto general sigue como general.
+        self.categorias_repuestos = repuestos
+        self.permite_repuesto_general = bool(
+            self.editando and self.instance.categoria_id in repuestos
+            and self.instance.ingreso_repuesto_id is None
+        )
+        self.mensaje_repuesto_sin_equipo = MENSAJE_REPUESTO_SIN_EQUIPO
+        if repuestos:
+            ids_repuestos = set(repuestos)
             self.fields['categoria'].label_from_instance = (
-                lambda c: f'🔒 {c.nombre} (se registra en Equipo finalizado)' if c.pk in bloqueadas else str(c)
+                lambda c: f'{c.nombre} para equipo' if c.pk in ids_repuestos else str(c)
             )
+        if not self.permite_repuesto_general:
+            self.initial['repuesto_alcance'] = 'equipo'
         if self.editando:
             # El equipo del repuesto no es un campo del modelo: se propone el guardado.
             equipo = self.instance.ingreso_repuesto
@@ -3114,11 +3137,14 @@ class EgresoSeguimientoForm(forms.ModelForm):
     def _clean_categoria(self, cleaned):
         """Datos extra de «Repuestos» y «Compra de equipo»."""
         categoria = cleaned.get('categoria')
-        if categoria is not None and categoria.pk in self.categorias_repuestos_bloqueadas:
-            self.add_error('categoria', MENSAJE_REPUESTOS_BLOQUEADOS)
-        elif categoria is not None and categoria.es_repuestos:
+        if categoria is not None and categoria.es_repuestos:
             alcance = cleaned.get('repuesto_alcance')
-            if alcance not in ('equipo', 'general'):
+            if not self.permite_repuesto_general and alcance != 'general':
+                # Repuestos para equipo: el número del equipo es obligatorio.
+                alcance = cleaned['repuesto_alcance'] = 'equipo'
+            if alcance == 'general' and not self.permite_repuesto_general:
+                self.add_error('repuesto_alcance', MENSAJE_REPUESTO_SIN_EQUIPO)
+            elif alcance not in ('equipo', 'general'):
                 self.add_error('repuesto_alcance', 'Indica si el repuesto es para un equipo o general.')
             elif alcance == 'equipo':
                 sede = cleaned.get('repuesto_sede')

@@ -294,6 +294,27 @@ class EconoBotTests(TestCase):
         self.assertEqual(ingreso.reporte_tecnico, 'Cambio de pantalla')
         self.assertTrue(SalidaEquipo.objects.filter(ingreso=ingreso, estado_reparacion='pendiente_retiro').exists())
 
+    def test_finalizar_muestra_los_repuestos_de_caja(self):
+        from .models import CategoriaEgreso, Egreso
+        ingreso = self.crear_ingreso()
+        repuestos, _ = CategoriaEgreso.objects.get_or_create(nombre='Repuestos')
+        Egreso.objects.create(fecha=ingreso.fecha_ingreso, categoria=repuestos, concepto='Cabezal Epson',
+                              monto=Decimal('55.00'), metodo='efectivo', sede='guayaquil', ingreso_repuesto=ingreso)
+        self.chat(f'finalizar {ingreso.codigo_equipo}')
+        datos = self.conversar('1', 'mantener', 'no')
+        self.assertIn('Caja ya registró estos repuestos', datos['reply'])
+        self.assertIn('Cabezal Epson: $55,00', datos['reply'])
+        datos = self.chat('sí')
+        self.assertIn('otro repuesto que no está en la lista de caja', datos['reply'])
+        datos = self.conversar('no', 'Kimberly')
+        self.assertIn('Repuestos de caja (ya registrados)', datos['reply'])
+        self.chat('sí')
+        salida = SalidaEquipo.objects.get(ingreso=ingreso)
+        self.assertEqual(
+            (salida.uso_repuestos, salida.detalle_repuestos, salida.costo_repuestos),
+            ('si', '', Decimal('0.00')),
+        )
+
     def test_finalizar_en_revision_con_subcategoria(self):
         ingreso = self.crear_ingreso()
         self.chat(f'finalizar {ingreso.codigo_equipo}')

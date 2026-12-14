@@ -1,0 +1,245 @@
+"""Repuestos para equipo registrados por caja y conectados con el técnico y el admin.
+
+- La asesora de caja registra en Seguimiento de pago un egreso «Repuestos para
+  equipo» (sede + número). Es un egreso normal: resta del saldo y avisa al admin.
+- Al finalizar ese equipo el técnico ve esa lista con nombre y valor; con «Sí»
+  no la vuelve a escribir y puede añadir otro repuesto que no esté en ella. Si
+  caja no registró nada, escribe nombre y valor como antes. Con «No» se guarda,
+  pero lo de caja sigue contando para el equipo.
+- La asesora ve lo que declaró el técnico (al buscar el equipo y en la hoja).
+- El admin ve las dos vías en «Egresos de producto con equipo».
+"""
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import CategoriaEgreso, Cliente, Egreso, IngresoEquipo, SalidaEquipo
+from .repuestos_equipo import repuestos_semana
+from .seguimiento_pago import fin_semana, inicio_semana
+from .views_repuestos import repuestos_mes
+
+
+class RepuestosCajaTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        asesores = Group.objects.get_or_create(name='Asesores')[0]
+        tecnicos = Group.objects.get_or_create(name='Tecnicos')[0]
+        caja = Group.objects.get_or_create(name='Asesora - Asistente de caja')[0]
+        self.tecnico = User.objects.create_user(username='victor', first_name='Victor', password='x')
+        self.tecnico.groups.add(tecnicos)
+        self.asesora = User.objects.create_user(username='ana', first_name='Ana', last_name='Caja', password='x')
+        self.asesora.groups.add(asesores, caja)
+        self.admin = User.objects.create_superuser(username='jefe', password='x', email='jefe@example.com')
+        self.repuestos, _ = CategoriaEgreso.objects.get_or_create(nombre='Repuestos')
+        self.otros, _ = CategoriaEgreso.objects.get_or_create(nombre='Otros')
+        self.cliente = Cliente.objects.create(cedula='0912345678', nombres='Randy Rodriguez', whatsapp='0991234567')
+        self.hoy = date.today()
+        self.ingreso = IngresoEquipo.objects.create(
+            sede='guayaquil', fecha_ingreso=self.hoy, cliente=self.cliente,
+            tipo_equipo='impresora', marca='Epson', modelo_serie='L3150', problema_reportado='No imprime',
+            valor_acordado=Decimal('85.00'), abono_anticipo=Decimal('85.00'), anticipo_metodo='efectivo',
+            tecnico_encargado=self.tecnico, registrado_por=self.asesora,
+            estado='en_reparacion', subestado_reparacion='en_reparacion',
+        )
+
+    # ── Ayudas ───────────────────────────────────────────────────────
+    def egreso_caja(self, concepto='Cabezal Epson', monto='55.00', ingreso=None):
+        return Egreso.objects.create(
+            fecha=self.hoy, categoria=self.repuestos, concepto=concepto, monto=Decimal(monto),
+            metodo='efectivo', sede='guayaquil', asesora=self.asesora, registrado_por=self.asesora,
+            ingreso_repuesto=ingreso or self.ingreso,
+        )
+
+    def datos_finalizar(self, **extra):
+        datos = {
+            'fecha_salida': self.hoy.isoformat(),
+            'estado_reparacion': 'pendiente_retiro',
+            'tecnico_reparo': str(self.tecnico.pk),
+            'reporte_tecnico': 'Cambio de cabezal.',
+            'observaciones': '',
+            'valor_final_cobrado': '0.00',
+            'valor_acordado_revision': '',
+            'aplica_valor_acordado_adicional': 'no',
+            'valor_acordado_adicional': '0.00',
+            'motivo_valor_acordado_adicional': '',
+            'metodo_pago_final': 'efectivo',
+            'numero_recibo': '',
+            'banco': '', 'banco_otro': '', 'tarjeta_app': '', 'comprobante_url': '',
+            'monto_1': '', 'metodo_1': '', 'banco_1': '',
+            'monto_2': '', 'metodo_2': '', 'banco_2': '',
+            'factura_realizada': 'no',
+            'factura_nombres': '', 'factura_cedula': '', 'factura_correo': '',
+            'aplica_retencion': 'no', 'valor_con_retencion': '',
+            'asesora_notificacion': str(self.asesora.pk),
+            'mensaje_notificacion': '',
+        }
+        datos.update(extra)
+        return datos
+
+    def finalizar(self, **extra):
+        self.client.force_login(self.tecnico)
+        return self.client.post(
+            reverse('econotec:salida_registrar', kwargs={'ingreso_pk': self.ingreso.pk}),
+            self.datos_finalizar(**extra),
+        )
+
+    def url_finalizar(self):
+        return reverse('econotec:salida_registrar', kwargs={'ingreso_pk': self.ingreso.pk})
+
+    # ── Asesora de caja registra el repuesto para el equipo ─────────
+    def test_asesora_de_caja_registra_repuesto_para_equipo(self):
+        self.client.force_login(self.asesora)
+        respuesta = self.client.post(
+            f"{reverse('econotec:seguimiento_pago')}?semana={self.hoy.isoformat()}",
+            {
+                'fecha': self.hoy.isoformat(), 'concepto': 'Cabezal Epson', 'asesora': self.asesora.pk,
+                'categoria': self.repuestos.pk, 'monto': '55.00', 'metodo': 'efectivo', 'sede': 'guayaquil',
+                'repuesto_alcance': 'equipo', 'repuesto_sede': 'guayaquil',
+                'repuesto_numero': self.ingreso.numero_equipo,
+            },
+        )
+        self.assertEqual(respuesta.status_code, 302, getattr(respuesta, 'context', None)
+                         and respuesta.context['form_egreso'].errors)
+        egreso = Egreso.objects.get()
+        self.assertEqual((egreso.ingreso_repuesto, egreso.monto), (self.ingreso, Decimal('55.00')))
+
+    # ── El técnico ve la lista de caja ──────────────────────────────
+    def test_tecnico_ve_la_lista_de_caja(self):
+        self.egreso_caja('Cabezal Epson', '55.00')
+        self.egreso_caja('Almohadillas', '10.00')
+        self.client.force_login(self.tecnico)
+        respuesta = self.client.get(self.url_finalizar())
+        self.assertContains(respuesta, 'Repuestos que caja ya registró para')
+        self.assertContains(respuesta, 'Cabezal Epson')
+        self.assertContains(respuesta, 'Almohadillas')
+        self.assertContains(respuesta, '$65,00')
+        self.assertContains(respuesta, '¿Usaste otro repuesto que no está en esta lista?')
+        # Sin lista de caja, el formulario es el de siempre.
+        otro = IngresoEquipo.objects.create(
+            sede='guayaquil', fecha_ingreso=self.hoy, cliente=self.cliente, tipo_equipo='laptop',
+            marca='HP', modelo_serie='X', problema_reportado='-', valor_acordado=Decimal('10.00'),
+            registrado_por=self.asesora, estado='en_reparacion', subestado_reparacion='en_reparacion',
+        )
+        respuesta = self.client.get(reverse('econotec:salida_registrar', kwargs={'ingreso_pk': otro.pk}))
+        self.assertNotContains(respuesta, 'Repuestos que caja ya registró')
+        self.assertContains(respuesta, 'Caja no registró repuestos para este equipo')
+
+    def test_si_con_lista_de_caja_no_pide_escribir_nada(self):
+        self.egreso_caja()
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos='', costo_repuestos='')
+        self.assertEqual(respuesta.status_code, 302)
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual((salida.uso_repuestos, salida.detalle_repuestos, salida.costo_repuestos),
+                         ('si', '', Decimal('0.00')))
+        # No se crea ningún egreso nuevo: el de caja ya está.
+        self.assertEqual(Egreso.objects.count(), 1)
+
+    def test_si_con_lista_de_caja_y_otro_repuesto(self):
+        self.egreso_caja()
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='')
+        self.assertContains(respuesta, 'Indica cuánto gastaste en ese otro repuesto')
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos='', costo_repuestos='12')
+        self.assertContains(respuesta, 'Escribe el nombre del otro repuesto que usaste')
+        self.assertFalse(SalidaEquipo.objects.filter(ingreso=self.ingreso).exists())
+
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos=' Rodillo ', costo_repuestos='12.00')
+
+        self.assertEqual(respuesta.status_code, 302)
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual((salida.detalle_repuestos, salida.costo_repuestos), ('Rodillo', Decimal('12.00')))
+
+    def test_sin_lista_de_caja_sigue_pidiendo_nombre_y_valor(self):
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos='', costo_repuestos='')
+        self.assertContains(respuesta, 'Escribe el nombre del repuesto que usaste.')
+        self.assertContains(respuesta, 'Indica el valor total que gastaste en repuestos')
+
+    def test_no_con_lista_de_caja_se_guarda_con_aviso(self):
+        self.egreso_caja()
+        self.client.force_login(self.tecnico)
+        self.assertContains(self.client.get(self.url_finalizar()), 'Ese gasto seguirá contando para este equipo')
+
+        respuesta = self.finalizar(uso_repuestos='no')
+
+        self.assertEqual(respuesta.status_code, 302)
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual(salida.uso_repuestos, 'no')
+        # Lo de caja sigue contando para el equipo en el admin.
+        self.assertEqual(repuestos_mes(self.hoy.year, self.hoy.month)['total'], Decimal('55.00'))
+
+    # ── La asesora ve lo del técnico ────────────────────────────────
+    def test_buscar_equipo_trae_lo_de_caja_y_lo_del_tecnico(self):
+        egreso = self.egreso_caja()
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12')
+        self.client.force_login(self.asesora)
+        url = reverse('econotec:seguimiento_pago_equipo')
+
+        datos = self.client.get(url, {'sede': 'guayaquil', 'numero': self.ingreso.numero_equipo}).json()
+
+        self.assertTrue(datos['finalizado'])
+        self.assertEqual(datos['caja'], [{
+            'concepto': 'Cabezal Epson', 'monto_texto': '$55,00',
+            'fecha': f'{self.hoy:%d/%m/%Y}', 'asesora': 'Ana Caja',
+        }])
+        self.assertEqual(datos['tecnico']['detalle'], 'Rodillo')
+        self.assertEqual(datos['tecnico']['costo_texto'], '$12,00')
+        self.assertEqual(datos['tecnico']['tecnico'], 'Victor')
+        # Al editar ese egreso no se lista a sí mismo.
+        datos = self.client.get(url, {
+            'sede': 'guayaquil', 'numero': self.ingreso.numero_equipo, 'excluir': egreso.pk,
+        }).json()
+        self.assertEqual(datos['caja'], [])
+
+    def test_hoja_de_seguimiento_lista_repuestos_de_caja_y_del_tecnico(self):
+        self.egreso_caja()
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12')
+        lunes = inicio_semana(self.hoy)
+
+        datos = repuestos_semana(lunes, fin_semana(lunes))
+
+        self.assertEqual([(f['origen'], f['repuesto'], f['valor']) for f in datos['filas']], [
+            ('caja', 'Cabezal Epson', Decimal('55.00')), ('tecnico', 'Rodillo', Decimal('12.00')),
+        ])
+        self.assertEqual((datos['total_caja'], datos['total_tecnico'], datos['total']),
+                         (Decimal('55.00'), Decimal('12.00'), Decimal('67.00')))
+        # Mismo equipo con las dos vías: se marca para revisar que no esté duplicado.
+        self.assertTrue(datos['revisar'])
+
+        self.client.force_login(self.asesora)
+        respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
+        self.assertContains(respuesta, 'Repuestos para equipos de la semana')
+        self.assertContains(respuesta, 'Rodillo')
+        self.assertContains(respuesta, 'Al finalizar · no sale de caja')
+        self.assertContains(respuesta, 'revisa que no sea el mismo repuesto')
+
+    # ── El admin ve las dos vías ────────────────────────────────────
+    def test_admin_suma_caja_y_tecnico(self):
+        self.egreso_caja('Cabezal Epson', '55.00')
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12')
+        # Un egreso de otra categoría o de otro equipo no cuenta para este.
+        Egreso.objects.create(fecha=self.hoy, categoria=self.otros, concepto='Luz', monto=Decimal('9.00'),
+                              ingreso_repuesto=self.ingreso)
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(reverse('econotec:admin_repuestos_equipos'), {'periodo': 'mes'})
+
+        fila, = respuesta.context['filas']
+        self.assertEqual((fila['repuestos_caja'], fila['repuestos_tecnico'], fila['repuestos']),
+                         (Decimal('55.00'), Decimal('12.00'), Decimal('67.00')))
+        self.assertEqual(fila['resultado'], Decimal('18.00'))
+        self.assertEqual(fila['detalle_texto'], 'Caja: Cabezal Epson ($55,00) · Técnico: Rodillo ($12,00)')
+        self.assertContains(respuesta, 'Caja $55,00 · Técnico $12,00')
+        self.assertEqual(repuestos_mes(self.hoy.year, self.hoy.month),
+                         {'total': Decimal('67.00'), 'cantidad': 1})
+        pdf = self.client.get(reverse('econotec:admin_repuestos_equipos_pdf'), {'salida': fila['salida'].pk})
+        self.assertEqual(pdf['Content-Type'], 'application/pdf')
+
+    def test_equipo_sin_finalizar_no_sale_en_el_admin_hasta_finalizarlo(self):
+        self.egreso_caja()
+        self.assertEqual(repuestos_mes(self.hoy.year, self.hoy.month)['cantidad'], 0)
+        self.finalizar(uso_repuestos='si')
+        self.assertEqual(repuestos_mes(self.hoy.year, self.hoy.month),
+                         {'total': Decimal('55.00'), 'cantidad': 1})

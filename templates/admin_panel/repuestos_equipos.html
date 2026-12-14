@@ -35,6 +35,11 @@
     .rep-tarjeta .lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
     .rep-tarjeta .val { font-size: 26px; font-weight: 800; margin-top: 6px; color: var(--text-main); }
     .rep-tarjeta .sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .rep-origenes { display: grid; gap: 4px; }
+    .rep-origen { font-size: 13px; }
+    .rep-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .rep-tag.caja { background: var(--tint-red-bg); color: var(--tint-red-fg); }
+    .rep-tag.tecnico { background: var(--tint-orange-bg); color: var(--tint-orange-fg); }
     .rep-tarjeta.gasto { border-top-color: var(--danger); }
     .rep-tarjeta.gasto .val { color: var(--danger); }
     .rep-tarjeta.valor { border-top-color: var(--info); }
@@ -92,7 +97,7 @@
 <div class="rep-cabecera">
     <div>
         <h2 class="page-title">Egresos de producto <span class="accent">con equipo</span></h2>
-        <p class="page-subtitle">Lo que los técnicos gastaron en repuestos para dejar cada equipo operativo · {{ texto_periodo }}</p>
+        <p class="page-subtitle">Lo gastado en repuestos para dejar cada equipo operativo: lo que registró caja y lo que declaró el técnico · {{ texto_periodo }}</p>
         <span class="rep-privado">🔒 Solo administrador · el cliente no ve estos valores</span>
     </div>
     <a href="{% url 'econotec:admin_repuestos_equipos_pdf' %}?{{ consulta }}" class="btn btn-primary" target="_blank" rel="noopener">📄 Ver PDF (solo para mí)</a>
@@ -166,7 +171,7 @@
     <div class="rep-tarjeta gasto">
         <div class="lbl">Gastado en repuestos</div>
         <div class="val">{{ totales.repuestos|dinero_signo }}</div>
-        <div class="sub">Egreso declarado por los técnicos</div>
+        <div class="sub">Caja {{ totales.caja|dinero_signo }} · Técnico {{ totales.tecnico|dinero_signo }}</div>
     </div>
     <div class="rep-tarjeta resultado{% if totales.resultado < 0 %} negativo{% endif %}">
         <div class="lbl">Resultado</div>
@@ -186,7 +191,7 @@
                     <th>Equipo</th>
                     <th>Cliente</th>
                     <th>Técnico</th>
-                    <th>Repuesto usado</th>
+                    <th>Repuestos (caja / técnico)</th>
                     <th class="num">Valor del equipo</th>
                     <th class="num">Repuestos</th>
                     <th class="num">Resultado</th>
@@ -205,7 +210,17 @@
                     </td>
                     <td data-label="Cliente">{{ f.ingreso.cliente.nombres }}</td>
                     <td data-label="Técnico">{{ f.tecnico }}</td>
-                    <td data-label="Repuesto usado">{{ f.detalle|default:"—" }}</td>
+                    <td data-label="Repuestos">
+                        <span class="rep-origenes">
+                            {% for e in f.caja %}
+                            <span class="rep-origen"><span class="rep-tag caja">Caja</span> {{ e.concepto }} <b>{{ e.monto|dinero_signo }}</b></span>
+                            {% endfor %}
+                            {% if f.repuestos_tecnico %}
+                            <span class="rep-origen"><span class="rep-tag tecnico">Técnico</span> {{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b></span>
+                            {% endif %}
+                            {% if f.tecnico_dijo_no %}<span class="rep-muted">⚠️ El técnico marcó «No» al finalizar</span>{% endif %}
+                        </span>
+                    </td>
                     <td data-label="Valor del equipo" class="num">{{ f.valor|dinero_signo }}</td>
                     <td data-label="Repuestos" class="num gasto">-{{ f.repuestos|dinero_signo }}</td>
                     <td data-label="Resultado" class="num {% if f.resultado < 0 %}neg{% else %}pos{% endif %}">{% if f.resultado < 0 %}-{{ f.resultado|cut:"-"|dinero_signo }}{% else %}{{ f.resultado|dinero_signo }}{% endif %}</td>

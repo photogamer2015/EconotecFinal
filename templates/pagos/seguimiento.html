@@ -535,6 +535,23 @@
     .sp-egreso-acciones .btn { margin: 0 0 0 4px; }
     .sp-egreso-auto { color: var(--text-muted); font-size: 12px; font-weight: 700; }
     .sp-egresos-vacio { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+    /* Repuestos para equipos: de caja y del técnico. */
+    .sp-caja-item.is-tecnico strong { color: var(--tint-orange-fg); }
+    .sp-caja-item.is-total-repuestos strong { color: var(--text-main); }
+    .sp-repuestos .sp-egresos-lista td.num { color: var(--text-main); }
+    .sp-repuestos .sp-egresos-lista td a { color: var(--primary); text-decoration: none; }
+    .sp-repuestos .sp-egresos-lista td a:hover { text-decoration: underline; }
+    .sp-repuestos-aviso {
+        margin: 12px 0 0; padding: 10px 12px; border-radius: 10px;
+        background: var(--tint-red-bg); color: var(--tint-red-fg); font-size: 13px; font-weight: 700;
+    }
+    .sp-repuestos tr.is-revisar td { background: color-mix(in srgb, var(--tint-red-bg) 55%, transparent); }
+    .sp-repuesto-revisar { color: var(--tint-red-fg); }
+    .sp-origen {
+        display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+    }
+    .sp-origen.is-caja { background: var(--tint-red-bg); color: var(--tint-red-fg); }
+    .sp-origen.is-tecnico { background: var(--tint-orange-bg); color: var(--tint-orange-fg); }
 
     /* Ventana para registrar el egreso */
     .sp-dialogo {
@@ -595,18 +612,23 @@
         border-radius: 12px;
         background: var(--surface-muted);
     }
-    .sp-egreso-bloqueado {
+    .sp-egreso-repuesto-nota { margin: 0 0 10px; }
+    /* Repuestos que ya tiene el equipo (caja y técnico), para no duplicar. */
+    .sp-egreso-previos {
         display: grid;
-        gap: 4px;
-        padding: 12px 14px;
-        border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
-        border-radius: 12px;
-        background: var(--tint-red-bg);
-        color: var(--tint-red-fg);
+        gap: 6px;
+        padding: 10px 12px;
+        border: 1px solid color-mix(in srgb, var(--warning, #f0ad4e) 55%, transparent);
+        border-radius: 10px;
+        background: var(--tint-orange-bg, var(--surface-muted));
+        color: var(--text-main);
         font-size: 13px;
         line-height: 1.45;
     }
-    .sp-egreso-bloqueado strong { font-size: 14px; }
+    .sp-egreso-previos strong { font-size: 13.5px; }
+    .sp-egreso-previos ul { display: grid; gap: 3px; margin: 0; padding-left: 18px; }
+    .sp-egreso-previos .is-aviso { color: var(--tint-red-fg); font-weight: 700; }
+    .sp-egreso-previos .is-muted { color: var(--text-muted); font-size: 12px; }
     .sp-egreso-extra-titulo { margin-bottom: 10px; color: var(--text-main); font-size: 13.5px; font-weight: 800; }
     .sp-egreso-opciones { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 10px; padding: 0; border: 0; }
     .sp-egreso-opciones legend { width: 100%; margin-bottom: 6px; padding: 0; color: var(--text-soft); font-size: 13px; font-weight: 700; }
@@ -839,6 +861,67 @@
     {% endif %}
 </section>
 
+<section class="sp-egresos sp-repuestos" id="repuestos" aria-labelledby="sp-repuestos-titulo">
+    <div class="sp-egresos-cabecera">
+        <div>
+            <h3 id="sp-repuestos-titulo">🔩 Repuestos para equipos de la semana</h3>
+            <p>Los que registró caja (restan del saldo) y los que el técnico declaró al finalizar (no salen de caja). Revisa aquí antes de registrar un repuesto para no duplicarlo.</p>
+        </div>
+    </div>
+    <div class="sp-caja">
+        <div class="sp-caja-item is-egresos">
+            <span class="lbl">Registrado por caja</span>
+            <strong>{{ repuestos.total_caja|dinero_signo }}</strong>
+            <span class="sub">Ya está en los egresos</span>
+        </div>
+        <span class="sp-caja-op" aria-hidden="true">+</span>
+        <div class="sp-caja-item is-tecnico">
+            <span class="lbl">Declarado por el técnico</span>
+            <strong>{{ repuestos.total_tecnico|dinero_signo }}</strong>
+            <span class="sub">No sale de caja</span>
+        </div>
+        <span class="sp-caja-op" aria-hidden="true">=</span>
+        <div class="sp-caja-item is-total-repuestos">
+            <span class="lbl">Total en repuestos</span>
+            <strong>{{ repuestos.total|dinero_signo }}</strong>
+            <span class="sub">Equipos de Guayaquil y Quito</span>
+        </div>
+    </div>
+    {% if repuestos.filas %}
+    {% if repuestos.revisar %}
+    <p class="sp-repuestos-aviso" role="alert">⚠️ Hay equipos con repuestos de caja y del técnico: revisa que no sea el mismo repuesto registrado dos veces.</p>
+    {% endif %}
+    <div class="sp-egresos-lista">
+        <table data-table-navigation="off" aria-label="Repuestos para equipos de la semana {{ titulo_semana }}">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Equipo</th>
+                    <th>Repuesto</th>
+                    <th>Registró</th>
+                    <th>Origen</th>
+                    <th class="num">Valor</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in repuestos.filas %}
+                <tr{% if r.revisar %} class="is-revisar"{% endif %}>
+                    <td>{{ r.fecha|date:"d/m/Y" }}</td>
+                    <td><a href="{% url 'econotec:ingreso_detalle' pk=r.ingreso.pk %}"><strong>{{ r.ingreso.codigo_equipo }}</strong></a><span class="sp-egreso-detalle">{{ r.ingreso.cliente.nombres }}</span></td>
+                    <td><strong>{{ r.repuesto }}</strong>{% if r.revisar %}<span class="sp-egreso-detalle sp-repuesto-revisar">⚠️ Tiene repuestos de caja y del técnico</span>{% endif %}</td>
+                    <td>{{ r.quien }}</td>
+                    <td>{% if r.origen == 'caja' %}<span class="sp-origen is-caja">Caja</span><span class="sp-egreso-detalle">{{ r.forma_pago }}</span>{% else %}<span class="sp-origen is-tecnico">Técnico</span><span class="sp-egreso-detalle">Al finalizar · no sale de caja</span>{% endif %}</td>
+                    <td class="num">{{ r.valor|dinero_signo }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="sp-egresos-vacio">Sin repuestos para equipos en esta semana.</p>
+    {% endif %}
+</section>
+
 <dialog class="sp-dialogo" id="sp-egreso-dialogo" aria-labelledby="sp-egreso-titulo" data-abrir="{{ abrir_egreso|yesno:'true,false' }}"{% if editando_egreso %} data-volver="{{ url_hoja }}#egresos"{% endif %}>
     <form method="post" action="{{ request.get_full_path }}">
         {% csrf_token %}
@@ -900,21 +983,20 @@
                 {{ form_egreso.categoria.errors }}
             </div>
 
-            {# Repuestos: ya no se registran aquí, sino al finalizar el equipo. #}
-            <div class="is-ancho sp-egreso-bloqueado" id="sp-egreso-repuesto-bloqueado" data-categorias="{{ form_egreso.categorias_repuestos_bloqueadas|join:',' }}" role="alert" hidden>
-                <strong>🔒 Repuesto ya no se registra aquí</strong>
-                <span>{{ form_egreso.mensaje_repuestos_bloqueados }}</span>
-            </div>
-
-            {# Repuestos: para un equipo (sede + número, debe existir) o general. #}
+            {# Repuestos para equipo (sede + número, debe existir): el técnico lo ve al finalizar ese equipo. #}
             <div class="is-ancho sp-egreso-extra" id="sp-egreso-repuesto" data-categorias="{{ form_egreso.categorias_repuestos|join:',' }}" hidden>
-                <div class="sp-egreso-extra-titulo">🔧 Repuesto</div>
+                <div class="sp-egreso-extra-titulo">🔧 Repuesto para equipo</div>
+                {% if form_egreso.permite_repuesto_general %}
                 <fieldset class="sp-egreso-opciones">
                     <legend>{{ form_egreso.repuesto_alcance.label }} *</legend>
                     {% for opcion in form_egreso.repuesto_alcance %}
                     <label class="sp-egreso-opcion" for="{{ opcion.id_for_label }}">{{ opcion.tag }} {{ opcion.choice_label }}</label>
                     {% endfor %}
                 </fieldset>
+                {% else %}
+                <input type="hidden" name="{{ form_egreso.repuesto_alcance.html_name }}" value="equipo">
+                <p class="sp-egreso-ayuda sp-egreso-repuesto-nota">El técnico verá este repuesto con su valor al finalizar el equipo. Si no es de ningún equipo (tinta, almohadillas, etc.), usa «Repuestos sin equipo».</p>
+                {% endif %}
                 {{ form_egreso.repuesto_alcance.errors }}
                 <div class="sp-egreso-campos" id="sp-egreso-repuesto-equipo">
                     <div>
@@ -927,7 +1009,9 @@
                         {{ form_egreso.repuesto_numero }}
                         {{ form_egreso.repuesto_numero.errors }}
                     </div>
-                    <p class="is-ancho sp-egreso-equipo" id="sp-egreso-equipo-info" data-url="{% url 'econotec:seguimiento_pago_equipo' %}" aria-live="polite" hidden></p>
+                    <p class="is-ancho sp-egreso-equipo" id="sp-egreso-equipo-info" data-url="{% url 'econotec:seguimiento_pago_equipo' %}"{% if editando_egreso %} data-excluir="{{ form_egreso.instance.pk }}"{% endif %} aria-live="polite" hidden></p>
+                    {# Lo que ya hay de repuestos para ese equipo (caja y técnico), para no duplicar. #}
+                    <div class="is-ancho sp-egreso-previos" id="sp-egreso-repuestos-previos" role="status" hidden></div>
                 </div>
             </div>
 
@@ -1218,13 +1302,7 @@
         const repetido = fuera && errorFechaServidor && fecha.value === fechaInicial;
         aviso.textContent = fuera ? aviso.dataset.avisoFecha : aviso.dataset.avisoMonto;
         aviso.hidden = !((fuera && !repetido) || excede);
-        enviar.disabled = fuera || excede || cargando || repuestoBloqueado();
-    }
-    // «Repuestos» ya no se registra aquí: con esa categoría no se puede guardar.
-    function repuestoBloqueado() {
-        const aviso = document.getElementById('sp-egreso-repuesto-bloqueado');
-        const elegida = form.querySelector('[name="categoria"]').value;
-        return Boolean(elegida) && (aviso.dataset.categorias || '').split(',').includes(elegida);
+        enviar.disabled = fuera || excede || cargando;
     }
     async function actualizar() {
         if (!fecha.value || fueraDeSemana()) {
@@ -1285,11 +1363,11 @@
     const compraOtro = document.getElementById('sp-egreso-compra-otro');
     const idsDe = bloque => (bloque.dataset.categorias || '').split(',').filter(Boolean);
     function porCategoria() {
-        document.getElementById('sp-egreso-repuesto-bloqueado').hidden = !repuestoBloqueado();
-        revisar();
         bloqueRepuesto.hidden = !idsDe(bloqueRepuesto).includes(categoria.value);
         bloqueCompra.hidden = !idsDe(bloqueCompra).includes(categoria.value);
-        const alcance = form.querySelector('[name="repuesto_alcance"]:checked');
+        // Sin la opción «General», el repuesto siempre es para un equipo (campo oculto).
+        const alcance = form.querySelector('[name="repuesto_alcance"]:checked')
+            || form.querySelector('input[type="hidden"][name="repuesto_alcance"]');
         repuestoEquipo.hidden = !alcance || alcance.value !== 'equipo';
         compraOtro.hidden = tipoCompra.value !== 'otro';
     }
@@ -1301,8 +1379,44 @@
     const sedeRepuesto = form.querySelector('[name="repuesto_sede"]');
     const numeroRepuesto = form.querySelector('[name="repuesto_numero"]');
     const infoEquipo = document.getElementById('sp-egreso-equipo-info');
+    const previos = document.getElementById('sp-egreso-repuestos-previos');
     let consultaEquipo = 0;
     let esperaEquipo = null;
+    const elemento = (etiqueta, texto, clase) => {
+        const el = document.createElement(etiqueta);
+        el.textContent = texto;
+        if (clase) el.className = clase;
+        return el;
+    };
+    // Repuestos que ya tiene el equipo: los de caja y el que declaró el técnico.
+    function mostrarPrevios(datos) {
+        previos.replaceChildren();
+        const caja = datos.caja || [];
+        const tecnico = datos.tecnico;
+        if (!caja.length && !tecnico) {
+            previos.hidden = true;
+            return;
+        }
+        previos.append(elemento('strong', '⚠️ ' + datos.codigo + ' ya tiene repuestos registrados'));
+        const lista = document.createElement('ul');
+        caja.forEach(r => lista.append(elemento(
+            'li', 'Caja: ' + r.concepto + ' — ' + r.monto_texto + ' (' + r.fecha + ', ' + r.asesora + ')',
+        )));
+        if (tecnico) {
+            lista.append(elemento(
+                'li', 'Técnico: ' + tecnico.detalle + ' — ' + tecnico.costo_texto
+                    + ' (' + tecnico.tecnico + ', al finalizar el ' + tecnico.fecha + '; no salió de caja)',
+            ));
+        }
+        previos.append(lista);
+        previos.append(elemento(
+            'span', 'Revisa que no sea el mismo repuesto para no registrarlo dos veces.', 'is-aviso',
+        ));
+        if (datos.finalizado) {
+            previos.append(elemento('span', 'Este equipo ya está finalizado.', 'is-muted'));
+        }
+        previos.hidden = false;
+    }
     async function buscarEquipo() {
         const sede = sedeRepuesto.value;
         const numero = (numeroRepuesto.value || '').trim();
@@ -1310,11 +1424,13 @@
         infoEquipo.classList.remove('is-ok', 'is-error');
         if (!sede || !/^[0-9]+$/.test(numero)) {
             infoEquipo.hidden = true;
+            previos.hidden = true;
             return;
         }
         const codigo = (sede === 'quito' ? 'U' : 'G') + numero;
+        const excluir = infoEquipo.dataset.excluir ? '&excluir=' + encodeURIComponent(infoEquipo.dataset.excluir) : '';
         try {
-            const respuesta = await fetch(infoEquipo.dataset.url + '?sede=' + encodeURIComponent(sede) + '&numero=' + numero, {
+            const respuesta = await fetch(infoEquipo.dataset.url + '?sede=' + encodeURIComponent(sede) + '&numero=' + numero + excluir, {
                 headers: { 'Accept': 'application/json' },
                 credentials: 'same-origin',
             });
@@ -1323,14 +1439,19 @@
             if (datos.existe) {
                 infoEquipo.textContent = '✓ ' + datos.codigo + ' · ' + datos.cliente + ' · ' + datos.equipo;
                 infoEquipo.classList.add('is-ok');
+                mostrarPrevios(datos);
             } else {
                 infoEquipo.textContent = 'No existe el equipo ' + codigo + ' en el sistema.';
                 infoEquipo.classList.add('is-error');
+                previos.hidden = true;
             }
             infoEquipo.hidden = false;
         } catch (error) {
             // Sin respuesta no se muestra nada: al registrar, el servidor revisa el equipo.
-            if (id === consultaEquipo) infoEquipo.hidden = true;
+            if (id === consultaEquipo) {
+                infoEquipo.hidden = true;
+                previos.hidden = true;
+            }
         }
     }
     // Al corregir el equipo, el error anterior del servidor se quita.
