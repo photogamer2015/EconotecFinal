@@ -13,25 +13,29 @@
             font-size: 11px;
             line-height: 1.35;
         }
-        :root { --naranja: #f97618; }
+        :root {
+            /* Ladrillo claro como el PDF de la solicitud de ingreso (el acta finalizado va en verde). */
+            --principal: #b54a3c;
+            --fondo: #fdf3f1;
+        }
         .sheet {
             width: 194mm;
             min-height: auto;
             margin: 0 auto;
             padding: 5mm;
             background: white;
-            border: 1.5px solid var(--naranja);
+            border: 1.5px solid var(--principal);
             position: relative;
         }
         .actions-bar {
             text-align: center;
             padding: 12px;
-            background: #fff8f3;
+            background: var(--fondo);
             margin-bottom: 12px;
             border-radius: 8px;
         }
         .actions-bar button, .actions-bar a {
-            background: var(--naranja);
+            background: var(--principal);
             color: white;
             border: none;
             padding: 9px 18px;
@@ -52,7 +56,7 @@
             margin-bottom: 10px;
         }
         .corner-box {
-            border: 1.5px solid var(--naranja);
+            border: 1.5px solid var(--principal);
             border-radius: 6px;
             padding: 6px;
             min-height: 60px;
@@ -60,7 +64,7 @@
         }
         .corner-box .lbl {
             font-size: 10px;
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 700;
             display: block;
         }
@@ -83,7 +87,7 @@
         }
         .qr-cap {
             font-size: 7px;
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 700;
             line-height: 1.15;
             margin-top: 2px;
@@ -112,13 +116,13 @@
         }
         .brand-text {
             font-size: 10px;
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 700;
             letter-spacing: 1px;
         }
         .doc-title {
             font-size: 24px;
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 800;
             letter-spacing: -0.5px;
             margin: 2px 0;
@@ -128,7 +132,7 @@
             color: #444;
             line-height: 1.5;
         }
-        .branch-info a { color: var(--naranja); text-decoration: none; }
+        .branch-info a { color: var(--principal); text-decoration: none; }
 
         /* Filas tipo formulario "Etiqueta: ___________" */
         .field-line {
@@ -139,7 +143,7 @@
             border-bottom: 1px solid #d0d0d0;
         }
         .field-line .label {
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 700;
             font-size: 11px;
             white-space: nowrap;
@@ -154,7 +158,7 @@
         }
 
         .section-header {
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 800;
             font-size: 12px;
             margin-top: 10px;
@@ -174,12 +178,12 @@
             align-items: center;
             gap: 6px;
             font-weight: 700;
-            color: var(--naranja);
+            color: var(--principal);
             font-size: 10.5px;
         }
         .check-box {
             width: 16px; height: 16px;
-            border: 1.2px solid var(--naranja);
+            border: 1.2px solid var(--principal);
             border-radius: 3px;
             display: inline-flex;
             align-items: center;
@@ -219,7 +223,7 @@
 
         .nota-importante {
             margin-top: 10px;
-            border: 1.5px solid var(--naranja);
+            border: 1.5px solid var(--principal);
             border-radius: 6px;
             padding: 6px 8px;
             font-size: 8.7px;
@@ -229,7 +233,7 @@
             break-inside: avoid;
         }
         .nota-importante .nota-title {
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 800;
             font-size: 10px;
             margin-bottom: 3px;
@@ -276,7 +280,7 @@
             border-top: 1px solid #555;
             padding-top: 4px;
             font-size: 8.5px;
-            color: var(--naranja);
+            color: var(--principal);
             font-weight: 700;
         }
 
@@ -328,7 +332,7 @@
                 <span style="font-size: 9px; font-weight: 700; color: #555; text-align: center; margin-bottom: 5px;">{{ cliente.whatsapp }}</span>
                 <img src="{{ qr_data_uri }}" alt="QR del equipo {{ ingreso.codigo_equipo }}" class="qr-img" style="width: 70px; height: 70px;">
                 <span class="qr-codigo" style="margin-top: 4px; font-size: 16px;">{{ ingreso.codigo_equipo }}</span>
-                <span style="font-size: 10px; font-weight: 800; color: var(--naranja); text-align: center; margin-top: 2px; text-transform: uppercase;">{{ ingreso.tipo_equipo_display }}</span>
+                <span style="font-size: 10px; font-weight: 800; color: var(--principal); text-align: center; margin-top: 2px; text-transform: uppercase;">{{ ingreso.tipo_equipo_display }}</span>
             </div>
         </div>
     </div>
@@ -387,7 +391,7 @@
         <div class="underlined-block">&nbsp;</div>
         <div class="underlined-block">&nbsp;</div>
         {% if ingreso.reporte_por_nombre %}
-        <div style="font-size:9px; color:var(--naranja); font-weight:700; margin-top:3px;">
+        <div style="font-size:9px; color:var(--principal); font-weight:700; margin-top:3px;">
             Reporte realizado por: {{ ingreso.reporte_por_nombre }}{% if ingreso.reporte_actualizado %} — {{ ingreso.reporte_actualizado|date:"d/m/Y H:i" }}{% endif %}
         </div>
         {% endif %}
@@ -395,7 +399,7 @@
 
     <!-- DIAGNÓSTICO -->
     <div class="diag-row">
-        <div style="font-weight:700; color: var(--naranja);">
+        <div style="font-weight:700; color: var(--principal);">
             Diagnóstico Inmediato:
             SI <span class="check-box">{% if ingreso.diagnostico_inmediato == 'si' %}X{% endif %}</span>
             NO <span class="check-box">{% if ingreso.diagnostico_inmediato == 'no' %}X{% endif %}</span>
