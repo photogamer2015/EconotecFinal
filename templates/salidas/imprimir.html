@@ -8,32 +8,40 @@
         @page { size: A4; margin: 14mm 14mm 12mm 14mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Helvetica', 'Arial', sans-serif; color: #222; font-size: 11px; line-height: 1.4; }
-        :root { --naranja: #f97618; }
+        :root {
+            /* Verde como el PDF del acta; la naranja solo marca el aviso de salida de la oficina. */
+            --principal: #166534;
+            --fondo: #f0faf3;
+            --resalte: #ecf8f0;
+            --borde-suave: #9fd4b0;
+            --divisor: #d4ecdb;
+            --naranja: #f97618;
+        }
         .sheet {
             width: 210mm;
             min-height: 290mm;
             margin: 0 auto;
             padding: 6mm;
             background: white;
-            border: 1.5px solid var(--naranja);
+            border: 1.5px solid var(--principal);
         }
         .actions-bar {
             text-align: center;
             padding: 12px;
-            background: #fff8f3;
+            background: var(--fondo);
             margin-bottom: 12px;
             border-radius: 8px;
         }
         .actions-bar button, .actions-bar a {
-            background: var(--naranja); color: white; border: none;
+            background: var(--principal); color: white; border: none;
             padding: 9px 18px; border-radius: 6px; cursor: pointer;
             font-weight: 600; text-decoration: none; margin: 0 4px;
             display: inline-block;
         }
 
         .header-area { display: grid; grid-template-columns: 1fr 3fr 1fr; align-items: start; gap: 8px; margin-bottom: 12px; }
-        .corner-box { border: 1.5px solid var(--naranja); border-radius: 6px; padding: 6px; min-height: 60px; text-align: center; }
-        .corner-box .lbl { font-size: 10px; color: var(--naranja); font-weight: 700; display: block; }
+        .corner-box { border: 1.5px solid var(--principal); border-radius: 6px; padding: 6px; min-height: 60px; text-align: center; }
+        .corner-box .lbl { font-size: 10px; color: var(--principal); font-weight: 700; display: block; }
         .corner-box .val { font-size: 18px; font-weight: 800; color: #1f2937; display: block; margin-top: 6px; }
         .header-center { text-align: center; }
         .logo-circle-print {
@@ -45,16 +53,16 @@
             padding: 3px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.2);
         }
-        .brand-text { font-size: 10px; color: var(--naranja); font-weight: 700; letter-spacing: 1px; }
-        .doc-title { font-size: 22px; color: var(--naranja); font-weight: 800; margin: 2px 0; letter-spacing: -0.5px; }
+        .brand-text { font-size: 10px; color: var(--principal); font-weight: 700; letter-spacing: 1px; }
+        .doc-title { font-size: 22px; color: var(--principal); font-weight: 800; margin: 2px 0; letter-spacing: -0.5px; }
         .branch-info { font-size: 8.5px; color: #444; line-height: 1.5; }
 
         .field-line { display: flex; align-items: baseline; gap: 6px; padding: 5px 0; border-bottom: 1px solid #d0d0d0; }
-        .field-line .label { color: var(--naranja); font-weight: 700; font-size: 11px; white-space: nowrap; }
+        .field-line .label { color: var(--principal); font-weight: 700; font-size: 11px; white-space: nowrap; }
         .field-line .value { flex: 1; font-family: 'Courier New', monospace; font-size: 12px; color: #1f2937; font-weight: 700; padding-left: 6px; }
 
         .section-header {
-            color: var(--naranja); font-weight: 800; font-size: 12px;
+            color: var(--principal); font-weight: 800; font-size: 12px;
             margin-top: 12px; margin-bottom: 6px; letter-spacing: 0.5px;
         }
         .estado-grid {
@@ -62,13 +70,13 @@
         }
         .checkbox-item-l {
             display: flex; align-items: center; gap: 8px;
-            font-weight: 700; color: var(--naranja); font-size: 11px;
+            font-weight: 700; color: var(--principal); font-size: 11px;
             padding: 4px 0;
         }
-        .checkbox-item-l.activo { color: #1f2937; background: #fff8e1; padding: 4px 8px; border-radius: 4px; }
+        .checkbox-item-l.activo { color: #1f2937; background: var(--resalte); padding: 4px 8px; border-radius: 4px; }
         .check-box {
             width: 18px; height: 18px;
-            border: 1.5px solid var(--naranja);
+            border: 1.5px solid var(--principal);
             border-radius: 3px;
             display: inline-flex; align-items: center; justify-content: center;
             font-weight: 800; color: #1f2937; font-size: 14px;
@@ -82,35 +90,39 @@
         }
 
         .closing-box {
-            border: 1.5px solid var(--naranja); border-radius: 6px;
+            border: 1.5px solid var(--principal); border-radius: 6px;
             padding: 10px 12px; margin-top: 10px;
         }
         .closing-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #ddd; font-size: 11.5px; }
-        .closing-row:last-child { border-bottom: none; font-weight: 800; color: var(--naranja); padding-top: 8px; }
+        .closing-row:last-child { border-bottom: none; font-weight: 800; color: var(--principal); padding-top: 8px; }
         .closing-row .lbl { color: #444; }
         .closing-row .val { font-family: 'Courier New', monospace; font-weight: 700; }
         .status-notice {
             margin-top: 8px;
-            border: 1px solid var(--naranja);
+            border: 1px solid var(--principal);
             border-radius: 6px;
-            background: #fff8f3;
+            background: var(--fondo);
             padding: 8px 10px;
             color: #1f2937;
             font-size: 12px;
             font-weight: 800;
             text-align: center;
         }
+        .status-notice.salio {
+            border-color: var(--naranja);
+            background: #fff8f3;
+        }
         .pending-total {
             display: flex;
             justify-content: space-between;
             align-items: baseline;
             gap: 16px;
-            border-bottom: 1px solid #f2c19a;
+            border-bottom: 1px solid var(--borde-suave);
             padding-bottom: 8px;
             margin-bottom: 8px;
         }
         .pending-total .lbl {
-            color: var(--naranja);
+            color: var(--principal);
             font-size: 13px;
             font-weight: 900;
         }
@@ -121,15 +133,15 @@
             font-weight: 900;
         }
         .additional-value-box {
-            border: 1px solid #f2c19a;
+            border: 1px solid var(--borde-suave);
             border-radius: 6px;
-            background: #fff8f3;
+            background: var(--fondo);
             padding: 9px 10px;
             margin-bottom: 10px;
             page-break-inside: avoid;
         }
         .additional-value-title {
-            color: var(--naranja);
+            color: var(--principal);
             font-size: 10px;
             font-weight: 900;
             text-transform: uppercase;
@@ -159,7 +171,7 @@
         .additional-value-reason {
             margin-top: 7px;
             padding-top: 6px;
-            border-top: 1px dashed #e7c7ac;
+            border-top: 1px dashed var(--divisor);
             color: #333;
             font-size: 9.5px;
             line-height: 1.35;
@@ -185,8 +197,8 @@
         .payments-table th:nth-child(4), .payments-table td:nth-child(4) { width: 19%; }
         .payments-table th:nth-child(5), .payments-table td:nth-child(5) { width: 33%; }
         .payments-table th {
-            color: var(--naranja);
-            border-bottom: 1px solid #f2c19a;
+            color: var(--principal);
+            border-bottom: 1px solid var(--borde-suave);
             text-align: left;
             padding: 3px 3px 7px;
             font-weight: 900;
@@ -212,31 +224,31 @@
         }
 
         .invoice-box {
-            border: 1.3px solid var(--naranja);
+            border: 1.3px solid var(--principal);
             border-radius: 6px;
             margin-top: 10px;
             padding: 9px 12px;
-            background: #fffdfb;
+            background: #f6fcf8;
         }
         .invoice-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            color: var(--naranja);
+            color: var(--principal);
             font-size: 12px;
             font-weight: 800;
             letter-spacing: 0.4px;
             text-transform: uppercase;
         }
         .invoice-status {
-            border: 1px solid var(--naranja);
+            border: 1px solid var(--principal);
             border-radius: 999px;
             padding: 3px 10px;
             color: #1f2937;
             font-size: 10px;
             font-weight: 900;
-            background: #fff8e1;
+            background: var(--resalte);
             white-space: nowrap;
         }
         .invoice-status.no {
@@ -299,7 +311,7 @@
         .sig-line {
             border-top: 1px solid #555;
             padding-top: 6px;
-            font-size: 9px; color: var(--naranja); font-weight: 700;
+            font-size: 9px; color: var(--principal); font-weight: 700;
             width: 260px;
             margin: 0 auto;
         }
@@ -397,7 +409,7 @@
     <!-- PROBLEMA REPORTADO (del ingreso) -->
     <div class="section-header">PROBLEMA REPORTADO ORIGINALMENTE</div>
     <div class="underlined-block">{{ ingreso.problema_reportado|linebreaksbr }}</div>
-    <div class="status-notice">{{ mensaje_estado_salida }}</div>
+    <div class="status-notice{% if salio_de_oficina %} salio{% endif %}">{{ mensaje_estado_salida }}</div>
 
     <!-- REPORTE DEL TÉCNICO (del ingreso) -->
     {% if ingreso.reporte_tecnico %}
@@ -528,7 +540,7 @@
     {% endif %}
 
     <!-- TÉCNICO QUE GESTIONÓ LA REPARACIÓN -->
-    <div style="margin-top: 14px; padding: 10px 14px; background: #fff8f3; border-radius: 6px; font-size: 11px; color: #555;">
+    <div style="margin-top: 14px; padding: 10px 14px; background: var(--fondo); border-radius: 6px; font-size: 11px; color: #555;">
         <strong>Técnico responsable:</strong>
         {{ salida.tecnico_reparo_nombre|default:"— Sin técnico registrado —" }}
     </div>
