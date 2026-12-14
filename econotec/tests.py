@@ -4788,6 +4788,50 @@ class VentasTests(TestCase):
         self.assertContains(response_auditoria, 'pagina_equipos=2#panel-equipos')
         self.assertContains(response_auditoria, 'pagina_pagos=2#panel-pagos')
 
+    def test_control_registro_buscador_filtra_equipos_y_pagos(self):
+        laptop = self.crear_ingreso_reparacion(asesor_comercial='Kimberly Maquilón')
+        impresora = self.crear_ingreso_reparacion(
+            asesor_comercial='Melanie Alcivar', tipo_equipo='impresora', marca='Epson',
+        )
+        Abono.objects.create(
+            ingreso=laptop, fecha=date(2026, 7, 9), monto=Decimal('25.50'),
+            metodo='transferencia', registrado_por=self.usuario,
+        )
+        Abono.objects.create(
+            ingreso=impresora, fecha=date(2026, 7, 9), monto=Decimal('10.00'),
+            metodo='efectivo', registrado_por=self.usuario,
+        )
+        self.client.force_login(self.admin)
+        url = reverse('econotec:control_registro')
+
+        por_codigo = self.client.get(url, {'q': impresora.codigo_equipo})
+        self.assertEqual(por_codigo.context['equipos_total'], 1)
+        self.assertEqual(por_codigo.context['abonos_total'], 1)
+
+        por_asesora = self.client.get(url, {'asesor': 'Kimberly Maquilón'})
+        self.assertEqual([i.pk for i in por_asesora.context['equipos']], [laptop.pk])
+        # La asesora solo filtra equipos: los pagos siguen todos.
+        self.assertEqual(por_asesora.context['abonos_total'], 2)
+
+        por_monto = self.client.get(url, {'vista': 'pagos', 'monto': '25,50'})
+        self.assertEqual(por_monto.context['abonos_total'], 1)
+        self.assertEqual(por_monto.context['vista'], 'pagos')
+        self.assertEqual(por_monto.context['abonos_suma'], Decimal('25.50'))
+
+        por_metodo = self.client.get(url, {'metodo': 'efectivo'})
+        self.assertEqual([a.ingreso_id for a in por_metodo.context['abonos']], [impresora.pk])
+
+        monto_malo = self.client.get(url, {'monto': 'abc'})
+        self.assertTrue(monto_malo.context['monto_invalido'])
+        self.assertEqual(monto_malo.context['abonos_total'], 2)
+
+        hoy = timezone.localdate().isoformat()
+        por_fecha = self.client.get(url, {'fecha_desde': '2020-01-01', 'fecha_hasta': '2020-01-31'})
+        self.assertEqual(por_fecha.context['equipos_total'], 0)
+        self.assertContains(por_fecha, 'Ningún equipo coincide')
+        con_hoy = self.client.get(url, {'fecha_desde': hoy, 'fecha_hasta': hoy})
+        self.assertEqual(con_hoy.context['equipos_total'], 2)
+
     def test_paginacion_se_muestra_con_menos_de_cinco_y_sin_resultados(self):
         ingreso = self.crear_ingreso_reparacion(estado='entregado')
         SalidaEquipo.objects.create(

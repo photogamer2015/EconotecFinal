@@ -3,7 +3,7 @@ Vistas del Registro Administrativo: dashboard de egresos/ingresos del taller.
 Solo accesible por administradores.
 """
 from datetime import date, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import json
 
@@ -25,23 +25,29 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import EgresoForm
-from .busqueda import filtrar_objetos_normalizado, texto_salida_busqueda, total_resultados
+from .busqueda import (
+    filtrar_objetos_normalizado, texto_ingreso_busqueda, texto_salida_busqueda,
+    total_resultados, unir_textos_busqueda,
+)
 from .bitacora import construir_bitacora_usuario
 from .caja import (
     caja_del_periodo, caja_grande, caja_por_comprar, cajas_grandes, cuadres_del_periodo, dinero_por_dia,
     egresos_por_dia,
     historico_mensual, movimientos_de_dinero, ocultar_guardado,
 )
-from .date_filters import aplicar_rango_fecha, contexto_rango_fecha, obtener_rango_fecha
+from .date_filters import (
+    aplicar_rango_fecha, contexto_rango_fecha, obtener_rango_fecha, resumen_rango_fecha,
+)
 from .alertas import whatsapp_link_equipo_donado_comprado
 from .emails import enviar_correo_bodegaje_seguro
 from .models import (
     ArqueoCaja, IngresoEquipo, SalidaEquipo, Abono, CajaGrande, Egreso, CategoriaEgreso, Cliente,
     AvisoPanel, BitacoraTecnico, HorarioTecnico, InventarioItem,
-    NotificacionCambioAdmin, SEDES_EQUIPOS, VentaInventarioItem,
+    NotificacionCambioAdmin, SEDES, SEDES_EQUIPOS, TIPOS_EQUIPO, VentaInventarioItem,
 )
 from .views_repuestos import repuestos_mes
 from .pagination import paginar_resultados
+from .templatetags.econotec_extras import dinero_signo
 from .avisos_cambios import avisar_cambio
 from .gamificacion import PUNTOS_EQUIPO_REACONDICIONADO
 from .reacondicionado import (
@@ -2821,44 +2827,239 @@ def notificaciones_cambio_admin_vistas(request):
     return redirect(destino)
 
 
+def _texto_abono_busqueda(abono):
+    """Texto en el que busca el Control de Registro para cada pago."""
+    ingreso = abono.ingreso
+    return unir_textos_busqueda(
+        abono.numero_recibo,
+        ingreso.codigo_equipo,
+        ingreso.numero_equipo,
+        ingreso.cliente.cedula,
+        ingreso.cliente.nombres,
+        ingreso.cliente.whatsapp,
+        ingreso.tipo_equipo_display,
+        ingreso.marca,
+        ingreso.asesor_comercial,
+        abono.get_metodo_display(),
+        abono.get_banco_display(),
+        abono.banco_otro,
+    )
+
+
+def _monto_filtro(valor):
+    """Convierte «25», «25.5» o «25,50» en Decimal; None si no es un monto."""
+    valor = (valor or '').strip().replace('$', '').replace(' ', '')
+    if not valor:
+        return None
+    if ',' in valor and '.' in valor:
+        valor = valor.replace('.', '').replace(',', '.')
+    else:
+        valor = valor.replace(',', '.')
+    try:
+        monto = Decimal(valor)
+    except (InvalidOperation, ValueError):
+        return None
+    return monto.quantize(Decimal('0.01')) if monto >= 0 else None
+
+
+def _nombre_usuario(usuario):
+    return (usuario.get_full_name() or usuario.username).strip()
+
+
 @admin_requerido
 def control_registro(request):
     """
-    Auditoría: últimos equipos registrados y últimos pagos registrados en el
-    sistema, con fecha/hora, quién los registró (asesor) y el cliente.
+    Auditoría: equipos registrados y pagos registrados en el sistema, con
+    fecha/hora, quién los registró (asesor) y el cliente.
+
+    Tiene un buscador propio: los filtros comunes (texto, fecha de registro,
+    sede y registrado por) se aplican a las dos pestañas; asesora, técnico y
+    tipo solo a equipos; método y monto solo a pagos.
     Solo visible para administradores.
     """
+    User = get_user_model()
+    q = (request.GET.get('q') or '').strip()
+    fecha_desde, fecha_hasta, fecha_preset = obtener_rango_fecha(request)
+
+    sedes_validas = dict(SEDES)
+    sede = (request.GET.get('sede') or '').strip().lower()
+    if sede not in sedes_validas:
+        sede = ''
+
+    registrador = (request.GET.get('registrador') or '').strip()
+    registrador = registrador if registrador.isdigit() else ''
+    asesor = (request.GET.get('asesor') or '').strip()
+    tecnico = (request.GET.get('tecnico') or '').strip()
+    tecnico = tecnico if tecnico.isdigit() else ''
+    tipos_validos = dict(TIPOS_EQUIPO)
+    tipo = (request.GET.get('tipo') or '').strip()
+    if tipo not in tipos_validos:
+        tipo = ''
+    metodos_validos = dict(Abono.METODOS_PAGO)
+    metodo = (request.GET.get('metodo') or '').strip()
+    if metodo not in metodos_validos:
+        metodo = ''
+    monto_texto = (request.GET.get('monto') or '').strip()
+    monto = _monto_filtro(monto_texto)
+
+    vista = (request.GET.get('vista') or '').strip()
+    if vista not in ('equipos', 'pagos'):
+        vista = 'equipos'
+
+    # ── Equipos ──
     equipos_qs = (
         IngresoEquipo.objects
         .select_related('cliente', 'registrado_por', 'tecnico_encargado')
         .order_by('-creado')
     )
+    equipos_qs = aplicar_rango_fecha(equipos_qs, 'creado__date', fecha_desde, fecha_hasta)
+    if sede:
+        equipos_qs = equipos_qs.filter(sede=sede)
+    if registrador:
+        equipos_qs = equipos_qs.filter(registrado_por_id=registrador)
+    if asesor:
+        equipos_qs = equipos_qs.filter(asesor_comercial=asesor)
+    if tecnico:
+        equipos_qs = equipos_qs.filter(tecnico_encargado_id=tecnico)
+    if tipo:
+        equipos_qs = equipos_qs.filter(tipo_equipo=tipo)
+    equipos_total_sin_filtro = IngresoEquipo.objects.count()
+    equipos_resultado = filtrar_objetos_normalizado(equipos_qs, q, texto_ingreso_busqueda)
 
+    # ── Pagos ──
     abonos_qs = (
         Abono.objects
         .select_related('ingreso', 'ingreso__cliente', 'registrado_por')
         .order_by('-creado')
     )
+    abonos_qs = aplicar_rango_fecha(abonos_qs, 'creado__date', fecha_desde, fecha_hasta)
+    if sede:
+        abonos_qs = abonos_qs.filter(ingreso__sede=sede)
+    if registrador:
+        abonos_qs = abonos_qs.filter(registrado_por_id=registrador)
+    if metodo:
+        abonos_qs = abonos_qs.filter(metodo=metodo)
+    if monto is not None:
+        abonos_qs = abonos_qs.filter(monto=monto)
+    abonos_total_sin_filtro = Abono.objects.count()
+    abonos_resultado = filtrar_objetos_normalizado(abonos_qs, q, _texto_abono_busqueda)
+
+    equipos_total = total_resultados(equipos_resultado)
+    abonos_total = total_resultados(abonos_resultado)
+    if isinstance(abonos_resultado, list):
+        abonos_suma = sum((a.monto for a in abonos_resultado), Decimal('0.00'))
+    else:
+        abonos_suma = abonos_resultado.aggregate(t=Sum('monto'))['t'] or Decimal('0.00')
+
     equipos_page_obj, equipos_querystring = paginar_resultados(
         request,
-        equipos_qs,
+        equipos_resultado,
         page_param='pagina_equipos',
     )
     abonos_page_obj, abonos_querystring = paginar_resultados(
         request,
-        abonos_qs,
+        abonos_resultado,
         page_param='pagina_pagos',
     )
 
-    return render(request, 'admin_panel/control_registro.html', {
+    # ── Opciones de los menús: solo quien aparece en los registros ──
+    ids_registradores = set(
+        IngresoEquipo.objects.exclude(registrado_por=None)
+        .values_list('registrado_por_id', flat=True).distinct()
+    ) | set(
+        Abono.objects.exclude(registrado_por=None)
+        .values_list('registrado_por_id', flat=True).distinct()
+    )
+    registradores = sorted(
+        User.objects.filter(pk__in=ids_registradores),
+        key=lambda u: _nombre_usuario(u).lower(),
+    )
+    tecnicos = sorted(
+        User.objects.filter(
+            pk__in=IngresoEquipo.objects.exclude(tecnico_encargado=None)
+            .values_list('tecnico_encargado_id', flat=True)
+        ),
+        key=lambda u: _nombre_usuario(u).lower(),
+    )
+    asesores = sorted(
+        {
+            nombre.strip()
+            for nombre in IngresoEquipo.objects.exclude(asesor_comercial='')
+            .values_list('asesor_comercial', flat=True).distinct()
+            if nombre and nombre.strip()
+        },
+        key=str.lower,
+    )
+
+    # Chips de filtros activos: cada uno se quita sin perder los demás.
+    def _sin(*params):
+        restantes = request.GET.copy()
+        for param in params + ('pagina_equipos', 'pagina_pagos'):
+            restantes.pop(param, None)
+        return restantes.urlencode()
+
+    usuarios_por_id = {str(u.pk): _nombre_usuario(u) for u in registradores + tecnicos}
+    filtros_activos = []
+    if q:
+        filtros_activos.append(('Buscar', f'«{q}»', 'todos', _sin('q')))
+    if fecha_desde or fecha_hasta:
+        filtros_activos.append((
+            'Fecha',
+            resumen_rango_fecha(fecha_desde, fecha_hasta, etiqueta='').lstrip(': '),
+            'todos', _sin('fecha_desde', 'fecha_hasta', 'fecha_preset'),
+        ))
+    if sede:
+        filtros_activos.append(('Sede', sedes_validas[sede], 'todos', _sin('sede')))
+    if registrador:
+        filtros_activos.append((
+            'Registrado por', usuarios_por_id.get(registrador, '—'), 'todos', _sin('registrador'),
+        ))
+    if asesor:
+        filtros_activos.append(('Asesora', asesor, 'equipos', _sin('asesor')))
+    if tecnico:
+        filtros_activos.append(('Técnico', usuarios_por_id.get(tecnico, '—'), 'equipos', _sin('tecnico')))
+    if tipo:
+        filtros_activos.append(('Tipo', tipos_validos[tipo], 'equipos', _sin('tipo')))
+    if metodo:
+        filtros_activos.append(('Método', metodos_validos[metodo], 'pagos', _sin('metodo')))
+    if monto is not None:
+        filtros_activos.append(('Monto', dinero_signo(monto), 'pagos', _sin('monto')))
+
+    contexto = {
         'equipos': equipos_page_obj.object_list,
         'abonos': abonos_page_obj.object_list,
         'equipos_page_obj': equipos_page_obj,
         'abonos_page_obj': abonos_page_obj,
         'equipos_querystring': equipos_querystring,
         'abonos_querystring': abonos_querystring,
-        'limite': 10,
-    })
+        'equipos_total': equipos_total,
+        'abonos_total': abonos_total,
+        'equipos_total_sin_filtro': equipos_total_sin_filtro,
+        'abonos_total_sin_filtro': abonos_total_sin_filtro,
+        'abonos_suma': abonos_suma,
+        'vista': vista,
+        'q': q,
+        'sede_filtro': sede,
+        'registrador_filtro': registrador,
+        'asesor_filtro': asesor,
+        'tecnico_filtro': tecnico,
+        'tipo_filtro': tipo,
+        'metodo_filtro': metodo,
+        'monto_filtro': monto_texto if monto is not None else '',
+        'monto_invalido': bool(monto_texto) and monto is None,
+        'sedes': SEDES,
+        'tipos': TIPOS_EQUIPO,
+        'metodos': Abono.METODOS_PAGO,
+        'registradores': registradores,
+        'tecnicos': tecnicos,
+        'asesores': asesores,
+        'filtros_activos': filtros_activos,
+        'hay_filtros': bool(filtros_activos),
+    }
+    contexto.update(contexto_rango_fecha(
+        fecha_desde, fecha_hasta, fecha_preset, etiqueta='Fecha',
+    ))
+    return render(request, 'admin_panel/control_registro.html', contexto)
 
 
 @admin_requerido

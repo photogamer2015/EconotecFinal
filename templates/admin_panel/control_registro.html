@@ -5,14 +5,132 @@
 
 {% block content %}
 <style>
-    .cr-tabs { display:flex; gap:6px; border-bottom:2px solid var(--border); margin: 18px 0 20px; }
+    .cr-filtros {
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 14px;
+        box-shadow: var(--shadow-md);
+        margin: 18px 0 6px;
+        padding: 18px 18px 14px;
+    }
+    .cr-filtros-grid {
+        align-items: end;
+        display: grid;
+        gap: 12px 14px;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    }
+    .cr-campo { display: grid; gap: 6px; min-width: 0; }
+    .cr-campo > span {
+        color: var(--text-soft);
+        font-size: 12px;
+        font-weight: 750;
+        letter-spacing: .01em;
+    }
+    .cr-campo-buscar { grid-column: span 2; }
+    .cr-campo-fecha .date-range-filter { min-width: 0; }
+    .cr-campo-fecha .date-range-trigger { font-size: 14px; font-weight: 650; min-height: 41px; }
+    .cr-panel .empty-state a { color: var(--primary-dark); font-weight: 700; }
+    .cr-buscar { position: relative; }
+    .cr-buscar::before {
+        color: var(--text-muted);
+        content: "🔍";
+        font-size: 13px;
+        left: 12px;
+        pointer-events: none;
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+    }
+    .cr-buscar .form-input { padding-left: 36px; }
+    .cr-campo .form-input.es-invalido { border-color: #dc2626; }
+    .cr-ayuda-error { color: #dc2626; font-size: 11px; font-weight: 700; }
+    .cr-acciones { display: flex; gap: 8px; }
+    .cr-acciones .btn { flex: 1; justify-content: center; min-height: 41px; white-space: nowrap; }
+    .cr-filtros [data-solo][hidden] { display: none !important; }
+
+    .cr-resumen {
+        align-items: center;
+        border-top: 1px dashed var(--border-color);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 10px;
+        margin-top: 14px;
+        padding-top: 12px;
+    }
+    .cr-resumen-texto { color: var(--text-muted); font-size: 13px; margin-right: 4px; }
+    .cr-resumen-texto strong { color: var(--text-main); }
+    .cr-chip {
+        align-items: center;
+        background: var(--primary-light);
+        border: 1px solid transparent;
+        border-radius: 999px;
+        color: var(--primary-dark);
+        display: inline-flex;
+        font-size: 12px;
+        font-weight: 700;
+        gap: 6px;
+        padding: 4px 6px 4px 10px;
+        text-decoration: none;
+    }
+    .cr-chip em { color: var(--text-soft); font-style: normal; font-weight: 600; }
+    .cr-chip .cr-chip-x {
+        align-items: center;
+        background: rgba(0,0,0,.08);
+        border-radius: 50%;
+        display: inline-flex;
+        font-size: 11px;
+        height: 18px;
+        justify-content: center;
+        width: 18px;
+    }
+    .cr-chip:hover .cr-chip-x { background: var(--primary); color: #fff; }
+    .cr-chip.es-otra-pestana { opacity: .55; }
+
+    .cr-tabs { display:flex; gap:6px; border-bottom:2px solid var(--border-color); margin: 22px 0 18px; }
     .cr-tab {
+        align-items: center; display: inline-flex; gap: 8px;
         padding:10px 16px; cursor:pointer; font-weight:700; color:var(--text-muted);
         border:none; background:none; border-bottom:3px solid transparent; margin-bottom:-2px;
+        font-family: inherit; font-size: 14px;
     }
-    .cr-tab.active { color: var(--secondary); border-bottom-color: var(--secondary); }
+    .cr-tab.active { color: var(--secondary); border-bottom-color: var(--primary); }
+    .cr-tab-count {
+        background: var(--surface-muted);
+        border-radius: 999px;
+        color: var(--text-soft);
+        font-size: 11px;
+        font-weight: 800;
+        min-width: 24px;
+        padding: 2px 8px;
+        text-align: center;
+    }
+    .cr-tab.active .cr-tab-count { background: var(--primary); color: #fff; }
     .cr-panel { display:none; }
     .cr-panel.active { display:block; }
+    .cr-panel-total {
+        color: var(--text-muted);
+        font-size: 13px;
+        margin: -6px 0 12px;
+        text-align: right;
+    }
+    .cr-panel-total strong { color: var(--success, #15803d); font-size: 15px; }
+    .cr-metodo {
+        background: var(--surface-muted);
+        border-radius: 999px;
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 650;
+        padding: 3px 10px;
+        white-space: nowrap;
+    }
+    .cr-sede { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+
+    @media (max-width: 700px) {
+        .cr-filtros { padding: 14px; }
+        .cr-filtros-grid { grid-template-columns: 1fr; }
+        .cr-campo-buscar { grid-column: auto; }
+        .cr-tab { padding: 10px 10px; font-size: 13px; }
+    }
 </style>
 
 <div class="crumb">
@@ -20,15 +138,125 @@
 </div>
 
 <h2 class="page-title">📋 Control de <span class="accent">Registro (Auditoría)</span></h2>
-<p class="page-subtitle">Registros de equipos y pagos realizados en el sistema. Máximo {{ limite }} por página.</p>
+<p class="page-subtitle">Equipos y pagos registrados en el sistema: quién los registró, cuándo y para qué cliente.</p>
 
-<div class="cr-tabs">
-    <button class="cr-tab active" data-panel="equipos">🖥 Equipos Registrados</button>
-    <button class="cr-tab" data-panel="pagos">💰 Pagos Registrados</button>
+<form method="get" class="cr-filtros" id="cr-filtros" role="search" aria-label="Buscar en el control de registro">
+    <input type="hidden" name="vista" value="{{ vista }}" data-cr-vista>
+    <div class="cr-filtros-grid">
+        <label class="cr-campo cr-campo-buscar">
+            <span>Buscar</span>
+            <div class="cr-buscar">
+                <input type="search" name="q" value="{{ q }}" class="form-input" autocomplete="off"
+                       data-placeholder-equipos="Código de equipo (G1463), cliente, cédula, marca…"
+                       data-placeholder-pagos="N° de recibo, código de equipo, cliente, cédula…"
+                       placeholder="{% if vista == 'pagos' %}N° de recibo, código de equipo, cliente, cédula…{% else %}Código de equipo (G1463), cliente, cédula, marca…{% endif %}">
+            </div>
+        </label>
+        <div class="cr-campo cr-campo-fecha">
+            <span data-cr-fecha-label>{% if vista == 'pagos' %}Fecha de registro del pago{% else %}Fecha de registro del equipo{% endif %}</span>
+            {% include 'includes/filtro_fecha_rango.html' %}
+        </div>
+        <label class="cr-campo">
+            <span>Sede</span>
+            <select name="sede" class="form-input">
+                <option value="">Todas las sedes</option>
+                {% for value, label in sedes %}
+                    <option value="{{ value }}" {% if sede_filtro == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="cr-campo">
+            <span>Registrado por</span>
+            <select name="registrador" class="form-input">
+                <option value="">Todos los usuarios</option>
+                {% for u in registradores %}
+                    <option value="{{ u.pk }}" {% if registrador_filtro == u.pk|stringformat:"s" %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        {# Solo equipos #}
+        <label class="cr-campo" data-solo="equipos" {% if vista != 'equipos' %}hidden{% endif %}>
+            <span>Asesora / Vendedor</span>
+            <select name="asesor" class="form-input">
+                <option value="">Todas las asesoras</option>
+                {% for nombre in asesores %}
+                    <option value="{{ nombre }}" {% if asesor_filtro == nombre %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="cr-campo" data-solo="equipos" {% if vista != 'equipos' %}hidden{% endif %}>
+            <span>Técnico</span>
+            <select name="tecnico" class="form-input">
+                <option value="">Todos los técnicos</option>
+                {% for u in tecnicos %}
+                    <option value="{{ u.pk }}" {% if tecnico_filtro == u.pk|stringformat:"s" %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="cr-campo" data-solo="equipos" {% if vista != 'equipos' %}hidden{% endif %}>
+            <span>Tipo de equipo</span>
+            <select name="tipo" class="form-input">
+                <option value="">Todos los tipos</option>
+                {% for value, label in tipos %}
+                    <option value="{{ value }}" {% if tipo_filtro == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        {# Solo pagos #}
+        <label class="cr-campo" data-solo="pagos" {% if vista != 'pagos' %}hidden{% endif %}>
+            <span>Método de pago</span>
+            <select name="metodo" class="form-input">
+                <option value="">Todos los métodos</option>
+                {% for value, label in metodos %}
+                    <option value="{{ value }}" {% if metodo_filtro == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="cr-campo" data-solo="pagos" {% if vista != 'pagos' %}hidden{% endif %}>
+            <span>Monto (USD)</span>
+            <input type="text" name="monto" inputmode="decimal" placeholder="Ej. 25 o 25,50"
+                   value="{% if monto_invalido %}{{ request.GET.monto }}{% else %}{{ monto_filtro }}{% endif %}"
+                   class="form-input{% if monto_invalido %} es-invalido{% endif %}">
+            {% if monto_invalido %}<small class="cr-ayuda-error">Monto no válido: no se aplicó.</small>{% endif %}
+        </label>
+
+        <div class="cr-acciones">
+            <button type="submit" class="btn btn-primary">Filtrar</button>
+            <a href="{% url 'econotec:control_registro' %}?vista={{ vista }}" class="btn btn-secondary" data-cr-limpiar>Limpiar</a>
+        </div>
+    </div>
+
+    <div class="cr-resumen">
+        <span class="cr-resumen-texto" data-cr-resumen="equipos" {% if vista != 'equipos' %}hidden{% endif %}>
+            Mostrando <strong>{{ equipos_total }}</strong> de {{ equipos_total_sin_filtro }} equipo{{ equipos_total_sin_filtro|pluralize }}.
+        </span>
+        <span class="cr-resumen-texto" data-cr-resumen="pagos" {% if vista != 'pagos' %}hidden{% endif %}>
+            Mostrando <strong>{{ abonos_total }}</strong> de {{ abonos_total_sin_filtro }} pago{{ abonos_total_sin_filtro|pluralize }}.
+        </span>
+        {% for etiqueta, valor, aplica, sin_qs in filtros_activos %}
+            <a class="cr-chip{% if aplica != 'todos' and aplica != vista %} es-otra-pestana{% endif %}"
+               data-cr-chip="{{ aplica }}"
+               href="?{{ sin_qs }}"
+               title="Quitar este filtro{% if aplica == 'equipos' %} (solo afecta a Equipos){% elif aplica == 'pagos' %} (solo afecta a Pagos){% endif %}">
+                <em>{{ etiqueta }}:</em> {{ valor }} <span class="cr-chip-x" aria-hidden="true">✕</span>
+            </a>
+        {% endfor %}
+    </div>
+</form>
+
+<div class="cr-tabs" role="tablist">
+    <button type="button" role="tab" class="cr-tab{% if vista == 'equipos' %} active{% endif %}" data-panel="equipos">
+        🖥 Equipos Registrados <span class="cr-tab-count">{{ equipos_total }}</span>
+    </button>
+    <button type="button" role="tab" class="cr-tab{% if vista == 'pagos' %} active{% endif %}" data-panel="pagos">
+        💰 Pagos Registrados <span class="cr-tab-count">{{ abonos_total }}</span>
+    </button>
 </div>
 
 <!-- ── EQUIPOS ── -->
-<div class="cr-panel active" id="panel-equipos">
+<div class="cr-panel{% if vista == 'equipos' %} active{% endif %}" id="panel-equipos" role="tabpanel">
     {% if equipos %}
     <div class="table-wrap">
         <table>
@@ -48,7 +276,8 @@
                 <tr>
                     <td><strong>{{ i.creado|date:"d/m/Y" }}</strong><br><small style="color:var(--text-muted);">{{ i.creado|date:"H:i" }}</small></td>
                     <td>
-                        <strong style="color:var(--primary);">{{ i.codigo_equipo }}</strong><br>
+                        <a href="{% url 'econotec:ingreso_detalle' pk=i.pk %}" style="color:var(--primary); font-weight:800; text-decoration:none;">{{ i.codigo_equipo }}</a>
+                        <span class="cr-sede">· {{ i.get_sede_display }}</span><br>
                         <small style="color:var(--text-muted);">{{ i.tipo_equipo_display }} — {{ i.marca|truncatechars:20 }}</small>
                     </td>
                     <td>{{ i.cliente.nombres }}<br><small style="color:var(--text-muted);">{{ i.cliente.cedula }}</small></td>
@@ -64,14 +293,19 @@
 	        </table>
 	    </div>
 	    {% else %}
+	    {% if hay_filtros %}
+	    <div class="empty-state"><h3>Ningún equipo coincide con la búsqueda.</h3><p>Prueba con otro código, otra fecha o <a href="{% url 'econotec:control_registro' %}?vista=equipos">limpia los filtros</a>.</p></div>
+	    {% else %}
 	    <div class="empty-state"><h3>Sin equipos registrados aún.</h3></div>
+	    {% endif %}
 	    {% endif %}
         {% include 'includes/paginacion.html' with page_obj=equipos_page_obj querystring=equipos_querystring page_param='pagina_equipos' anchor='panel-equipos' aria_label='Paginación de equipos en auditoría' %}
 	</div>
 
 <!-- ── PAGOS ── -->
-<div class="cr-panel" id="panel-pagos">
+<div class="cr-panel{% if vista == 'pagos' %} active{% endif %}" id="panel-pagos" role="tabpanel">
     {% if abonos %}
+    <p class="cr-panel-total">Suma de los {{ abonos_total }} pago{{ abonos_total|pluralize }} filtrado{{ abonos_total|pluralize }}: <strong>{{ abonos_suma|dinero_signo }}</strong></p>
     <div class="table-wrap">
         <table>
             <thead>
@@ -90,10 +324,10 @@
                 <tr>
                     <td><strong>{{ a.creado|date:"d/m/Y" }}</strong><br><small style="color:var(--text-muted);">{{ a.creado|date:"H:i" }}</small></td>
                     <td><strong style="color:var(--primary);">{{ a.numero_recibo }}</strong></td>
-                    <td>{{ a.ingreso.codigo_equipo }}</td>
+                    <td><a href="{% url 'econotec:ingreso_detalle' pk=a.ingreso_id %}" style="color:var(--primary); font-weight:700; text-decoration:none;">{{ a.ingreso.codigo_equipo }}</a></td>
                     <td>{{ a.ingreso.cliente.nombres }}</td>
                     <td style="color:var(--success); font-weight:700;">{{ a.monto|dinero_signo }}</td>
-                    <td>{{ a.get_metodo_display }}{% if a.banco %} ({{ a.get_banco_display }}){% endif %}</td>
+                    <td><span class="cr-metodo">{{ a.get_metodo_display }}</span>{% if a.banco %}<br><small style="color:var(--text-muted);">{{ a.get_banco_display }}</small>{% endif %}</td>
                     <td>{{ a.registrado_por.first_name|default:a.registrado_por.username|default:"—" }}</td>
                 </tr>
             {% endfor %}
@@ -101,32 +335,71 @@
 	        </table>
 	    </div>
 	    {% else %}
+	    {% if hay_filtros %}
+	    <div class="empty-state"><h3>Ningún pago coincide con la búsqueda.</h3><p>Prueba con otro recibo, otra fecha o <a href="{% url 'econotec:control_registro' %}?vista=pagos">limpia los filtros</a>.</p></div>
+	    {% else %}
 	    <div class="empty-state"><h3>Sin pagos registrados aún.</h3></div>
+	    {% endif %}
 	    {% endif %}
         {% include 'includes/paginacion.html' with page_obj=abonos_page_obj querystring=abonos_querystring page_param='pagina_pagos' anchor='panel-pagos' aria_label='Paginación de pagos en auditoría' %}
 	</div>
 
 <script>
-    function activarPanel(panel) {
-        document.querySelectorAll('.cr-tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.cr-panel').forEach(p => p.classList.remove('active'));
-        var tab = document.querySelector('.cr-tab[data-panel="' + panel + '"]');
-        var section = document.getElementById('panel-' + panel);
-        if (!tab || !section) return;
-        tab.classList.add('active');
-        section.classList.add('active');
-    }
+    (function() {
+        var form = document.getElementById('cr-filtros');
+        var vistaInput = form.querySelector('[data-cr-vista]');
+        var buscador = form.querySelector('input[name="q"]');
+        var fechaLabel = form.querySelector('[data-cr-fecha-label]');
+        var limpiar = form.querySelector('[data-cr-limpiar]');
 
-    document.querySelectorAll('.cr-tab').forEach(function(tab) {
-	    tab.addEventListener('click', function() {
-	        activarPanel(tab.dataset.panel);
-	    });
-	});
+        function activarPanel(panel) {
+            var tab = document.querySelector('.cr-tab[data-panel="' + panel + '"]');
+            var section = document.getElementById('panel-' + panel);
+            if (!tab || !section) return;
+            document.querySelectorAll('.cr-tab').forEach(function(t) {
+                t.classList.remove('active');
+                t.setAttribute('aria-selected', 'false');
+            });
+            document.querySelectorAll('.cr-panel').forEach(function(p) { p.classList.remove('active'); });
+            tab.classList.add('active');
+            tab.setAttribute('aria-selected', 'true');
+            section.classList.add('active');
 
-    if (window.location.hash === '#panel-pagos') {
-        activarPanel('pagos');
-    } else if (window.location.hash === '#panel-equipos') {
-        activarPanel('equipos');
-    }
+            // El buscador se adapta a la pestaña: sus campos propios y su conteo.
+            vistaInput.value = panel;
+            form.querySelectorAll('[data-solo]').forEach(function(el) {
+                el.hidden = el.dataset.solo !== panel;
+            });
+            form.querySelectorAll('[data-cr-resumen]').forEach(function(el) {
+                el.hidden = el.dataset.crResumen !== panel;
+            });
+            form.querySelectorAll('[data-cr-chip]').forEach(function(el) {
+                var aplica = el.dataset.crChip;
+                el.classList.toggle('es-otra-pestana', aplica !== 'todos' && aplica !== panel);
+            });
+            buscador.placeholder = buscador.dataset['placeholder' + (panel === 'pagos' ? 'Pagos' : 'Equipos')];
+            fechaLabel.textContent = panel === 'pagos' ? 'Fecha de registro del pago' : 'Fecha de registro del equipo';
+            limpiar.href = limpiar.href.replace(/vista=[a-z]+/, 'vista=' + panel);
+
+            // Que recargar la página deje la misma pestaña abierta.
+            var url = new URL(window.location.href);
+            url.searchParams.set('vista', panel);
+            url.hash = '';
+            history.replaceState(null, '', url);
+        }
+
+        document.querySelectorAll('.cr-tab').forEach(function(tab) {
+            tab.addEventListener('click', function() {
+                activarPanel(tab.dataset.panel);
+            });
+        });
+
+        // Los enlaces de paginación llegan con #panel-…
+        if (window.location.hash === '#panel-pagos') {
+            activarPanel('pagos');
+        } else if (window.location.hash === '#panel-equipos') {
+            activarPanel('equipos');
+        }
+    })();
 </script>
 {% endblock %}
