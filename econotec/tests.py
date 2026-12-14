@@ -13672,3 +13672,30 @@ class VentasTests(TestCase):
         self.assertFalse(salida.bodegaje_aplicado_al_pago)
         self.assertEqual(salida.bodegaje_monto_congelado, Decimal('0.00'))
         self.assertEqual(salida.ingreso.bodegaje_pendiente, Decimal('0.00'))
+
+
+class ActaFinalizadoEstadoTests(TestCase):
+    """El acta de equipo finalizado conserva el resultado de la finalización
+    aunque después se confirme la salida de la oficina."""
+
+    def test_salio_de_la_oficina_muestra_pendiente_de_retiro(self):
+        salida = SalidaEquipo(
+            estado_reparacion='retirado',
+            fecha_salida=date(2026, 12, 10),
+            fecha_retiro_real=date(2026, 12, 14),
+        )
+        self.assertEqual(views_print._estado_finalizado_salida(salida), 'pendiente_retiro')
+        self.assertEqual(
+            views_print._mensaje_estado_salida(salida),
+            'Su equipo salió de la oficina el 14/12/2026.',
+        )
+
+    def test_otros_resultados_no_cambian(self):
+        for estado in ('pendiente_retiro', 'revision', 'garantia', 'no_reparable', 'cortesia'):
+            with self.subTest(estado=estado):
+                salida = SalidaEquipo(estado_reparacion=estado, fecha_retiro_real=date(2026, 12, 14))
+                self.assertEqual(views_print._estado_finalizado_salida(salida), estado)
+
+    def test_a_domicilio_conserva_su_estado(self):
+        salida = SalidaEquipo(estado_reparacion='retirado', finalizado_a_domicilio=True)
+        self.assertEqual(views_print._estado_finalizado_salida(salida), 'retirado')

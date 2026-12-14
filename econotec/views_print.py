@@ -87,6 +87,7 @@ def salida_imprimir(request, pk):
         'ingreso': salida.ingreso,
         'cliente': salida.ingreso.cliente,
         'mensaje_estado_salida': _mensaje_estado_salida(salida),
+        'estado_finalizado': _estado_finalizado_salida(salida),
         'pagos_detallados': _pagos_detallados_salida(salida),
     })
 
@@ -438,6 +439,20 @@ def _mensaje_estado_salida(salida):
     return 'Su equipo ya está listo para su retiro.'
 
 
+def _estado_finalizado_salida(salida):
+    """Resultado con el que se finalizó el equipo, para el acta.
+
+    Al confirmar la salida de la oficina, «Reparado — pendiente de retiro»
+    pasa a «Salió de la oficina» (los demás resultados se conservan). El acta
+    debe seguir mostrando el resultado de la finalización; la salida solo
+    aporta su fecha, que va en el recuadro de abajo. «Deshacer salida» hace
+    la misma conversión al revés.
+    """
+    if salida.estado_reparacion == 'retirado' and not salida.finalizado_a_domicilio:
+        return 'pendiente_retiro'
+    return salida.estado_reparacion
+
+
 # ═════════════════════════════════════════════════════════════════
 # Versiones PDF descargables (ReportLab)
 # ═════════════════════════════════════════════════════════════════
@@ -445,6 +460,54 @@ def _mensaje_estado_salida(salida):
 # Color naranja Econotec
 ECO_NARANJA = (0xF9 / 255, 0x76 / 255, 0x18 / 255)
 ECO_GRIS_BORDE = (0.78, 0.78, 0.78)
+
+# Paletas de los PDF. La hoja de ingreso y el resto de documentos usan la
+# naranja de Econotec; el acta de equipo finalizado (y su anexo económico)
+# usa verde para distinguirla a simple vista de la hoja de ingreso.
+PDF_TEMA_NARANJA = {
+    'principal': ECO_NARANJA,
+    'cabecera': (1, 0.95, 0.90),
+    'fondo': (1, 0.97, 0.94),
+    'fondo_reporte': (1, 0.98, 0.96),
+    'borde': (0.93, 0.78, 0.66),
+    'divisor': (0.95, 0.88, 0.82),
+    'borde_tabla': (0.88, 0.72, 0.6),
+    'borde_anexo': (0.88, 0.78, 0.72),
+    'aviso_borde': (0.88, 0.68, 0.2),
+    'aviso_fondo': (1, 0.98, 0.88),
+    'aviso_texto': (0.43, 0.30, 0.0),
+    'marco': False,
+}
+
+# Verde oscuro (#166534) para títulos y bordes; verdes muy claros para fondos.
+ECO_VERDE = (0x16 / 255, 0x65 / 255, 0x34 / 255)
+PDF_TEMA_VERDE = {
+    'principal': ECO_VERDE,
+    'cabecera': (0xE8 / 255, 0xF5 / 255, 0xEC / 255),
+    'fondo': (0xF0 / 255, 0xFA / 255, 0xF3 / 255),
+    'fondo_reporte': (0xF6 / 255, 0xFC / 255, 0xF8 / 255),
+    'borde': (0x9F / 255, 0xD4 / 255, 0xB0 / 255),
+    'divisor': (0xD4 / 255, 0xEC / 255, 0xDB / 255),
+    'borde_tabla': (0x86 / 255, 0xC4 / 255, 0x9B / 255),
+    'borde_anexo': (0x9F / 255, 0xD4 / 255, 0xB0 / 255),
+    'aviso_borde': (0x2F / 255, 0x85 / 255, 0x5A / 255),
+    'aviso_fondo': (0xEC / 255, 0xF8 / 255, 0xF0 / 255),
+    'aviso_texto': (0x14 / 255, 0x53 / 255, 0x2D / 255),
+    'marco': True,
+}
+
+
+def _draw_marco_pagina(c, width, height, color):
+    """Marco doble alrededor de la hoja (borde grueso + filete interior)."""
+    from reportlab.lib.colors import Color
+
+    c.saveState()
+    c.setStrokeColor(Color(*color))
+    c.setLineWidth(1.6)
+    c.rect(16, 16, width - 32, height - 32, stroke=1, fill=0)
+    c.setLineWidth(0.5)
+    c.rect(20, 20, width - 40, height - 40, stroke=1, fill=0)
+    c.restoreState()
 
 
 def _setup_pdf(buf, title='Documento Econotec'):
@@ -458,14 +521,17 @@ def _setup_pdf(buf, title='Documento Econotec'):
     return c, width, height
 
 
-def _draw_header_econotec(c, width, height, doc_title):
+def _draw_header_econotec(c, width, height, doc_title, tema=None):
     """Dibuja el cabezal con logo, nombre y datos de Econotec."""
     from reportlab.lib.colors import Color, black
     from reportlab.lib.utils import ImageReader
     from django.conf import settings
     import os
 
-    naranja = Color(*ECO_NARANJA)
+    tema = tema or PDF_TEMA_NARANJA
+    naranja = Color(*tema['principal'])
+    if tema.get('marco'):
+        _draw_marco_pagina(c, width, height, tema['principal'])
 
     # Logo oficial Econotec — cargado desde /static/logo.jpg
     logo_path = os.path.join(settings.BASE_DIR, 'static', 'logo.jpg')
@@ -521,11 +587,11 @@ def _draw_header_econotec(c, width, height, doc_title):
     return y - 8  # devuelve la y donde empezar el cuerpo
 
 
-def _draw_label_value(c, x, y, label, value, label_w=140, font_size=9, line_w=300):
+def _draw_label_value(c, x, y, label, value, label_w=140, font_size=9, line_w=300, tema=None):
     """Dibuja una línea estilo formulario: 'Etiqueta: ___valor___'."""
     from reportlab.lib.colors import Color, black
 
-    naranja = Color(*ECO_NARANJA)
+    naranja = Color(*(tema or PDF_TEMA_NARANJA)['principal'])
     c.setFillColor(naranja)
     c.setFont('Helvetica-Bold', font_size)
     c.drawString(x, y, label)
@@ -578,11 +644,11 @@ def _draw_static_image(c, filename, x, y, w, h):
         return
 
 
-def _draw_box_field(c, x, y, w, h, label, value, fill_label_color=None):
+def _draw_box_field(c, x, y, w, h, label, value, fill_label_color=None, tema=None):
     """Dibuja una caja con etiqueta arriba y valor adentro (estilo Equipo N°)."""
     from reportlab.lib.colors import Color, black
 
-    naranja = Color(*ECO_NARANJA)
+    naranja = Color(*(tema or PDF_TEMA_NARANJA)['principal'])
     if fill_label_color is None:
         fill_label_color = naranja
 
@@ -625,11 +691,11 @@ def _draw_checkbox_row(c, x, y, items, marcado_key=None):
         cur_x += 70 + len(label) * 1.5  # espaciado dinámico
 
 
-def _draw_paragraph(c, x, y, label, text, max_w=520, font_size=9, lines=3):
+def _draw_paragraph(c, x, y, label, text, max_w=520, font_size=9, lines=3, tema=None):
     """Dibuja un párrafo con etiqueta arriba y subrayado por cada línea."""
     from reportlab.lib.colors import Color, black
 
-    naranja = Color(*ECO_NARANJA)
+    naranja = Color(*(tema or PDF_TEMA_NARANJA)['principal'])
     c.setFillColor(naranja)
     c.setFont('Helvetica-Bold', font_size)
     c.drawString(x, y, label)
@@ -684,16 +750,18 @@ def _texto_una_linea(c, texto, font, size, max_w):
     return f'{texto.rstrip()}…'
 
 
-def _draw_cliente_card(c, x, y, ancho, cliente):
+def _draw_cliente_card(c, x, y, ancho, cliente, tema=None):
     """Cuadro con los datos del cliente tomados en la solicitud de ingreso.
 
     Devuelve la coordenada y libre debajo del cuadro.
     """
     from reportlab.lib.colors import Color, black
 
-    naranja = Color(*ECO_NARANJA)
+    tema = tema or PDF_TEMA_NARANJA
+    naranja = Color(*tema['principal'])
     gris = Color(0.42, 0.42, 0.42)
-    borde = Color(0.93, 0.78, 0.66)
+    borde = Color(*tema['borde'])
+    divisor = Color(*tema['divisor'])
     cabecera_h = 20
     fila_h = 30
     alto = cabecera_h + fila_h * 2 + 6
@@ -703,7 +771,7 @@ def _draw_cliente_card(c, x, y, ancho, cliente):
     c.setStrokeColor(borde)
     c.setFillColorRGB(1, 1, 1)
     c.roundRect(x, y - alto, ancho, alto, 6, stroke=1, fill=1)
-    c.setFillColorRGB(1, 0.95, 0.90)
+    c.setFillColorRGB(*tema['cabecera'])
     c.roundRect(x, y - cabecera_h, ancho, cabecera_h, 6, stroke=0, fill=1)
     c.rect(x, y - cabecera_h, ancho, cabecera_h / 2, stroke=0, fill=1)
     c.setStrokeColor(borde)
@@ -732,13 +800,13 @@ def _draw_cliente_card(c, x, y, ancho, cliente):
     fila_y = y - cabecera_h
     for indice_fila, celdas in enumerate(filas):
         if indice_fila:
-            c.setStrokeColor(Color(0.95, 0.88, 0.82))
+            c.setStrokeColor(divisor)
             c.setLineWidth(0.6)
             c.line(x + 8, fila_y, x + ancho - 8, fila_y)
         celda_x = x
         for indice, (etiqueta, valor, celda_w) in enumerate(celdas):
             if indice:
-                c.setStrokeColor(Color(0.95, 0.88, 0.82))
+                c.setStrokeColor(divisor)
                 c.setLineWidth(0.6)
                 c.line(celda_x, fila_y - 5, celda_x, fila_y - fila_h + 3)
             c.setFillColor(gris)
@@ -756,7 +824,7 @@ def _draw_cliente_card(c, x, y, ancho, cliente):
     return y - alto - 12
 
 
-def _draw_reporte_tecnico_card(c, x, y, ancho, ingreso, max_lineas=6):
+def _draw_reporte_tecnico_card(c, x, y, ancho, ingreso, max_lineas=6, tema=None):
     """Cuadro con el reporte del técnico (lo que se le realizó al equipo).
 
     Siempre se dibuja: si el técnico no escribió nada, lo dice claramente.
@@ -765,7 +833,8 @@ def _draw_reporte_tecnico_card(c, x, y, ancho, ingreso, max_lineas=6):
     from reportlab.lib.colors import Color, black
     from reportlab.lib.utils import simpleSplit
 
-    naranja = Color(*ECO_NARANJA)
+    tema = tema or PDF_TEMA_NARANJA
+    naranja = Color(*tema['principal'])
     gris = Color(0.42, 0.42, 0.42)
     font, size, leading = 'Helvetica', 8.6, 11
     texto = (ingreso.reporte_tecnico or '').strip()
@@ -785,8 +854,8 @@ def _draw_reporte_tecnico_card(c, x, y, ancho, ingreso, max_lineas=6):
     cuerpo_h = max(len(lineas), 1) * leading
     alto = 22 + cuerpo_h + 10
     c.setLineWidth(0.9)
-    c.setStrokeColor(Color(0.93, 0.78, 0.66))
-    c.setFillColorRGB(1, 0.98, 0.96)
+    c.setStrokeColor(Color(*tema['borde']))
+    c.setFillColorRGB(*tema['fondo_reporte'])
     c.roundRect(x, y - alto, ancho, alto, 6, stroke=1, fill=1)
     c.setFillColor(naranja)
     c.rect(x, y - alto + 6, 3, alto - 12, stroke=0, fill=1)
@@ -1369,7 +1438,7 @@ def ingreso_pdf(request, pk):
     return response
 
 
-def _draw_anexo_economico_salida(c, width, height, salida, pagos):
+def _draw_anexo_economico_salida(c, width, height, salida, pagos, tema=None):
     """Dibuja el historial completo y la regla de bodegaje en páginas seguras."""
     from reportlab.lib.colors import Color, black
     from reportlab.lib.utils import simpleSplit
@@ -1377,9 +1446,10 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
     from .alertas import COSTO_BODEGAJE_DIA, UMBRAL_DIAS_BODEGAJE
 
     ingreso = salida.ingreso
-    naranja = Color(*ECO_NARANJA)
+    tema = tema or PDF_TEMA_NARANJA
+    principal = Color(*tema['principal'])
     gris = Color(0.42, 0.45, 0.52)
-    borde = Color(0.88, 0.78, 0.72)
+    borde = Color(*tema['borde_anexo'])
     margen = 48
     ancho = width - (margen * 2)
 
@@ -1389,6 +1459,7 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
             width,
             height,
             'ANEXO ECONÓMICO Y BODEGAJE',
+            tema=tema,
         )
         c.setFillColor(gris)
         c.setFont('Helvetica', 7.5)
@@ -1396,7 +1467,7 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
         return y_inicio - 8
 
     def tabla_encabezado(y):
-        c.setFillColor(naranja)
+        c.setFillColor(principal)
         c.setFont('Helvetica-Bold', 7.5)
         columnas = [('FECHA', 0), ('CONCEPTO', 62), ('VALOR', 190), ('MÉTODO', 260), ('DETALLE', 355)]
         for texto, offset in columnas:
@@ -1408,7 +1479,7 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
     pagina = 1
     y = encabezado(pagina)
 
-    c.setFillColor(naranja)
+    c.setFillColor(principal)
     c.setFont('Helvetica-Bold', 11)
     c.drawString(margen, y, 'RESUMEN ACTUALIZADO')
     y -= 18
@@ -1428,7 +1499,7 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
     for indice, (etiqueta, monto) in enumerate(resumen):
         x = margen + (indice * caja_w)
         c.setStrokeColor(borde)
-        c.setFillColorRGB(1, 0.97, 0.94)
+        c.setFillColorRGB(*tema['fondo'])
         c.rect(x, y - 42, caja_w, 42, stroke=1, fill=1)
         c.setFillColor(gris)
         c.setFont('Helvetica-Bold', 7)
@@ -1476,10 +1547,10 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
     regla_lineas = simpleSplit(regla, 'Helvetica', 8, ancho - 20)
     situacion_lineas = simpleSplit(situacion, 'Helvetica-Bold', 8, ancho - 20)
     caja_h = 24 + ((len(regla_lineas) + len(situacion_lineas)) * 10)
-    c.setStrokeColor(Color(0.88, 0.68, 0.2))
-    c.setFillColorRGB(1, 0.98, 0.88)
+    c.setStrokeColor(Color(*tema['aviso_borde']))
+    c.setFillColorRGB(*tema['aviso_fondo'])
     c.roundRect(margen, y - caja_h, ancho, caja_h, 5, stroke=1, fill=1)
-    c.setFillColor(Color(0.43, 0.30, 0.0))
+    c.setFillColor(Color(*tema['aviso_texto']))
     c.setFont('Helvetica-Bold', 9)
     c.drawString(margen + 10, y - 14, 'REGLA DE BODEGAJE')
     cy = y - 27
@@ -1493,7 +1564,7 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
         cy -= 10
     y -= caja_h + 22
 
-    c.setFillColor(naranja)
+    c.setFillColor(principal)
     c.setFont('Helvetica-Bold', 11)
     c.drawString(margen, y, 'HISTORIAL COMPLETO DE PAGOS')
     y -= 16
@@ -1524,7 +1595,7 @@ def _draw_anexo_economico_salida(c, width, height, salida, pagos):
             c.showPage()
             pagina += 1
             y = encabezado(pagina)
-            c.setFillColor(naranja)
+            c.setFillColor(principal)
             c.setFont('Helvetica-Bold', 11)
             c.drawString(margen, y, 'CONTINUACIÓN DEL HISTORIAL DE PAGOS')
             y -= 16
@@ -1831,13 +1902,15 @@ def generar_salida_pdf_bytes(salida):
     mensaje_estado = _mensaje_estado_salida(salida)
     buf = BytesIO()
     c, width, height = _setup_pdf(buf, f'Equipo Finalizado {ingreso.codigo_equipo}')
+    # El acta va en verde para distinguirla de la hoja de ingreso (principal).
+    tema = PDF_TEMA_VERDE
 
-    body_y = _draw_header_econotec(c, width, height, 'ACTA DE EQUIPO FINALIZADO')
+    body_y = _draw_header_econotec(c, width, height, 'ACTA DE EQUIPO FINALIZADO', tema=tema)
 
     # Cajas equipo y fecha
-    _draw_box_field(c, 40, height - 95, 90, 32, 'EQUIPO', ingreso.codigo_equipo)
+    _draw_box_field(c, 40, height - 95, 90, 32, 'EQUIPO', ingreso.codigo_equipo, tema=tema)
     _draw_box_field(c, width - 130, height - 95, 90, 32, 'FECHA FINAL',
-                   salida.fecha_salida.strftime('%d/%m/%Y'))
+                   salida.fecha_salida.strftime('%d/%m/%Y'), tema=tema)
 
     margen = 50
     y = body_y - 4
@@ -1849,27 +1922,27 @@ def generar_salida_pdf_bytes(salida):
         if y_actual - alto >= limite_inferior:
             return y_actual
         c.showPage()
-        y_nuevo = _draw_header_econotec(c, width, height, 'ACTA DE EQUIPO FINALIZADO')
+        y_nuevo = _draw_header_econotec(c, width, height, 'ACTA DE EQUIPO FINALIZADO', tema=tema)
         c.setFillColorRGB(0.38, 0.38, 0.38)
         c.setFont('Helvetica', 7.5)
         c.drawRightString(margen + 500, y_nuevo + 2, f'Equipo {ingreso.codigo_equipo} · continuación')
         return y_nuevo - 14
 
-    y = _draw_cliente_card(c, margen, y, 500, cliente)
+    y = _draw_cliente_card(c, margen, y, 500, cliente, tema=tema)
     _draw_label_value(c, margen, y, 'Equipo:',
                      f'{ingreso.tipo_equipo_display} — {ingreso.marca} {ingreso.modelo_serie_detalle}',
-                     label_w=60, line_w=line_w + 60)
+                     label_w=60, line_w=line_w + 60, tema=tema)
     y -= 22
     _draw_label_value(c, margen, y, 'Técnico que reparó:', tecnico_nombre,
-                     label_w=130, line_w=line_w - 10)
+                     label_w=130, line_w=line_w - 10, tema=tema)
     y -= 30
 
     from reportlab.lib.colors import Color, black
     from reportlab.lib.utils import simpleSplit
-    naranja = Color(*ECO_NARANJA)
+    principal = Color(*tema['principal'])
 
     # ── Estado de la reparación (destacado) ──
-    c.setFillColor(naranja)
+    c.setFillColor(principal)
     c.setFont('Helvetica-Bold', 11)
     c.drawString(margen, y, 'RESULTADO FINAL DEL EQUIPO')
     y -= 18
@@ -1896,16 +1969,17 @@ def generar_salida_pdf_bytes(salida):
             ('garantia_fallos_adicionales', 'Garantía finalizada + fallos adicionales'),
         ]
     )
+    estado_finalizado = _estado_finalizado_salida(salida)
     for key, label in estados:
-        c.setStrokeColor(naranja)
+        c.setStrokeColor(principal)
         c.setLineWidth(0.8)
         c.rect(margen, y - 2, 12, 12, stroke=1, fill=0)
-        if key == salida.estado_reparacion:
+        if key == estado_finalizado:
             c.setFillColor(black)
             c.setFont('Helvetica-Bold', 13)
             c.drawString(margen + 1.5, y, 'X')
-        c.setFillColor(naranja if key != salida.estado_reparacion else black)
-        c.setFont('Helvetica-Bold' if key == salida.estado_reparacion else 'Helvetica', 9)
+        c.setFillColor(principal if key != estado_finalizado else black)
+        c.setFont('Helvetica-Bold' if key == estado_finalizado else 'Helvetica', 9)
         c.drawString(margen + 18, y + 1, label)
         y -= 16
 
@@ -1913,11 +1987,11 @@ def generar_salida_pdf_bytes(salida):
 
     # ── Problema reportado (del ingreso) ──
     y = _draw_paragraph(c, margen, y, 'PROBLEMA REPORTADO ORIGINALMENTE',
-                       ingreso.problema_reportado, max_w=500, lines=2)
+                       ingreso.problema_reportado, max_w=500, lines=2, tema=tema)
     y -= 4
 
-    c.setStrokeColor(naranja)
-    c.setFillColorRGB(1, 0.97, 0.94)
+    c.setStrokeColor(principal)
+    c.setFillColorRGB(*tema['fondo'])
     c.roundRect(margen, y - 24, 500, 24, 4, stroke=1, fill=1)
     c.setFillColor(black)
     c.setFont('Helvetica-Bold', 8.5)
@@ -1926,13 +2000,13 @@ def generar_salida_pdf_bytes(salida):
 
     # ── Reporte del técnico (del ingreso) ──
     y = con_espacio(y, 70)
-    y = _draw_reporte_tecnico_card(c, margen, y, 500, ingreso)
+    y = _draw_reporte_tecnico_card(c, margen, y, 500, ingreso, tema=tema)
 
     # ── Observaciones del cierre ──
     if salida.observaciones:
         y = con_espacio(y, 46)
         y = _draw_paragraph(c, margen, y, 'OBSERVACIONES DEL CIERRE',
-                           salida.observaciones, max_w=500, lines=2)
+                           salida.observaciones, max_w=500, lines=2, tema=tema)
         y -= 8
 
     if salida.estado_reparacion == 'cortesia':
@@ -1941,7 +2015,7 @@ def generar_salida_pdf_bytes(salida):
         firma_x = margen + 145
         _draw_static_image(c, 'firma_tecnico_recibe.png', firma_x + 52, y + 4, 112, 28)
         c.line(firma_x, y, firma_x + 220, y)
-        c.setFillColor(naranja)
+        c.setFillColor(principal)
         c.setFont('Helvetica-Bold', 8)
         c.drawCentredString(firma_x + 110, y - 10, 'FIRMA DEL TÉCNICO')
 
@@ -1958,16 +2032,16 @@ def generar_salida_pdf_bytes(salida):
 
     if salida.factura_realizada == 'si':
         y = con_espacio(y, 78)
-        c.setStrokeColor(naranja)
+        c.setStrokeColor(principal)
         c.setLineWidth(0.8)
         c.rect(margen, y - 62, 500, 62, stroke=1, fill=0)
-        c.setFillColor(naranja)
+        c.setFillColor(principal)
         c.setFont('Helvetica-Bold', 10)
         c.drawString(margen + 8, y - 14, 'FACTURA REALIZADA')
         c.setFillColor(black)
         c.setFont('Helvetica-Bold', 9)
         c.drawRightString(margen + 490, y - 14, 'SI')
-        c.setFillColor(naranja)
+        c.setFillColor(principal)
         c.setFont('Helvetica-Bold', 7.5)
         c.drawString(margen + 8, y - 32, 'NOMBRES / RAZÓN SOCIAL')
         c.drawString(margen + 235, y - 32, 'CÉDULA / RUC')
@@ -1981,7 +2055,7 @@ def generar_salida_pdf_bytes(salida):
 
     # ── Cierre económico ──
     y = con_espacio(y, 70 + (70 if salida.tiene_valor_acordado_adicional else 0))
-    c.setFillColor(naranja)
+    c.setFillColor(principal)
     c.setFont('Helvetica-Bold', 11)
     c.drawString(margen, y, 'CIERRE ECONÓMICO')
     y -= 18
@@ -1992,10 +2066,10 @@ def generar_salida_pdf_bytes(salida):
             'no_reparable',
         )
         box_h = 62
-        c.setStrokeColor(naranja)
-        c.setFillColorRGB(1, 0.97, 0.94)
+        c.setStrokeColor(principal)
+        c.setFillColorRGB(*tema['fondo'])
         c.roundRect(margen, y - box_h, 500, box_h, 4, stroke=1, fill=1)
-        c.setFillColor(naranja)
+        c.setFillColor(principal)
         c.setFont('Helvetica-Bold', 8.5)
         titulo_adicional = (
             'DETALLE DEL COBRO ADICIONAL'
@@ -2033,10 +2107,10 @@ def generar_salida_pdf_bytes(salida):
             c.drawString(margen + 10, y - 51 - (idx * 8), linea)
         y -= box_h + 8
 
-    c.setStrokeColor(naranja)
+    c.setStrokeColor(principal)
     c.setLineWidth(0.8)
     c.roundRect(margen, y - 34, 500, 34, 4, stroke=1, fill=0)
-    c.setFillColor(naranja)
+    c.setFillColor(principal)
     c.setFont('Helvetica-Bold', 11)
     c.drawString(margen + 10, y - 21, 'Su valor pendiente es:')
     c.setFillColor(black)
@@ -2055,12 +2129,12 @@ def generar_salida_pdf_bytes(salida):
         c.drawString(margen, y, 'Pagos / abonos registrados')
         y -= 12
         headers = [('Fecha', 0), ('Concepto', 58), ('Valor', 178), ('Método', 248), ('Detalle', 350)]
-        c.setFillColor(naranja)
+        c.setFillColor(principal)
         c.setFont('Helvetica-Bold', 7.5)
         for label, offset in headers:
             c.drawString(margen + offset, y, label)
         y -= 6
-        c.setStrokeColor(Color(0.88, 0.72, 0.6))
+        c.setStrokeColor(Color(*tema['borde_tabla']))
         c.line(margen, y, margen + 500, y)
         y -= 8
         c.setFillColor(black)
@@ -2129,12 +2203,12 @@ def generar_salida_pdf_bytes(salida):
     firma_x = margen + 145
     _draw_static_image(c, 'firma_tecnico_recibe.png', firma_x + 52, y + 4, 112, 28)
     c.line(firma_x, y, firma_x + 220, y)
-    c.setFillColor(naranja)
+    c.setFillColor(principal)
     c.setFont('Helvetica-Bold', 8)
     c.drawCentredString(firma_x + 110, y - 10, 'FIRMA DEL TÉCNICO')
 
     c.showPage()
-    _draw_anexo_economico_salida(c, width, height, salida, pagos_detallados)
+    _draw_anexo_economico_salida(c, width, height, salida, pagos_detallados, tema=tema)
     c.showPage()
     c.save()
 
