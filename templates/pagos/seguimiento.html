@@ -910,7 +910,7 @@
                     <td><a href="{% url 'econotec:ingreso_detalle' pk=r.ingreso.pk %}"><strong>{{ r.ingreso.codigo_equipo }}</strong></a><span class="sp-egreso-detalle">{{ r.ingreso.cliente.nombres }}</span></td>
                     <td><strong>{{ r.repuesto }}</strong>{% if r.revisar %}<span class="sp-egreso-detalle sp-repuesto-revisar">⚠️ Tiene repuestos de caja y del técnico</span>{% endif %}</td>
                     <td>{{ r.quien }}</td>
-                    <td>{% if r.origen == 'caja' %}<span class="sp-origen is-caja">Caja</span><span class="sp-egreso-detalle">{{ r.forma_pago }}</span>{% else %}<span class="sp-origen is-tecnico">Técnico</span><span class="sp-egreso-detalle">Al finalizar · no sale de caja</span>{% endif %}</td>
+                    <td>{% if r.origen == 'caja' %}<span class="sp-origen is-caja">Caja</span><span class="sp-egreso-detalle">{{ r.forma_pago }}</span>{% else %}<span class="sp-origen is-tecnico">Técnico</span><span class="sp-egreso-detalle">{% if r.forma_pago %}Pagó en {{ r.forma_pago|lower }} · {% endif %}Al finalizar · no sale de caja</span>{% endif %}</td>
                     <td class="num">{{ r.valor|dinero_signo }}</td>
                 </tr>
                 {% endfor %}
@@ -1405,7 +1405,9 @@
         if (tecnico) {
             lista.append(elemento(
                 'li', 'Técnico: ' + tecnico.detalle + ' — ' + tecnico.costo_texto
-                    + ' (' + tecnico.tecnico + ', al finalizar el ' + tecnico.fecha + '; no salió de caja)',
+                    + ' (' + tecnico.tecnico + ', al finalizar el ' + tecnico.fecha
+                    + (tecnico.forma_pago ? '; pagó en ' + tecnico.forma_pago.toLowerCase() : '')
+                    + '; no salió de caja)',
             ));
         }
         previos.append(lista);

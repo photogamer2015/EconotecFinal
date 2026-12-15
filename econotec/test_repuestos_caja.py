@@ -146,7 +146,8 @@ class RepuestosCajaTests(TestCase):
         self.assertContains(respuesta, 'Escribe el nombre del otro repuesto que usaste')
         self.assertFalse(SalidaEquipo.objects.filter(ingreso=self.ingreso).exists())
 
-        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos=' Rodillo ', costo_repuestos='12.00')
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos=' Rodillo ', costo_repuestos='12.00',
+                                   forma_pago_repuestos='transferencia')
 
         self.assertEqual(respuesta.status_code, 302)
         salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
@@ -173,7 +174,8 @@ class RepuestosCajaTests(TestCase):
     # ── La asesora ve lo del técnico ────────────────────────────────
     def test_buscar_equipo_trae_lo_de_caja_y_lo_del_tecnico(self):
         egreso = self.egreso_caja()
-        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12')
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
         self.client.force_login(self.asesora)
         url = reverse('econotec:seguimiento_pago_equipo')
 
@@ -187,6 +189,7 @@ class RepuestosCajaTests(TestCase):
         self.assertEqual(datos['tecnico']['detalle'], 'Rodillo')
         self.assertEqual(datos['tecnico']['costo_texto'], '$12,00')
         self.assertEqual(datos['tecnico']['tecnico'], 'Victor')
+        self.assertEqual(datos['tecnico']['forma_pago'], 'Efectivo')
         # Al editar ese egreso no se lista a sí mismo.
         datos = self.client.get(url, {
             'sede': 'guayaquil', 'numero': self.ingreso.numero_equipo, 'excluir': egreso.pk,
@@ -195,7 +198,8 @@ class RepuestosCajaTests(TestCase):
 
     def test_hoja_de_seguimiento_lista_repuestos_de_caja_y_del_tecnico(self):
         self.egreso_caja()
-        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12')
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
         lunes = inicio_semana(self.hoy)
 
         datos = repuestos_semana(lunes, fin_semana(lunes))
@@ -212,13 +216,14 @@ class RepuestosCajaTests(TestCase):
         respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
         self.assertContains(respuesta, 'Repuestos para equipos de la semana')
         self.assertContains(respuesta, 'Rodillo')
-        self.assertContains(respuesta, 'Al finalizar · no sale de caja')
+        self.assertContains(respuesta, 'Pagó en efectivo · Al finalizar · no sale de caja')
         self.assertContains(respuesta, 'revisa que no sea el mismo repuesto')
 
     # ── El admin ve las dos vías ────────────────────────────────────
     def test_admin_suma_caja_y_tecnico(self):
         self.egreso_caja('Cabezal Epson', '55.00')
-        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12')
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
         # Un egreso de otra categoría o de otro equipo no cuenta para este.
         Egreso.objects.create(fecha=self.hoy, categoria=self.otros, concepto='Luz', monto=Decimal('9.00'),
                               ingreso_repuesto=self.ingreso)

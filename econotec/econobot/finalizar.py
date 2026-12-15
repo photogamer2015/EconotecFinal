@@ -163,9 +163,11 @@ class FlujoFinalizar(Flujo):
             self.datos.pop('otro_repuesto', None)
             self.datos.pop('costo_repuestos', None)
             self.datos.pop('detalle_repuestos', None)
+            self.datos.pop('forma_pago_repuestos', None)
         if clave == 'otro_repuesto' and valor == 'no':
             self.datos.pop('costo_repuestos', None)
             self.datos.pop('detalle_repuestos', None)
+            self.datos.pop('forma_pago_repuestos', None)
         if clave == 'aplica_adicional' and valor == 'no':
             for c in ('valor_adicional', 'motivo_adicional', 'pago_ahora'):
                 self.datos.pop(c, None)
@@ -236,6 +238,9 @@ class FlujoFinalizar(Flujo):
                                   ('¿Cuánto gastaste en ese otro repuesto?' if caja else
                                    'Indica el valor total que has gastado en repuestos para que este equipo '
                                    'quede operativo.'), tipo='dinero'))
+                p.append(Pregunta('forma_pago_repuestos', 'Pago del repuesto',
+                                  '¿Cómo se pagó el repuesto? (la asesora de caja lo verá)', tipo='opcion',
+                                  opciones=[('efectivo', 'Efectivo'), ('transferencia', 'Transferencia')]))
         if resultado and self.necesita_asesora():
             p.append(Pregunta(
                 'asesora', 'Asesora a notificar',
@@ -289,6 +294,7 @@ class FlujoFinalizar(Flujo):
             'uso_repuestos': d.get('uso_repuestos', ''),
             'costo_repuestos': d.get('costo_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
             'detalle_repuestos': d.get('detalle_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
+            'forma_pago_repuestos': d.get('forma_pago_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
         }
         if pago and _decimal(pago) > 0:
             campos.update(post_pago('final', d))
@@ -362,7 +368,7 @@ class FlujoFinalizar(Flujo):
             'valor_acordado_adicional': 'valor_adicional', 'motivo_valor_acordado_adicional': 'motivo_adicional',
             'asesora_notificacion': 'asesora', 'fecha_salida': 'fecha_salida', 'observaciones': 'observaciones',
             'uso_repuestos': 'uso_repuestos', 'costo_repuestos': 'costo_repuestos',
-            'detalle_repuestos': 'detalle_repuestos',
+            'detalle_repuestos': 'detalle_repuestos', 'forma_pago_repuestos': 'forma_pago_repuestos',
             '__all__': '__all__',
         }
         errores = {}
@@ -409,7 +415,9 @@ class FlujoFinalizar(Flujo):
                 lineas.append('• Repuestos de caja (ya registrados):\n' + self.texto_repuestos_caja())
             if d.get('detalle_repuestos'):
                 lineas.append(f'• {"Otro repuesto" if caja else "Repuestos usados"}: {d.get("detalle_repuestos", "")} — '
-                              f'{tx.dinero_legible(d.get("costo_repuestos"))} (solo lo ve el administrador)')
+                              f'{tx.dinero_legible(d.get("costo_repuestos"))}'
+                              + (f' · pagado en {d["forma_pago_repuestos"]}' if d.get('forma_pago_repuestos') else '')
+                              + ' (solo lo ve el administrador)')
         elif d.get('uso_repuestos') == 'no':
             lineas.append('• Repuestos usados: No')
             if caja:

@@ -1609,7 +1609,7 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
             'factura_realizada', 'factura_nombres',
             'factura_cedula', 'factura_correo',
             'aplica_retencion', 'valor_con_retencion',
-            'uso_repuestos', 'detalle_repuestos', 'costo_repuestos',
+            'uso_repuestos', 'detalle_repuestos', 'costo_repuestos', 'forma_pago_repuestos',
         ]
         widgets = {
             'fecha_salida': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}, format='%Y-%m-%d'),
@@ -2159,6 +2159,7 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
             del self.fields['uso_repuestos']
             del self.fields['detalle_repuestos']
             del self.fields['costo_repuestos']
+            del self.fields['forma_pago_repuestos']
             return
         # Repuestos que caja (la asesora) ya registró para este equipo: el técnico
         # los ve con su valor y no los vuelve a escribir. Lo suyo es solo lo que
@@ -2183,6 +2184,12 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         costo.label = 'Valor total gastado en repuestos (USD)'
         if self.instance.uso_repuestos != 'si' or not self.instance.costo_repuestos:
             self.initial['costo_repuestos'] = None
+        # Cómo pagó el técnico ese repuesto: la asesora de caja lo ve en Seguimiento de pago.
+        forma = self.fields['forma_pago_repuestos']
+        forma.required = False
+        forma.choices = [('efectivo', 'Efectivo'), ('transferencia', 'Transferencia')]
+        forma.widget = forms.RadioSelect(choices=forma.choices)
+        forma.label = '¿Cómo se pagó el repuesto?'
 
     def _clean_repuestos(self, cleaned):
         if 'uso_repuestos' not in self.fields:
@@ -2190,6 +2197,7 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         if cleaned.get('uso_repuestos') != 'si':
             cleaned['costo_repuestos'] = Decimal('0.00')
             cleaned['detalle_repuestos'] = ''
+            cleaned['forma_pago_repuestos'] = ''
             return
         detalle = (cleaned.get('detalle_repuestos') or '').strip()
         cleaned['detalle_repuestos'] = detalle
@@ -2198,6 +2206,7 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         if self.repuestos_caja and not detalle and sin_costo and 'costo_repuestos' not in self.errors:
             # Con la lista de caja basta: no usó otro repuesto.
             cleaned['costo_repuestos'] = Decimal('0.00')
+            cleaned['forma_pago_repuestos'] = ''
             return
         if not detalle and 'detalle_repuestos' not in self.errors:
             self.add_error('detalle_repuestos', (
@@ -2209,6 +2218,8 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
                 'Indica cuánto gastaste en ese otro repuesto (mayor a $0).'
                 if self.repuestos_caja else 'Indica el valor total que gastaste en repuestos (mayor a $0).'
             ))
+        if not cleaned.get('forma_pago_repuestos') and 'forma_pago_repuestos' not in self.errors:
+            self.add_error('forma_pago_repuestos', 'Indica si el repuesto se pagó en efectivo o por transferencia.')
 
     def _clean_asesora_factura(self, cleaned):
         if 'asesora_factura' not in self.fields:

@@ -785,6 +785,16 @@
             <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Valor de ese otro repuesto (USD)</label>
             {{ form.costo_repuestos }}
             {{ form.costo_repuestos.errors }}
+            <fieldset class="repuestos-pregunta repuestos-segundo" id="repuestos-forma-pago">
+                <legend class="form-label">{{ form.forma_pago_repuestos.label }}</legend>
+                <div class="repuestos-opciones">
+                    {% for opcion in form.forma_pago_repuestos %}
+                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
+                    {% endfor %}
+                </div>
+                {{ form.forma_pago_repuestos.errors }}
+                <small>Solo si usaste otro repuesto. La asesora de caja verá cómo se pagó.</small>
+            </fieldset>
             <div class="repuestos-total" id="repuestos-total" aria-live="polite">Total de repuestos de este equipo: <b>{{ form.total_repuestos_caja|dinero_signo }}</b></div>
             {% else %}
             <label class="form-label" for="{{ form.detalle_repuestos.id_for_label }}">Nombre del repuesto o repuestos usados *</label>
@@ -795,6 +805,16 @@
             {{ form.costo_repuestos }}
             {{ form.costo_repuestos.errors }}
             <small>Ej.: un cabezal de impresora de $55. Pon la suma de todos los repuestos de este equipo.</small>
+            <fieldset class="repuestos-pregunta repuestos-segundo" id="repuestos-forma-pago">
+                <legend class="form-label">{{ form.forma_pago_repuestos.label }} *</legend>
+                <div class="repuestos-opciones">
+                    {% for opcion in form.forma_pago_repuestos %}
+                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
+                    {% endfor %}
+                </div>
+                {{ form.forma_pago_repuestos.errors }}
+                <small>La asesora de caja verá cómo se pagó el repuesto.</small>
+            </fieldset>
             {% endif %}
         </div>
         <small class="repuestos-privado">🔒 Este valor solo lo ve el administrador. No sale en el PDF ni en la hoja del cliente.</small>
@@ -831,6 +851,7 @@
             const bloque = document.getElementById('repuestos-valor');
             const valor = document.getElementById('{{ form.costo_repuestos.id_for_label }}');
             const nombre = document.getElementById('{{ form.detalle_repuestos.id_for_label }}');
+            const formaPago = document.querySelectorAll('input[name="{{ form.forma_pago_repuestos.html_name }}"]');
             const caja = bloque.querySelector('.repuestos-caja');
             const avisoNo = document.getElementById('repuestos-aviso-no');
             const total = document.getElementById('repuestos-total');
@@ -847,6 +868,7 @@
                 const obligatorio = usaRepuestos && (!caja || otro);
                 valor.required = obligatorio;
                 nombre.required = obligatorio;
+                formaPago.forEach(function (r) { r.disabled = !usaRepuestos; r.required = obligatorio; });
                 if (total) {
                     const suma = Number(caja.dataset.total || 0) + (Number(valor.value) > 0 ? Number(valor.value) : 0);
                     total.querySelector('b').textContent = dinero(suma);
