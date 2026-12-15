@@ -2406,6 +2406,12 @@ class SalidaEquipo(RetencionFactura):
         verbose_name='Repuestos usados',
         help_text='Nombre del repuesto o repuestos (ej.: Cabezal Epson L3150).',
     )
+    forma_pago_repuestos = models.CharField(
+        max_length=15, blank=True, default='',
+        choices=[('efectivo', 'Efectivo'), ('transferencia', 'Transferencia')],
+        verbose_name='Forma de pago del repuesto',
+        help_text='Cómo pagó el técnico el repuesto que declaró (la asesora de caja lo ve).',
+    )
 
     # ── Conformidad del cliente ──────────────────────────
     cliente_recibe_conforme = models.CharField(

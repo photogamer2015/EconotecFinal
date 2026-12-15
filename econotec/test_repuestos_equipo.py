@@ -111,20 +111,29 @@ class RepuestosEquipoTests(TestCase):
         ingreso = self.crear_ingreso()
         respuesta = self.finalizar(
             ingreso, uso_repuestos='si', detalle_repuestos='  Cabezal Epson L3150 ', costo_repuestos='55.00',
+            forma_pago_repuestos='transferencia',
         )
         salida = SalidaEquipo.objects.get(ingreso=ingreso)
         self.assertRedirects(respuesta, reverse('econotec:salida_listo_aviso', kwargs={'pk': salida.pk}),
                              fetch_redirect_response=False)
         self.assertEqual((salida.uso_repuestos, salida.costo_repuestos), ('si', Decimal('55.00')))
         self.assertEqual(salida.detalle_repuestos, 'Cabezal Epson L3150')
+        self.assertEqual(salida.forma_pago_repuestos, 'transferencia')
         self.assertFalse(Egreso.objects.exists())
+
+    def test_si_exige_la_forma_de_pago(self):
+        ingreso = self.crear_ingreso()
+        respuesta = self.finalizar(ingreso, uso_repuestos='si', detalle_repuestos='Cabezal', costo_repuestos='55')
+        self.assertContains(respuesta, 'Indica si el repuesto se pagó en efectivo o por transferencia.')
+        self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
 
     def test_no_guarda_cero_aunque_venga_un_valor(self):
         ingreso = self.crear_ingreso()
-        self.finalizar(ingreso, uso_repuestos='no', detalle_repuestos='Cabezal', costo_repuestos='40')
+        self.finalizar(ingreso, uso_repuestos='no', detalle_repuestos='Cabezal', costo_repuestos='40',
+                       forma_pago_repuestos='efectivo')
         salida = SalidaEquipo.objects.get(ingreso=ingreso)
         self.assertEqual((salida.uso_repuestos, salida.costo_repuestos), ('no', Decimal('0.00')))
-        self.assertEqual(salida.detalle_repuestos, '')
+        self.assertEqual((salida.detalle_repuestos, salida.forma_pago_repuestos), ('', ''))
 
     def test_editar_finalizacion_cambia_los_repuestos(self):
         salida = self.crear_salida('20.00')
@@ -132,7 +141,8 @@ class RepuestosEquipoTests(TestCase):
         pagina = self.client.get(url)
         self.assertContains(pagina, 'value="20.00"')
         self.assertContains(pagina, 'value="Cabezal Epson"')
-        self.client.post(url, self.datos(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='35.50'))
+        self.client.post(url, self.datos(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='35.50',
+                                         forma_pago_repuestos='efectivo'))
         salida.refresh_from_db()
         self.assertEqual((salida.detalle_repuestos, salida.costo_repuestos), ('Rodillo', Decimal('35.50')))
 

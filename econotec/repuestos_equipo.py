@@ -74,6 +74,7 @@ def repuesto_tecnico(salida):
         'costo': costo,
         'tecnico': _nombre(salida.tecnico_reparo),
         'fecha': salida.fecha_salida,
+        'forma_pago': salida.get_forma_pago_repuestos_display(),
     }
 
 
@@ -111,7 +112,7 @@ def repuestos_semana(lunes, domingo):
             'repuesto': salida.detalle_repuestos or 'Repuesto',
             'valor': salida.costo_repuestos,
             'quien': _nombre(salida.tecnico_reparo),
-            'forma_pago': '',
+            'forma_pago': salida.get_forma_pago_repuestos_display(),
         })
 
     # Equipos con repuestos de caja y del técnico (en cualquier fecha).

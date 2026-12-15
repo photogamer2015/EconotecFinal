@@ -787,6 +787,7 @@ def seguimiento_pago_equipo(request):
             'costo_texto': _dinero(tecnico['costo']),
             'tecnico': tecnico['tecnico'],
             'fecha': f"{tecnico['fecha']:%d/%m/%Y}",
+            'forma_pago': tecnico['forma_pago'],
         } if tecnico else None,
     })
 
