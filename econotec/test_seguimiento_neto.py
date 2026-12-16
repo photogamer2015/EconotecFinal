@@ -131,3 +131,40 @@ class TotalNetoTests(TestCase):
         self.assertEqual(monto_egreso_en(mixto, 'efectivo'), Decimal('30.00'))
         self.assertEqual(monto_egreso_en(mixto, 'transferencia'), Decimal('20.00'))
         self.assertEqual(monto_egreso_en(mixto, 'tarjeta'), Decimal('0.00'))
+
+
+class ResumenDeTarjetasTests(TotalNetoTests):
+    """Al tocar cada tarjeta se abre una ventana que explica de dónde sale su valor."""
+
+    def test_cada_tarjeta_abre_su_resumen(self):
+        respuesta = self.ver(tipo='total')
+        for dialogo in ('sp-res-total', 'sp-res-egresos', 'sp-res-neto', 'sp-res-metodo-efectivo',
+                        'sp-res-metodo-transferencia', 'sp-res-metodo-tarjeta', 'sp-res-saldo',
+                        'sp-res-hoy-total', 'sp-res-hoy-efectivo'):
+            self.assertContains(respuesta, f'data-resumen="{dialogo}"', count=1)
+            self.assertContains(respuesta, f'id="{dialogo}"', count=1)
+
+    def test_resumen_del_total_neto_por_forma_de_pago(self):
+        respuesta = self.ver(tipo='total', sede='guayaquil')
+        filas = {f['nombre']: (f['ingresos'], f['egresos'], f['neto']) for f in respuesta.context['neto']['por_metodo']}
+        # Efectivo: 312 − (50 + 18,95); transferencia: 100 − (10 + 20); tarjeta: 0 − 5.
+        self.assertEqual(filas['Efectivo'], (Decimal('312.00'), Decimal('68.95'), Decimal('243.05')))
+        self.assertEqual(filas['Transferencia bancaria'], (Decimal('100.00'), Decimal('30.00'), Decimal('70.00')))
+        self.assertEqual(filas['Tarjeta de crédito / Payphone'], (Decimal('0.00'), Decimal('5.00'), Decimal('-5.00')))
+        neto = respuesta.context['neto']
+        self.assertEqual(sum(f[2] for f in filas.values()), neto['neto'])
+
+    def test_resumen_de_egresos_por_categoria_y_cada_egreso(self):
+        respuesta = self.ver(tipo='total')
+        neto = respuesta.context['neto']
+        self.assertEqual(neto['por_categoria'], [
+            {'nombre': 'Otros', 'icono': self.categoria.icono, 'monto': Decimal('213.95'), 'cantidad': 7},
+        ])
+        self.assertEqual(sum(i['monto'] for i in neto['lista']), neto['egresos'])
+
+    def test_resumen_de_un_metodo_lista_cada_pago(self):
+        respuesta = self.ver(tipo='total')
+        efectivo = next(m for m in respuesta.context['metodos'] if m['clave'] == 'efectivo')
+        self.assertEqual([p['monto'] for p in efectivo['lista']], [Decimal('312.00'), Decimal('50.00')])
+        self.assertEqual(sum(p['monto'] for p in efectivo['lista']), efectivo['monto'])
+        self.assertEqual(respuesta.context['por_dia'][0]['monto'], Decimal('462.00'))

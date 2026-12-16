@@ -329,3 +329,75 @@ class RepuestosCajaTests(TestCase):
         self.finalizar(uso_repuestos='si')
         self.assertEqual(repuestos_mes(self.hoy.year, self.hoy.month),
                          {'total': Decimal('55.00'), 'cantidad': 1})
+
+    # ── Admin: caja y técnico por separado, y que cuadre con caja ─────
+    def ver_admin(self):
+        self.client.force_login(self.admin)
+        return self.client.get(reverse('econotec:admin_repuestos_equipos'), {'periodo': 'mes'})
+
+    def otro_ingreso(self):
+        return IngresoEquipo.objects.create(
+            sede='guayaquil', fecha_ingreso=self.hoy, cliente=self.cliente,
+            tipo_equipo='laptop', marca='HP', modelo_serie='240', problema_reportado='No enciende',
+            valor_acordado=Decimal('40.00'), tecnico_encargado=self.tecnico, registrado_por=self.asesora,
+            estado='en_reparacion', subestado_reparacion='en_reparacion',
+        )
+
+    def test_admin_todo_cuadra(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        respuesta = self.ver_admin()
+        cuadre = respuesta.context['cuadre']
+        self.assertEqual((cuadre['egresos_total'], cuadre['reporte_total'], cuadre['diferencia']),
+                         (Decimal('12.00'), Decimal('12.00'), Decimal('0.00')))
+        self.assertEqual((cuadre['diferencias'], cuadre['advertencias']), ([], 0))
+        self.assertContains(respuesta, 'Todo cuadra')
+        self.assertContains(respuesta, 'Declarado por los técnicos')
+        self.assertContains(respuesta, '✅ Sí')
+
+    def test_admin_separa_caja_y_tecnico_por_persona(self):
+        self.egreso_caja('Cabezal Epson', '55.00')
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='transferencia')
+        respuesta = self.ver_admin()
+        asesora, = respuesta.context['por_asesora']
+        self.assertEqual((asesora['nombre'], asesora['total'], len(asesora['items'])),
+                         ('Ana Caja', Decimal('55.00'), 1))
+        tecnico, = respuesta.context['por_tecnico']
+        self.assertEqual((tecnico['nombre'], tecnico['total']), ('Victor', Decimal('12.00')))
+        totales = respuesta.context['totales']
+        self.assertEqual((totales['tecnico_transferencia'], totales['tecnico_efectivo']),
+                         (Decimal('12.00'), Decimal('0.00')))
+        # Caja y técnico en el mismo equipo: cuadra en dinero, pero se avisa por un posible duplicado.
+        fila, = respuesta.context['filas']
+        self.assertIn('revisa que no sea el mismo repuesto', fila['avisos'][0])
+        self.assertEqual(respuesta.context['cuadre']['diferencia'], Decimal('0.00'))
+        self.assertContains(respuesta, 'No todo cuadra')
+
+    def test_admin_avisa_egreso_de_equipo_sin_finalizar(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        pendiente = self.otro_ingreso()
+        self.egreso_caja('Disco SSD', '30.00', ingreso=pendiente)
+
+        cuadre = self.ver_admin().context['cuadre']
+
+        self.assertEqual(cuadre['diferencia'], Decimal('30.00'))
+        diferencia, = cuadre['diferencias']
+        self.assertEqual((diferencia['ingreso'], diferencia['efecto']), (pendiente, Decimal('30.00')))
+        self.assertIn('todavía no se finaliza', diferencia['motivo'])
+        self.assertEqual(sum(d['efecto'] for d in cuadre['diferencias']), cuadre['diferencia'])
+
+    def test_admin_avisa_repuesto_del_tecnico_sin_egreso(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        Egreso.objects.filter(salida_repuesto__isnull=False).delete()  # alguien lo borró a mano
+
+        respuesta = self.ver_admin()
+
+        fila, = respuesta.context['filas']
+        self.assertEqual(fila['avisos'], ['El repuesto del técnico no tiene su egreso en caja.'])
+        cuadre = respuesta.context['cuadre']
+        self.assertEqual(cuadre['diferencia'], Decimal('-12.00'))
+        self.assertEqual(sum(d['efecto'] for d in cuadre['diferencias']), cuadre['diferencia'])
+        self.assertContains(respuesta, '⚠️ No')

@@ -553,6 +553,52 @@
     .sp-origen.is-caja { background: var(--tint-red-bg); color: var(--tint-red-fg); }
     .sp-origen.is-tecnico { background: var(--tint-orange-bg); color: var(--tint-orange-fg); }
 
+    /* Tarjetas que se pueden tocar para ver de dónde sale su valor */
+    button.sp-card, button.sp-hoy-item {
+        font: inherit; color: inherit; text-align: left; cursor: pointer;
+        transition: transform .12s, box-shadow .12s, border-color .12s;
+    }
+    button.sp-hoy-item { border: 1px solid transparent; }
+    button.sp-card:hover, button.sp-hoy-item:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); }
+    button.sp-hoy-item:hover { border-color: var(--border-color); }
+    button.sp-card:focus-visible, button.sp-hoy-item:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .sp-card { display: flex; flex-direction: column; align-items: stretch; }
+    .sp-card-ver { margin-top: auto; padding-top: 6px; color: var(--primary); font-size: 11.5px; font-weight: 800; opacity: .75; }
+    button.sp-card:hover .sp-card-ver { opacity: 1; }
+    .sp-res-pista { margin: -4px 0 8px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+
+    /* Ventanas de resumen de cada tarjeta */
+    .sp-dialogo.sp-res { width: min(880px, calc(100vw - 32px)); }
+    .sp-res-cuerpo { padding: 20px 22px 22px; }
+    .sp-res h4 { margin: 16px 0 6px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--text-soft); }
+    .sp-res-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .sp-res-cifras > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--surface-muted, var(--hover-bg)); }
+    .sp-res-cifras span { color: var(--text-muted); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .3px; }
+    .sp-res-cifras b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .sp-res-cifras small { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+    .sp-res-cifras .is-total { background: var(--tint-green-bg); }
+    .sp-res-cifras .is-total b { color: var(--tint-green-fg); }
+    .sp-res-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .sp-res-tabla th { text-align: left; padding: 7px 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .3px; color: var(--text-muted); border-bottom: 2px solid var(--border-color); white-space: nowrap; }
+    .sp-res-tabla td { padding: 7px 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+    .sp-res-tabla td small { display: block; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
+    .sp-res-tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sp-res-tabla tfoot td { font-weight: 800; border-bottom: 0; border-top: 2px solid var(--border-color); }
+    .sp-res-tabla a { color: var(--primary); text-decoration: none; }
+    .sp-res .is-neg { color: var(--danger); }
+    .sp-res .is-pos { color: var(--success); }
+    .sp-res-linea { display: block; font-size: 12px; color: var(--text-soft); }
+    .sp-res-linea b { color: var(--text-main); }
+    .sp-res-tag { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; background: var(--hover-bg); color: var(--text-soft); }
+    .sp-res-tag.is-tecnico { background: var(--tint-orange-bg); color: var(--tint-orange-fg); }
+    .sp-res-vacio { padding: 18px 4px; color: var(--text-muted); text-align: center; }
+    .sp-res-nota { margin: 10px 0 0; color: var(--text-muted); font-size: 12px; }
+    @media (max-width: 640px) {
+        .sp-res-cuerpo { padding: 16px 14px; }
+        .sp-res-tabla { font-size: 12px; }
+        .sp-res-tabla th, .sp-res-tabla td { padding: 6px 4px; }
+    }
+
     /* Ventana para registrar el egreso */
     .sp-dialogo {
         width: min(620px, calc(100vw - 32px));
@@ -740,17 +786,18 @@
         <strong>☀️ Ingresos de hoy</strong>
         <span>{{ hoy_texto|capfirst }}{% if sede %} · {% if sede == 'guayaquil' %}Guayaquil{% else %}Quito{% endif %}{% endif %} · {{ hoy_metodos.pagos }} pago{{ hoy_metodos.pagos|pluralize }}</span>
     </div>
-    <div class="sp-hoy-item is-total"><span class="lbl">Total de hoy</span><b>{{ hoy_metodos.total|dinero_signo }}</b></div>
-    <div class="sp-hoy-item is-efectivo"><span class="lbl">💵 Efectivo</span><b>{{ hoy_metodos.efectivo|dinero_signo }}</b></div>
-    <div class="sp-hoy-item is-transferencia"><span class="lbl">🏦 Transferencia</span><b>{{ hoy_metodos.transferencia|dinero_signo }}</b></div>
-    <div class="sp-hoy-item is-tarjeta"><span class="lbl">💳 Tarjeta / Payphone</span><b>{{ hoy_metodos.tarjeta|dinero_signo }}</b></div>
+    <button type="button" class="sp-hoy-item is-total" data-resumen="sp-res-hoy-total" title="Ver los pagos de hoy"><span class="lbl">Total de hoy</span><b>{{ hoy_metodos.total|dinero_signo }}</b></button>
+    <button type="button" class="sp-hoy-item is-efectivo" data-resumen="sp-res-hoy-efectivo" title="Ver los pagos de hoy en efectivo"><span class="lbl">💵 Efectivo</span><b>{{ hoy_metodos.efectivo|dinero_signo }}</b></button>
+    <button type="button" class="sp-hoy-item is-transferencia" data-resumen="sp-res-hoy-transferencia" title="Ver las transferencias de hoy"><span class="lbl">🏦 Transferencia</span><b>{{ hoy_metodos.transferencia|dinero_signo }}</b></button>
+    <button type="button" class="sp-hoy-item is-tarjeta" data-resumen="sp-res-hoy-tarjeta" title="Ver los pagos de hoy con tarjeta"><span class="lbl">💳 Tarjeta / Payphone</span><b>{{ hoy_metodos.tarjeta|dinero_signo }}</b></button>
     {% if hoy_metodos.otros %}
-    <div class="sp-hoy-item is-otros"><span class="lbl">Otros</span><b>{{ hoy_metodos.otros|dinero_signo }}</b></div>
+    <button type="button" class="sp-hoy-item is-otros" data-resumen="sp-res-hoy-otros" title="Ver los pagos de hoy con otros métodos"><span class="lbl">Otros</span><b>{{ hoy_metodos.otros|dinero_signo }}</b></button>
     {% endif %}
 </section>
 
+<p class="sp-res-pista">👆 Toca cualquier tarjeta para ver de dónde sale su valor.</p>
 <div class="sp-resumen">
-    <div class="sp-card is-total">
+    <button type="button" class="sp-card is-total" data-resumen="sp-res-total">
         <div class="lbl">Total de la semana</div>
         <div class="num">{{ total|dinero_signo }}</div>
         <div class="sub">{{ resumen_cantidades }}</div>
@@ -760,31 +807,36 @@
             <span class="is-producto">🛒 Productos <b>{{ total_ventas|dinero_signo }}</b></span>
         </div>
         {% endif %}
-    </div>
+        <span class="sp-card-ver">Ver detalle ›</span>
+    </button>
     {% if neto %}
-    <div class="sp-card is-egresos" title="Egresos con fecha en esta semana{% if sede %} de esta oficina{% endif %}{% if forma_pago %}, solo lo pagado en {{ forma_pago_nombre }} (de un egreso mixto, solo esa parte){% endif %}">
+    <button type="button" class="sp-card is-egresos" data-resumen="sp-res-egresos" title="Egresos con fecha en esta semana{% if sede %} de esta oficina{% endif %}{% if forma_pago %}, solo lo pagado en {{ forma_pago_nombre }} (de un egreso mixto, solo esa parte){% endif %}">
         <div class="lbl">Egresos{% if forma_pago %} · {{ forma_pago_nombre }}{% endif %}</div>
         <div class="num">{% if neto.egresos %}−{% endif %}{{ neto.egresos|dinero_signo }}</div>
         <div class="sub">{% if neto.cantidad %}{{ neto.cantidad }} egreso{{ neto.cantidad|pluralize }}{% else %}Sin egresos{% endif %}</div>
-    </div>
-    <div class="sp-card is-neto{% if neto.neto < 0 %} is-negativo{% endif %}" title="Total de la semana menos los egresos">
+        <span class="sp-card-ver">Ver detalle ›</span>
+    </button>
+    <button type="button" class="sp-card is-neto{% if neto.neto < 0 %} is-negativo{% endif %}" data-resumen="sp-res-neto" title="Total de la semana menos los egresos">
         <div class="lbl">Total neto{% if forma_pago %} · {{ forma_pago_nombre }}{% endif %}</div>
         <div class="num">{{ neto.neto_texto }}</div>
         <div class="sub">Ingresos {{ neto.ingresos|dinero_signo }} − egresos {{ neto.egresos|dinero_signo }}</div>
-    </div>
+        <span class="sp-card-ver">Ver detalle ›</span>
+    </button>
     {% endif %}
     {% for m in metodos %}
-    <div class="sp-card is-{{ m.clave }}">
+    <button type="button" class="sp-card is-{{ m.clave }}" data-resumen="sp-res-metodo-{{ m.clave }}">
         <div class="lbl">{{ m.nombre }}</div>
         <div class="num">{{ m.monto|dinero_signo }}</div>
         <div class="sub">{% if m.pagos %}{{ m.pagos }} pago{{ m.pagos|pluralize }}{% for detalle, monto in m.detalle %} · {{ detalle }} {{ monto|dinero_signo }}{% endfor %}{% else %}Sin pagos{% endif %}</div>
-    </div>
+        <span class="sp-card-ver">Ver detalle ›</span>
+    </button>
     {% endfor %}
-    <div class="sp-card is-saldo">
+    <button type="button" class="sp-card is-saldo" data-resumen="sp-res-saldo">
         <div class="lbl">Saldo pendiente</div>
         <div class="num">{{ saldo_total|dinero_signo }}</div>
         <div class="sub">Lo que aún deben hoy {% if es_producto %}las ventas{% elif es_total %}los equipos y ventas{% else %}los equipos{% endif %} de esta hoja</div>
-    </div>
+        <span class="sp-card-ver">Ver detalle ›</span>
+    </button>
 </div>
 
 <section class="sp-egresos" id="egresos" aria-labelledby="sp-egresos-titulo">
@@ -1540,6 +1592,252 @@
     });
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && menu.open) menu.open = false;
+    });
+})();
+</script>
+{# ── Resumen de cada tarjeta (se abre al hacer clic) ─────────────── #}
+<dialog class="sp-dialogo sp-res" data-table-navigation="off" id="sp-res-total" aria-labelledby="sp-res-total-t">
+    <div class="sp-res-cuerpo">
+        <div class="sp-dialogo-cabecera">
+            <div>
+                <h3 id="sp-res-total-t">📊 Total de la semana · {{ total|dinero_signo }}</h3>
+                <p>Semana {{ titulo_semana }} · {{ resumen_cantidades }}. Es la suma de todos los pagos con fecha en la semana{% if sede %} de esta oficina{% endif %}{% if forma_pago %}, solo en {{ forma_pago_nombre }}{% endif %}.</p>
+            </div>
+            <button type="button" class="sp-dialogo-cerrar" data-cerrar-resumen aria-label="Cerrar">✕</button>
+        </div>
+        {% if filas %}
+        <div class="sp-res-cifras">
+            {% if es_total %}
+            <div><span>🔧 Equipos</span><b>{{ total_equipos|dinero_signo }}</b><small>{{ cantidad_equipos }} equipo{{ cantidad_equipos|pluralize }}</small></div>
+            <div><span>🛒 Productos</span><b>{{ total_ventas|dinero_signo }}</b><small>{{ cantidad_ventas }} venta{{ cantidad_ventas|pluralize }}</small></div>
+            {% endif %}
+            <div class="is-total"><span>Total</span><b>{{ total|dinero_signo }}</b><small>{{ pagos }} pago{{ pagos|pluralize }}</small></div>
+        </div>
+        <h4>Por día</h4>
+        <table class="sp-res-tabla">
+            <thead><tr><th>Día</th><th class="num">Pagos</th><th class="num">Cobrado</th></tr></thead>
+            <tbody>
+                {% for d in por_dia %}
+                <tr><td>{{ d.nombre|capfirst }} {{ d.fecha|date:"d/m" }}</td><td class="num">{{ d.pagos }}</td><td class="num">{{ d.monto|dinero_signo }}</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td>Total</td><td class="num">{{ pagos }}</td><td class="num">{{ total|dinero_signo }}</td></tr></tfoot>
+        </table>
+        <h4>Por equipo{% if es_total %} y venta{% endif %}</h4>
+        <table class="sp-res-tabla">
+            <thead><tr><th>Código</th><th>Cliente</th><th>Pagos de la semana</th><th class="num">Cobrado</th></tr></thead>
+            <tbody>
+                {% for f in filas %}
+                <tr>
+                    <td><a href="{{ f.url_pagos }}"><strong>{{ f.codigo }}</strong></a><small>{{ f.tipo_equipo }}</small></td>
+                    <td>{{ f.cliente }}</td>
+                    <td>{% for c in f.cobros %}<span class="sp-res-linea">{{ c.dia }} · {{ c.concepto }} · {% for p in c.partes %}{{ p.etiqueta }}{% if not forloop.last %} + {% endif %}{% endfor %} <b>{{ c.monto|dinero_signo }}</b></span>{% endfor %}</td>
+                    <td class="num">{{ f.monto|dinero_signo }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td colspan="3">{{ cantidad }} registro{{ cantidad|pluralize }}</td><td class="num">{{ total|dinero_signo }}</td></tr></tfoot>
+        </table>
+        {% else %}
+        <p class="sp-res-vacio">Sin pagos en esta semana.</p>
+        {% endif %}
+    </div>
+</dialog>
+
+{% if neto %}
+<dialog class="sp-dialogo sp-res" data-table-navigation="off" id="sp-res-egresos" aria-labelledby="sp-res-egresos-t">
+    <div class="sp-res-cuerpo">
+        <div class="sp-dialogo-cabecera">
+            <div>
+                <h3 id="sp-res-egresos-t">💸 Egresos · −{{ neto.egresos|dinero_signo }}</h3>
+                <p>Egresos con fecha en la semana {{ titulo_semana }}{% if sede %} de esta oficina{% endif %}{% if forma_pago %}, solo lo pagado en {{ forma_pago_nombre }}{% endif %}: los registrados por caja, los de Equipo a comprar y los repuestos que declararon los técnicos.</p>
+            </div>
+            <button type="button" class="sp-dialogo-cerrar" data-cerrar-resumen aria-label="Cerrar">✕</button>
+        </div>
+        {% if neto.lista %}
+        <h4>Por categoría</h4>
+        <table class="sp-res-tabla">
+            <thead><tr><th>Categoría</th><th class="num">Egresos</th><th class="num">Monto</th></tr></thead>
+            <tbody>
+                {% for g in neto.por_categoria %}
+                <tr><td>{{ g.icono }} {{ g.nombre }}</td><td class="num">{{ g.cantidad }}</td><td class="num is-neg">−{{ g.monto|dinero_signo }}</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td>Total</td><td class="num">{{ neto.cantidad }}</td><td class="num is-neg">−{{ neto.egresos|dinero_signo }}</td></tr></tfoot>
+        </table>
+        <h4>Cada egreso</h4>
+        <table class="sp-res-tabla">
+            <thead><tr><th>Fecha</th><th>Concepto</th><th>Forma de pago</th><th>Registró</th><th class="num">Monto</th></tr></thead>
+            <tbody>
+                {% for item in neto.lista %}{% with e=item.egreso %}
+                <tr>
+                    <td>{{ e.fecha|date:"d/m" }}</td>
+                    <td><strong>{{ e.concepto }}</strong><small>{{ e.categoria.icono }} {{ e.categoria.nombre }}{% with d=e.detalle_categoria %}{% if d %} · {{ d }}{% endif %}{% endwith %}</small>{% if e.salida_repuesto_id %}<span class="sp-res-tag is-tecnico">Del técnico</span>{% elif e.ingreso_compra_id %}<span class="sp-res-tag">Automático</span>{% endif %}</td>
+                    <td>{{ e.forma_pago_texto }}{% if e.sede %}<small>{{ e.get_sede_display }}</small>{% endif %}</td>
+                    <td>{% if e.asesora %}{{ e.asesora.get_full_name|default:e.asesora.username }}{% elif e.registrado_por %}{{ e.registrado_por.get_full_name|default:e.registrado_por.username }}{% else %}—{% endif %}</td>
+                    <td class="num is-neg">−{{ item.monto|dinero_signo }}</td>
+                </tr>
+                {% endwith %}{% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="sp-res-vacio">Sin egresos en esta semana.</p>
+        {% endif %}
+    </div>
+</dialog>
+
+<dialog class="sp-dialogo sp-res" data-table-navigation="off" id="sp-res-neto" aria-labelledby="sp-res-neto-t">
+    <div class="sp-res-cuerpo">
+        <div class="sp-dialogo-cabecera">
+            <div>
+                <h3 id="sp-res-neto-t">🧮 Total neto · {{ neto.neto_texto }}</h3>
+                <p>Lo cobrado en la semana menos los egresos, separado por forma de pago.</p>
+            </div>
+            <button type="button" class="sp-dialogo-cerrar" data-cerrar-resumen aria-label="Cerrar">✕</button>
+        </div>
+        <div class="sp-res-cifras">
+            <div><span>Ingresos</span><b>{{ neto.ingresos|dinero_signo }}</b><small>Total de la semana</small></div>
+            <div><span>Egresos</span><b class="is-neg">−{{ neto.egresos|dinero_signo }}</b><small>{{ neto.cantidad }} egreso{{ neto.cantidad|pluralize }}</small></div>
+            <div class="is-total"><span>Neto</span><b>{{ neto.neto_texto }}</b><small>Ingresos − egresos</small></div>
+        </div>
+        <h4>Por forma de pago</h4>
+        <table class="sp-res-tabla">
+            <thead><tr><th>Forma de pago</th><th class="num">Ingresos</th><th class="num">Egresos</th><th class="num">Neto</th></tr></thead>
+            <tbody>
+                {% for r in neto.por_metodo %}
+                <tr><td>{{ r.nombre }}</td><td class="num">{{ r.ingresos|dinero_signo }}</td><td class="num{% if r.egresos %} is-neg{% endif %}">{% if r.egresos %}−{% endif %}{{ r.egresos|dinero_signo }}</td><td class="num{% if r.neto < 0 %} is-neg{% else %} is-pos{% endif %}">{% if r.neto < 0 %}−{{ r.neto|cut:"-"|dinero_signo }}{% else %}{{ r.neto|dinero_signo }}{% endif %}</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td>Total</td><td class="num">{{ neto.ingresos|dinero_signo }}</td><td class="num is-neg">−{{ neto.egresos|dinero_signo }}</td><td class="num">{{ neto.neto_texto }}</td></tr></tfoot>
+        </table>
+        <p class="sp-res-nota">El efectivo neto es lo que debería quedar en caja por esta semana. Para contarlo usa el Arqueo de caja.</p>
+    </div>
+</dialog>
+{% endif %}
+
+{% for m in metodos %}
+<dialog class="sp-dialogo sp-res" data-table-navigation="off" id="sp-res-metodo-{{ m.clave }}" aria-labelledby="sp-res-metodo-{{ m.clave }}-t">
+    <div class="sp-res-cuerpo">
+        <div class="sp-dialogo-cabecera">
+            <div>
+                <h3 id="sp-res-metodo-{{ m.clave }}-t">{% if m.clave == 'efectivo' %}💵{% elif m.clave == 'transferencia' %}🏦{% elif m.clave == 'tarjeta' %}💳{% endif %} {{ m.nombre }} · {{ m.monto|dinero_signo }}</h3>
+                <p>{{ m.pagos }} pago{{ m.pagos|pluralize }} de la semana {{ titulo_semana }}. De un pago mixto se cuenta solo la parte de este método.</p>
+            </div>
+            <button type="button" class="sp-dialogo-cerrar" data-cerrar-resumen aria-label="Cerrar">✕</button>
+        </div>
+        {% if m.lista %}
+        {% if m.detalle|length > 1 or m.clave == 'transferencia' %}
+        <h4>{% if m.clave == 'transferencia' %}Por banco{% else %}Por tipo{% endif %}</h4>
+        <table class="sp-res-tabla">
+            <tbody>
+                {% for detalle, monto in m.detalle %}
+                <tr><td>{{ detalle }}</td><td class="num">{{ monto|dinero_signo }}</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td>Total</td><td class="num">{{ m.monto|dinero_signo }}</td></tr></tfoot>
+        </table>
+        {% endif %}
+        <h4>Cada pago</h4>
+        <table class="sp-res-tabla">
+            <thead><tr><th>Día</th><th>Código</th><th>Cliente</th><th>Concepto</th><th>Detalle</th><th class="num">Monto</th></tr></thead>
+            <tbody>
+                {% for p in m.lista %}
+                <tr>
+                    <td>{{ p.dia }}</td>
+                    <td><a href="{{ p.url }}"><strong>{{ p.codigo }}</strong></a></td>
+                    <td>{{ p.cliente }}</td>
+                    <td>{{ p.concepto }}{% if p.mixto %}<small>Parte de un pago mixto</small>{% endif %}</td>
+                    <td>{{ p.forma }}</td>
+                    <td class="num">{{ p.monto|dinero_signo }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td colspan="5">{{ m.pagos }} pago{{ m.pagos|pluralize }}</td><td class="num">{{ m.monto|dinero_signo }}</td></tr></tfoot>
+        </table>
+        {% else %}
+        <p class="sp-res-vacio">Sin pagos con este método en la semana.</p>
+        {% endif %}
+    </div>
+</dialog>
+{% endfor %}
+
+<dialog class="sp-dialogo sp-res" data-table-navigation="off" id="sp-res-saldo" aria-labelledby="sp-res-saldo-t">
+    <div class="sp-res-cuerpo">
+        <div class="sp-dialogo-cabecera">
+            <div>
+                <h3 id="sp-res-saldo-t">⏳ Saldo pendiente · {{ saldo_total|dinero_signo }}</h3>
+                <p>Lo que todavía deben hoy {% if es_producto %}las ventas{% elif es_total %}los equipos y ventas{% else %}los equipos{% endif %} que tienen pagos en esta hoja.</p>
+            </div>
+            <button type="button" class="sp-dialogo-cerrar" data-cerrar-resumen aria-label="Cerrar">✕</button>
+        </div>
+        {% if filas_con_saldo %}
+        <table class="sp-res-tabla">
+            <thead><tr><th>Código</th><th>Cliente</th><th class="num">Pagado en la semana</th><th class="num">Debe</th></tr></thead>
+            <tbody>
+                {% for f in filas_con_saldo %}
+                <tr>
+                    <td><a href="{{ f.url_pagos }}"><strong>{{ f.codigo }}</strong></a><small>{{ f.tipo_equipo }}</small></td>
+                    <td>{{ f.cliente }}</td>
+                    <td class="num">{{ f.monto|dinero_signo }}</td>
+                    <td class="num is-neg">{{ f.saldo|dinero_signo }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td colspan="3">{{ filas_con_saldo|length }} con saldo</td><td class="num is-neg">{{ saldo_total|dinero_signo }}</td></tr></tfoot>
+        </table>
+        {% else %}
+        <p class="sp-res-vacio">✅ Nadie debe: todos los equipos y ventas de esta hoja están pagados.</p>
+        {% endif %}
+    </div>
+</dialog>
+
+{% for t in hoy_tarjetas %}
+<dialog class="sp-dialogo sp-res" data-table-navigation="off" id="sp-res-hoy-{{ t.clave }}" aria-labelledby="sp-res-hoy-{{ t.clave }}-t">
+    <div class="sp-res-cuerpo">
+        <div class="sp-dialogo-cabecera">
+            <div>
+                <h3 id="sp-res-hoy-{{ t.clave }}-t">{{ t.icono }} {{ t.titulo }} · {{ t.valor|dinero_signo }}</h3>
+                <p>{{ hoy_texto|capfirst }}{% if sede %} · {% if sede == 'guayaquil' %}Guayaquil{% else %}Quito{% endif %}{% endif %}. {% if t.clave != 'total' %}De un pago mixto se cuenta solo la parte de este método.{% endif %}</p>
+            </div>
+            <button type="button" class="sp-dialogo-cerrar" data-cerrar-resumen aria-label="Cerrar">✕</button>
+        </div>
+        {% with lista=t.lista %}
+        {% if lista %}
+        <table class="sp-res-tabla">
+            <thead><tr><th>Hora</th><th>Código</th><th>Cliente</th><th>Concepto</th><th>Forma de pago</th><th class="num">Monto</th></tr></thead>
+            <tbody>
+                {% for p in lista %}
+                <tr>
+                    <td>{% if p.hora %}{{ p.hora|time:"H:i" }}{% else %}—{% endif %}</td>
+                    <td><strong>{{ p.codigo }}</strong><small>{{ p.oficina }}</small></td>
+                    <td>{{ p.cliente }}</td>
+                    <td>{{ p.concepto }}</td>
+                    <td>{{ p.metodo }}</td>
+                    <td class="num">{{ p.monto|dinero_signo }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td colspan="5">{{ lista|length }} pago{{ lista|length|pluralize }}</td><td class="num">{{ t.valor|dinero_signo }}</td></tr></tfoot>
+        </table>
+        {% else %}
+        <p class="sp-res-vacio">Todavía no hay pagos hoy{% if t.clave != 'total' %} con este método{% endif %}.</p>
+        {% endif %}
+        {% endwith %}
+    </div>
+</dialog>
+{% endfor %}
+
+<script>
+// Resumen de cada tarjeta: se abre al tocarla y se cierra con ✕, Esc o tocando fuera.
+(function () {
+    document.querySelectorAll('[data-resumen]').forEach(boton => {
+        const dialogo = document.getElementById(boton.dataset.resumen);
+        if (!dialogo) return;
+        boton.addEventListener('click', () => { if (!dialogo.open) dialogo.showModal(); });
+    });
+    document.querySelectorAll('dialog.sp-res').forEach(dialogo => {
+        dialogo.querySelectorAll('[data-cerrar-resumen]').forEach(b => b.addEventListener('click', () => dialogo.close()));
+        dialogo.addEventListener('click', e => { if (e.target === dialogo) dialogo.close(); });
     });
 })();
 </script>

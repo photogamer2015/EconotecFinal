@@ -408,12 +408,31 @@ def _fila(ingreso, cobros):
 # Hoja de una semana
 # ─────────────────────────────────────────────────────────
 
+def _pago_de_tarjeta(fila, cobro, parte):
+    return {
+        'orden': cobro['orden'],
+        'fecha': cobro['fecha'],
+        'dia': cobro['dia'],
+        'codigo': fila['codigo'],
+        'cliente': fila['cliente'],
+        'es_venta': fila['es_venta'],
+        'concepto': cobro['concepto'],
+        'forma': parte['etiqueta'],
+        'mixto': len(cobro['partes']) > 1,
+        'monto': parte['monto'],
+        'url': fila['url_pagos'],
+    }
+
+
 def _resumen_metodos(filas):
     """Tarjetas de arriba: Transferencia, Efectivo, Tarjeta/Payphone y, si hay, Otros."""
     tarjetas = {
         clave: {'clave': clave, 'nombre': nombre, 'monto': CERO, 'pagos': 0, 'detalle': defaultdict(Decimal)}
         for clave, nombre in (*METODOS_RESUMEN, (OTROS, 'Otros métodos'))
     }
+    for tarjeta in tarjetas.values():
+        # Cada pago (o parte de un mixto) de la tarjeta, para verlo al hacer clic.
+        tarjeta['lista'] = []
     for fila in filas:
         for cobro in fila['cobros']:
             for parte in cobro['partes']:
@@ -422,11 +441,13 @@ def _resumen_metodos(filas):
                 tarjeta['pagos'] += 1
                 if parte['detalle']:
                     tarjeta['detalle'][parte['detalle']] += parte['monto']
+                tarjeta['lista'].append(_pago_de_tarjeta(fila, cobro, parte))
     resumen = [tarjetas[clave] for clave, _ in METODOS_RESUMEN]
     if tarjetas[OTROS]['pagos']:
         resumen.append(tarjetas[OTROS])
     for tarjeta in resumen:
         tarjeta['detalle'] = sorted(tarjeta['detalle'].items(), key=lambda item: (-item[1], item[0]))
+        tarjeta['lista'].sort(key=lambda pago: pago['orden'])
     return resumen
 
 
@@ -747,11 +768,92 @@ def egresos_y_neto(lunes, ingresos, sede='', forma_pago=''):
         egresos = egresos.filter(sede=sede)
     if forma_pago:
         egresos = egresos.filter(Q(metodo=forma_pago) | Q(metodo='mixto'))
-    montos = [monto for monto in (monto_egreso_en(egreso, forma_pago) for egreso in egresos) if monto > 0]
-    total = sum(montos, CERO)
+    egresos = egresos.select_related('categoria', 'asesora', 'registrado_por', 'ingreso_repuesto__cliente')
+    lista = [
+        {'egreso': egreso, 'monto': monto}
+        for egreso, monto in (
+            (egreso, monto_egreso_en(egreso, forma_pago))
+            for egreso in egresos.order_by('fecha', 'creado', 'pk')
+        )
+        if monto > 0
+    ]
+    total = sum((item['monto'] for item in lista), CERO)
+    categorias = {}
+    for item in lista:
+        categoria = item['egreso'].categoria
+        grupo = categorias.setdefault(categoria.pk, {
+            'nombre': categoria.nombre, 'icono': categoria.icono, 'monto': CERO, 'cantidad': 0,
+        })
+        grupo['monto'] += item['monto']
+        grupo['cantidad'] += 1
     return {
         'ingresos': ingresos,
         'egresos': total,
-        'cantidad': len(montos),
+        'cantidad': len(lista),
         'neto': ingresos - total,
+        # Para ver de dónde sale cada cifra al hacer clic en las tarjetas.
+        'lista': lista,
+        'por_categoria': sorted(categorias.values(), key=lambda g: (-g['monto'], g['nombre'])),
+        'egresos_por_metodo': (
+            {forma_pago: total} if forma_pago else _egresos_por_metodo(item['egreso'] for item in lista)
+        ),
     }
+
+
+def _egresos_por_metodo(egresos):
+    """{método: monto} de unos egresos; de un mixto, cada parte en su método."""
+    claves = {clave for clave, _ in METODOS_RESUMEN}
+    totales = defaultdict(Decimal)
+    for egreso in egresos:
+        if egreso.metodo == 'mixto':
+            partes = [(egreso.monto_1, egreso.metodo_1), (egreso.monto_2, egreso.metodo_2)]
+            partes = [(monto, metodo) for monto, metodo in partes if monto]
+            if sum((monto for monto, _ in partes), CERO) != (egreso.monto or CERO):
+                partes = [(egreso.monto, OTROS)]
+        else:
+            partes = [(egreso.monto, egreso.metodo)]
+        for monto, metodo in partes:
+            totales[metodo if metodo in claves else OTROS] += monto or CERO
+    return dict(totales)
+
+
+def neto_por_metodo(metodos, neto):
+    """Filas «ingresos − egresos = neto» por forma de pago (tarjeta Total neto)."""
+    egresos = dict(neto['egresos_por_metodo'])
+    filas = []
+    for tarjeta in metodos:
+        salida = egresos.pop(tarjeta['clave'], CERO)
+        filas.append({'nombre': tarjeta['nombre'], 'ingresos': tarjeta['monto'], 'egresos': salida,
+                      'neto': tarjeta['monto'] - salida})
+    nombres = dict((*METODOS_RESUMEN, (OTROS, 'Otros métodos')))
+    for clave, salida in egresos.items():
+        if salida:
+            filas.append({'nombre': nombres.get(clave, clave), 'ingresos': CERO, 'egresos': salida, 'neto': -salida})
+    return filas
+
+
+def total_por_dia(filas):
+    """Lo cobrado cada día de la hoja (tarjeta Total de la semana)."""
+    dias = {}
+    for fila in filas:
+        for cobro in fila['cobros']:
+            dia = dias.setdefault(cobro['fecha'], {'fecha': cobro['fecha'], 'monto': CERO, 'pagos': 0})
+            dia['monto'] += cobro['monto']
+            dia['pagos'] += 1
+    for dia in dias.values():
+        dia['nombre'] = DIAS_LARGOS[dia['fecha'].weekday()]
+    return [dias[fecha] for fecha in sorted(dias)]
+
+
+def pagos_por_metodo(cobros):
+    """{'total': [...], 'efectivo': [...], …} de filas de `cobros_detallados` (franja «Hoy»).
+
+    En cada método va solo la parte del pago hecha con él.
+    """
+    claves = {clave for clave, _ in METODOS_RESUMEN}
+    listas = {'total': list(cobros), 'efectivo': [], 'transferencia': [], 'tarjeta': [], OTROS: []}
+    for cobro in cobros:
+        for parte in cobro['partes']:
+            clave = parte['metodo'] if parte['metodo'] in claves else OTROS
+            listas[clave].append({**cobro, 'monto': parte['monto'], 'metodo': parte['etiqueta']})
+    return listas
