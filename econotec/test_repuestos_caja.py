@@ -20,7 +20,7 @@ from django.urls import reverse
 from .models import CategoriaEgreso, Cliente, Egreso, IngresoEquipo, SalidaEquipo
 from .repuestos_equipo import repuestos_caja, repuestos_semana
 from .seguimiento_pago import fin_semana, inicio_semana, saldo_semana
-from .views_repuestos import repuestos_mes
+from .views_repuestos import _pdf_caja, _pdf_tecnico, repuestos_mes
 
 
 class RepuestosCajaTests(TestCase):
@@ -315,7 +315,12 @@ class RepuestosCajaTests(TestCase):
         self.assertEqual((fila['repuestos_caja'], fila['repuestos_tecnico'], fila['repuestos']),
                          (Decimal('55.00'), Decimal('12.00'), Decimal('67.00')))
         self.assertEqual(fila['resultado'], Decimal('18.00'))
-        self.assertEqual(fila['detalle_texto'], 'Caja: Cabezal Epson ($55,00) · Técnico: Rodillo ($12,00, efectivo)')
+        # PDF: caja (asesora) y técnico en columnas separadas.
+        self.assertEqual(
+            _pdf_caja(fila['caja']),
+            f'Cabezal Epson <b>$55,00</b><br/><font size="7" color="#6b7280">{self.hoy:%d/%m} · Ana Caja · Efectivo</font>',
+        )
+        self.assertEqual(_pdf_tecnico(fila), 'Rodillo <b>$12,00</b><br/><font size="7" color="#6b7280">Efectivo</font>')
         self.assertContains(respuesta, '💵 Efectivo')
         self.assertContains(respuesta, 'Caja $55,00 · Técnico $12,00')
         self.assertEqual(repuestos_mes(self.hoy.year, self.hoy.month),

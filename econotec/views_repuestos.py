@@ -131,18 +131,6 @@ def _nombre(user):
     return user.get_full_name() or user.username
 
 
-def _detalle_texto(caja, salida):
-    """«Caja: Cabezal ($55,00) · Técnico: Rodillo ($10,00)», para el PDF."""
-    partes = [f'Caja: {e.concepto} ({_dinero(e.monto)})' for e in caja]
-    if costo_tecnico(salida) > 0:
-        forma = salida.get_forma_pago_repuestos_display()
-        partes.append(
-            f'Técnico: {salida.detalle_repuestos or "Repuesto"} ({_dinero(salida.costo_repuestos)}'
-            f'{", " + forma.lower() if forma else ""})'
-        )
-    return ' · '.join(partes)
-
-
 def _egreso_automatico(salida):
     """Egreso que generó en caja el repuesto del técnico (None si no hay)."""
     try:
@@ -182,7 +170,6 @@ def _fila(salida, caja):
         'tecnico': _nombre(salida.tecnico_reparo),
         'detalle': salida.detalle_repuestos if repuestos_tecnico > 0 else '',
         'forma_pago_tecnico': salida.get_forma_pago_repuestos_display() if repuestos_tecnico > 0 else '',
-        'detalle_texto': _detalle_texto(caja, salida),
         'caja': caja,
         'repuestos_caja': repuestos_caja,
         'repuestos_tecnico': repuestos_tecnico,
@@ -458,6 +445,29 @@ def _dinero(valor):
     return f'-${texto}' if valor < 0 else f'${texto}'
 
 
+def _pdf_caja(caja):
+    """Celda «Caja (asesora)» del PDF: cada repuesto con su monto, quién y cómo se pagó."""
+    if not caja:
+        return '—'
+    return '<br/>'.join(
+        f'{escape(e.concepto)} <b>{_dinero(e.monto)}</b><br/>'
+        f'<font size="7" color="#6b7280">{e.fecha:%d/%m} · {escape(_nombre(e.asesora or e.registrado_por))}'
+        f' · {escape(e.forma_pago_texto)}</font>'
+        for e in caja
+    )
+
+
+def _pdf_tecnico(fila):
+    """Celda «Técnico (al finalizar)» del PDF."""
+    if fila['repuestos_tecnico'] <= 0:
+        return 'Marcó «No»' if fila['salida'].uso_repuestos == 'no' else '—'
+    forma = fila['forma_pago_tecnico']
+    return (
+        f"{escape(fila['detalle'] or 'Repuesto')} <b>{_dinero(fila['repuestos_tecnico'])}</b>"
+        + (f'<br/><font size="7" color="#6b7280">{escape(forma)}</font>' if forma else '')
+    )
+
+
 @admin_requerido
 def admin_repuestos_equipos_pdf(request):
     """PDF interno del administrador: valor del equipo − repuestos = resultado."""
@@ -513,7 +523,13 @@ def admin_repuestos_equipos_pdf(request):
         Spacer(1, 6 * mm),
     ]
 
-    cabecera = ['Fecha', 'Código', 'Cliente', 'Equipo', 'Técnico', 'Repuestos (caja / técnico)',
+    # Caja (asesora) y técnico por separado, como en la página.
+    historia.append(Paragraph(escape(
+        f"Repuestos: caja (asesora) {_dinero(totales['caja'])} · técnicos {_dinero(totales['tecnico'])} · "
+        f"total {_dinero(totales['repuestos'])}"
+    ), sub))
+    historia.append(Spacer(1, 3 * mm))
+    cabecera = ['Fecha', 'Código', 'Cliente', 'Equipo', 'Técnico', 'Caja (asesora)', 'Técnico (al finalizar)',
                 'Valor equipo', 'Repuestos', 'Resultado']
     datos = [cabecera]
     for f in filas:
@@ -523,18 +539,20 @@ def admin_repuestos_equipos_pdf(request):
             Paragraph(escape(f['ingreso'].cliente.nombres or '—'), celda),
             Paragraph(escape(f['equipo'] or '—'), celda),
             Paragraph(escape(f['tecnico']), celda),
-            Paragraph(escape(f['detalle_texto']) or '—', celda),
+            Paragraph(_pdf_caja(f['caja']), celda),
+            Paragraph(_pdf_tecnico(f), celda),
             _dinero(f['valor']),
             _dinero(-f['repuestos']),
             _dinero(f['resultado']),
         ])
     if not filas:
-        datos.append(['Sin equipos con repuestos en este periodo.'] + [''] * 8)
+        datos.append(['Sin equipos con repuestos en este periodo.'] + [''] * 9)
     datos.append([
-        f"TOTAL ({totales['cantidad']} equipo{'s' if totales['cantidad'] != 1 else ''})", '', '', '', '', '',
+        f"TOTAL ({totales['cantidad']} equipo{'s' if totales['cantidad'] != 1 else ''})", '', '', '', '',
+        _dinero(totales['caja']), _dinero(totales['tecnico']),
         _dinero(totales['valor']), _dinero(-totales['repuestos']), _dinero(totales['resultado']),
     ])
-    anchos = [20 * mm, 17 * mm, 36 * mm, 44 * mm, 28 * mm, 52 * mm, 24 * mm, 22 * mm, 24 * mm]
+    anchos = [18 * mm, 15 * mm, 30 * mm, 34 * mm, 24 * mm, 46 * mm, 42 * mm, 20 * mm, 20 * mm, 20 * mm]
     tabla = Table(datos, colWidths=anchos, repeatRows=1)
     estilo = [
         ('BACKGROUND', (0, 0), (-1, 0), naranja),
@@ -542,11 +560,11 @@ def admin_repuestos_equipos_pdf(request):
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('FONTSIZE', (0, 0), (-1, -1), 8),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('ALIGN', (6, 0), (-1, -1), 'RIGHT'),
+        ('ALIGN', (7, 0), (-1, -1), 'RIGHT'),
         ('GRID', (0, 0), (-1, -1), 0.4, colors.Color(0.8, 0.8, 0.8)),
         ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.Color(0.98, 0.96, 0.94)]),
-        ('TEXTCOLOR', (7, 1), (7, -1), rojo),
-        ('SPAN', (0, -1), (5, -1)),
+        ('TEXTCOLOR', (8, 1), (8, -1), rojo),
+        ('SPAN', (0, -1), (4, -1)),
         ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
         ('BACKGROUND', (0, -1), (-1, -1), colors.Color(1, 0.95, 0.89)),
         ('LINEABOVE', (0, -1), (-1, -1), 1.2, naranja),
@@ -554,23 +572,27 @@ def admin_repuestos_equipos_pdf(request):
     if not filas:
         estilo.append(('SPAN', (0, 1), (-1, 1)))
     for i, f in enumerate(filas, start=1):
-        estilo.append(('TEXTCOLOR', (8, i), (8, i), rojo if f['resultado'] < 0 else verde))
+        estilo.append(('TEXTCOLOR', (9, i), (9, i), rojo if f['resultado'] < 0 else verde))
     tabla.setStyle(TableStyle(estilo))
     historia.append(tabla)
 
     if not unico:
         historia.append(Spacer(1, 8 * mm))
         historia.append(Paragraph(f'Resultado total por mes — {year_resumen}', h2))
-        datos_mes = [['Mes', 'Equipos', 'Valor de los equipos', 'Repuestos', 'Resultado']]
+        datos_mes = [['Mes', 'Equipos', 'Valor de los equipos', 'Caja', 'Técnicos', 'Repuestos', 'Resultado']]
         for m in meses:
             datos_mes.append([
-                m['nombre'], str(m['cantidad']), _dinero(m['valor']), _dinero(-m['repuestos']), _dinero(m['resultado']),
+                m['nombre'], str(m['cantidad']), _dinero(m['valor']), _dinero(m['caja']), _dinero(m['tecnico']),
+                _dinero(-m['repuestos']), _dinero(m['resultado']),
             ])
         datos_mes.append([
             f'TOTAL {year_resumen}', str(total_ano['cantidad']), _dinero(total_ano['valor']),
+            _dinero(total_ano['caja']), _dinero(total_ano['tecnico']),
             _dinero(-total_ano['repuestos']), _dinero(total_ano['resultado']),
         ])
-        tabla_mes = Table(datos_mes, colWidths=[40 * mm, 22 * mm, 42 * mm, 36 * mm, 36 * mm], repeatRows=1)
+        tabla_mes = Table(
+            datos_mes, colWidths=[36 * mm, 20 * mm, 38 * mm, 30 * mm, 30 * mm, 32 * mm, 32 * mm], repeatRows=1,
+        )
         tabla_mes.hAlign = 'LEFT'
         tabla_mes.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.Color(0.15, 0.15, 0.18)),
@@ -579,7 +601,7 @@ def admin_repuestos_equipos_pdf(request):
             ('FONTSIZE', (0, 0), (-1, -1), 8.5),
             ('ALIGN', (1, 0), (-1, -1), 'RIGHT'),
             ('GRID', (0, 0), (-1, -1), 0.4, colors.Color(0.8, 0.8, 0.8)),
-            ('TEXTCOLOR', (3, 1), (3, -1), rojo),
+            ('TEXTCOLOR', (5, 1), (5, -1), rojo),
             ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
             ('BACKGROUND', (0, -1), (-1, -1), colors.Color(1, 0.95, 0.89)),
             ('LINEABOVE', (0, -1), (-1, -1), 1.2, naranja),
