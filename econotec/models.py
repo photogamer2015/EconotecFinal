@@ -2389,8 +2389,9 @@ class SalidaEquipo(RetencionFactura):
 
     # ── Repuestos usados (solo lo ve el administrador) ───
     # El técnico declara al finalizar si gastó en repuestos para dejar el
-    # equipo operativo. No sale en el PDF del cliente ni toca caja ni Egresos:
-    # se muestra en «Egresos de producto con equipo» del Registro Administrativo.
+    # equipo operativo. No sale en el PDF del cliente. Genera solo su egreso
+    # «Repuestos» en caja (Egreso.salida_repuesto) y se muestra en «Egresos de
+    # producto con equipo» del Registro Administrativo.
     # Vacío = finalización anterior a esta pregunta (o hecha por otra vía).
     uso_repuestos = models.CharField(
         max_length=2, choices=SI_NO, blank=True, default='',
@@ -3229,6 +3230,13 @@ class Egreso(models.Model):
         null=True, blank=True, related_name='egresos_aplicados',
         verbose_name='Asesora que aplicó',
     )
+    # Origen automático: repuesto que declaró el técnico al finalizar el equipo.
+    # Se crea, cambia o quita solo desde la finalización (ver repuestos_equipo.py).
+    salida_repuesto = models.OneToOneField(
+        'SalidaEquipo', on_delete=models.CASCADE,
+        null=True, blank=True, related_name='egreso_repuesto',
+        verbose_name='Repuesto declarado por el técnico',
+    )
     # Categoría «Repuestos»: equipo al que va el repuesto (vacío = repuesto general).
     ingreso_repuesto = models.ForeignKey(
         'IngresoEquipo', on_delete=models.SET_NULL,
@@ -3291,6 +3299,11 @@ class Egreso(models.Model):
         if self.compra_tipo_equipo == 'otro' and self.compra_tipo_equipo_otro:
             return self.compra_tipo_equipo_otro
         return self.get_compra_tipo_equipo_display()
+
+    @property
+    def es_automatico(self):
+        """Se generó solo (Equipo a comprar o repuesto del técnico): no se edita en caja."""
+        return bool(self.ingreso_compra_id or self.salida_repuesto_id)
 
     @property
     def detalle_categoria(self):

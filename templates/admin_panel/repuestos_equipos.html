@@ -216,7 +216,7 @@
                             <span class="rep-origen"><span class="rep-tag caja">Caja</span> {{ e.concepto }} <b>{{ e.monto|dinero_signo }}</b></span>
                             {% endfor %}
                             {% if f.repuestos_tecnico %}
-                            <span class="rep-origen"><span class="rep-tag tecnico">Técnico</span> {{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b></span>
+                            <span class="rep-origen"><span class="rep-tag tecnico">Técnico</span> {{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b>{% if f.forma_pago_tecnico %} <span class="rep-muted">{% if f.salida.forma_pago_repuestos == 'efectivo' %}💵{% else %}🏦{% endif %} {{ f.forma_pago_tecnico }}</span>{% endif %}</span>
                             {% endif %}
                             {% if f.tecnico_dijo_no %}<span class="rep-muted">⚠️ El técnico marcó «No» al finalizar</span>{% endif %}
                         </span>

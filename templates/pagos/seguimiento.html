@@ -842,6 +842,8 @@
                     <td class="sp-egreso-acciones">
                         {% if e.ingreso_compra_id %}
                         <span class="sp-egreso-auto" title="Se generó solo desde un Equipo a comprar: se cambia desde su ingreso.">Automático</span>
+                        {% elif e.salida_repuesto_id %}
+                        <span class="sp-egreso-auto" title="Lo declaró el técnico al finalizar el equipo: se cambia desde la finalización.">Del técnico</span>
                         {% else %}
                         <a href="{{ url_hoja }}&amp;editar={{ e.pk }}#egresos" class="btn btn-sm btn-secondary" aria-label="Editar el egreso {{ e.concepto }}">✏️ Editar</a>
                         <form method="post" action="{% url 'econotec:seguimiento_pago_egreso_eliminar' pk=e.pk %}?{{ filtros_qs }}"
@@ -865,7 +867,7 @@
     <div class="sp-egresos-cabecera">
         <div>
             <h3 id="sp-repuestos-titulo">🔩 Repuestos para equipos de la semana</h3>
-            <p>Los que registró caja (restan del saldo) y los que el técnico declaró al finalizar (no salen de caja). Revisa aquí antes de registrar un repuesto para no duplicarlo.</p>
+            <p>Los que registró caja (restan del saldo) y los que el técnico declaró al finalizar (pasan solos a los egresos y también restan). Revisa aquí antes de registrar un repuesto para no duplicarlo.</p>
         </div>
     </div>
     <div class="sp-caja">
@@ -878,7 +880,7 @@
         <div class="sp-caja-item is-tecnico">
             <span class="lbl">Declarado por el técnico</span>
             <strong>{{ repuestos.total_tecnico|dinero_signo }}</strong>
-            <span class="sub">No sale de caja</span>
+            <span class="sub">También está en los egresos</span>
         </div>
         <span class="sp-caja-op" aria-hidden="true">=</span>
         <div class="sp-caja-item is-total-repuestos">
@@ -910,7 +912,7 @@
                     <td><a href="{% url 'econotec:ingreso_detalle' pk=r.ingreso.pk %}"><strong>{{ r.ingreso.codigo_equipo }}</strong></a><span class="sp-egreso-detalle">{{ r.ingreso.cliente.nombres }}</span></td>
                     <td><strong>{{ r.repuesto }}</strong>{% if r.revisar %}<span class="sp-egreso-detalle sp-repuesto-revisar">⚠️ Tiene repuestos de caja y del técnico</span>{% endif %}</td>
                     <td>{{ r.quien }}</td>
-                    <td>{% if r.origen == 'caja' %}<span class="sp-origen is-caja">Caja</span><span class="sp-egreso-detalle">{{ r.forma_pago }}</span>{% else %}<span class="sp-origen is-tecnico">Técnico</span><span class="sp-egreso-detalle">{% if r.forma_pago %}Pagó en {{ r.forma_pago|lower }} · {% endif %}Al finalizar · no sale de caja</span>{% endif %}</td>
+                    <td>{% if r.origen == 'caja' %}<span class="sp-origen is-caja">Caja</span><span class="sp-egreso-detalle">{{ r.forma_pago }}</span>{% else %}<span class="sp-origen is-tecnico">Técnico</span><span class="sp-egreso-detalle">{% if r.forma_pago %}Pagó en {{ r.forma_pago|lower }} · {% endif %}Al finalizar · ya está en los egresos</span>{% endif %}</td>
                     <td class="num">{{ r.valor|dinero_signo }}</td>
                 </tr>
                 {% endfor %}

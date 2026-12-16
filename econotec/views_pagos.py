@@ -443,10 +443,18 @@ def _url_hoja(dia, tipo, sede, forma_pago):
     return f"{reverse('econotec:seguimiento_pago')}?{urlencode(filtros)}"
 
 
-# Los egresos de «Equipo a comprar» se generan solos desde su ingreso.
+# Los egresos de «Equipo a comprar» y los repuestos del técnico se generan solos.
 AVISO_EGRESO_AUTOMATICO = (
     'Ese egreso se generó solo desde un Equipo a comprar: se cambia o se quita desde su ingreso.'
 )
+AVISO_EGRESO_REPUESTO_TECNICO = (
+    'Ese egreso es el repuesto que declaró el técnico al finalizar el equipo: '
+    'se cambia o se quita desde la finalización del equipo.'
+)
+
+
+def _aviso_automatico(egreso):
+    return AVISO_EGRESO_REPUESTO_TECNICO if egreso.salida_repuesto_id else AVISO_EGRESO_AUTOMATICO
 
 
 @seguimiento_pago_requerido
@@ -479,10 +487,10 @@ def seguimiento_pago(request):
         egreso_editar = Egreso.objects.filter(
             pk=int(editar), fecha__range=(lunes, fin_semana(lunes)),
         ).first() if editar.isdigit() else None
-        if egreso_editar is None or egreso_editar.ingreso_compra_id:
+        if egreso_editar is None or egreso_editar.es_automatico:
             messages.error(
                 request,
-                AVISO_EGRESO_AUTOMATICO if egreso_editar else 'Ese egreso ya no está en esta semana.',
+                _aviso_automatico(egreso_editar) if egreso_editar else 'Ese egreso ya no está en esta semana.',
             )
             return redirect(f'{_url_hoja(lunes, tipo, sede, forma_pago)}#egresos')
 
@@ -601,8 +609,8 @@ def seguimiento_pago_egreso_eliminar(request, pk):
     _hoy, _lunes, sede, tipo, forma_pago = _filtros_seguimiento(request)
     egreso = get_object_or_404(Egreso, pk=pk)
     url = f'{_url_hoja(egreso.fecha, tipo, sede, forma_pago)}#egresos'
-    if egreso.ingreso_compra_id:
-        messages.error(request, AVISO_EGRESO_AUTOMATICO)
+    if egreso.es_automatico:
+        messages.error(request, _aviso_automatico(egreso))
         return redirect(url)
     concepto, monto = egreso.concepto, egreso.monto
     egreso.delete()

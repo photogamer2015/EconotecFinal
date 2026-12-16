@@ -4,7 +4,8 @@ equipo operativo, de las dos vías (ver repuestos_equipo.py):
 
 - Caja: egresos «Repuestos» para el equipo registrados en Seguimiento de pago
   (ya restan en caja y Egresos; aquí solo se muestran).
-- Técnico: el otro repuesto que declaró al finalizar el equipo (no sale de caja).
+- Técnico: el otro repuesto que declaró al finalizar el equipo (genera solo su
+  egreso en caja, que no se cuenta aquí como repuesto de caja).
 
 Solo lo ve el administrador. No sale en el PDF del cliente: es un control de
 cuánto deja cada equipo una vez restado lo gastado en repuestos.
@@ -132,7 +133,11 @@ def _detalle_texto(caja, salida):
     """«Caja: Cabezal ($55,00) · Técnico: Rodillo ($10,00)», para el PDF."""
     partes = [f'Caja: {e.concepto} ({_dinero(e.monto)})' for e in caja]
     if costo_tecnico(salida) > 0:
-        partes.append(f'Técnico: {salida.detalle_repuestos or "Repuesto"} ({_dinero(salida.costo_repuestos)})')
+        forma = salida.get_forma_pago_repuestos_display()
+        partes.append(
+            f'Técnico: {salida.detalle_repuestos or "Repuesto"} ({_dinero(salida.costo_repuestos)}'
+            f'{", " + forma.lower() if forma else ""})'
+        )
     return ' · '.join(partes)
 
 
@@ -148,6 +153,7 @@ def _fila(salida, caja):
         'equipo': _equipo_texto(ingreso),
         'tecnico': _nombre(salida.tecnico_reparo),
         'detalle': salida.detalle_repuestos if repuestos_tecnico > 0 else '',
+        'forma_pago_tecnico': salida.get_forma_pago_repuestos_display() if repuestos_tecnico > 0 else '',
         'detalle_texto': _detalle_texto(caja, salida),
         'caja': caja,
         'repuestos_caja': repuestos_caja,
