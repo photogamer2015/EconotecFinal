@@ -789,10 +789,20 @@
                 <legend class="form-label">{{ form.forma_pago_repuestos.label }}</legend>
                 <div class="repuestos-opciones">
                     {% for opcion in form.forma_pago_repuestos %}
-                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
+                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% elif opcion.data.value == 'payphone' %}💳{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
                     {% endfor %}
                 </div>
                 {{ form.forma_pago_repuestos.errors }}
+                <div class="repuestos-banco" data-repuestos-banco hidden>
+                    <label class="form-label" for="{{ form.banco_repuestos.id_for_label }}">🏦 {{ form.banco_repuestos.label }} *</label>
+                    {{ form.banco_repuestos }}
+                    {{ form.banco_repuestos.errors }}
+                    <div data-repuestos-banco-otro hidden>
+                        <label class="form-label" for="{{ form.banco_otro_repuestos.id_for_label }}">{{ form.banco_otro_repuestos.label }} *</label>
+                        {{ form.banco_otro_repuestos }}
+                        {{ form.banco_otro_repuestos.errors }}
+                    </div>
+                </div>
                 <small>Solo si usaste otro repuesto. La asesora de caja verá cómo se pagó.</small>
             </fieldset>
             <div class="repuestos-total" id="repuestos-total" aria-live="polite">Total de repuestos de este equipo: <b>{{ form.total_repuestos_caja|dinero_signo }}</b></div>
@@ -809,10 +819,20 @@
                 <legend class="form-label">{{ form.forma_pago_repuestos.label }} *</legend>
                 <div class="repuestos-opciones">
                     {% for opcion in form.forma_pago_repuestos %}
-                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
+                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% elif opcion.data.value == 'payphone' %}💳{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
                     {% endfor %}
                 </div>
                 {{ form.forma_pago_repuestos.errors }}
+                <div class="repuestos-banco" data-repuestos-banco hidden>
+                    <label class="form-label" for="{{ form.banco_repuestos.id_for_label }}">🏦 {{ form.banco_repuestos.label }} *</label>
+                    {{ form.banco_repuestos }}
+                    {{ form.banco_repuestos.errors }}
+                    <div data-repuestos-banco-otro hidden>
+                        <label class="form-label" for="{{ form.banco_otro_repuestos.id_for_label }}">{{ form.banco_otro_repuestos.label }} *</label>
+                        {{ form.banco_otro_repuestos }}
+                        {{ form.banco_otro_repuestos.errors }}
+                    </div>
+                </div>
                 <small>La asesora de caja verá cómo se pagó el repuesto.</small>
             </fieldset>
             {% endif %}
@@ -822,6 +842,8 @@
     <style>
         .repuestos-seccion { border: 1px solid rgba(249, 118, 24, 0.35); border-radius: 10px; padding: 14px; }
         .repuestos-pregunta { border: 0; margin: 0; padding: 0; min-width: 0; }
+        .repuestos-banco { margin-top: 10px; display: grid; gap: 6px; max-width: 420px; }
+        .repuestos-banco[hidden], .repuestos-banco [hidden] { display: none; }
         .repuestos-opciones { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
         .repuestos-opcion {
             display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
@@ -852,6 +874,8 @@
             const valor = document.getElementById('{{ form.costo_repuestos.id_for_label }}');
             const nombre = document.getElementById('{{ form.detalle_repuestos.id_for_label }}');
             const formaPago = document.querySelectorAll('input[name="{{ form.forma_pago_repuestos.html_name }}"]');
+            const banco = document.getElementById('{{ form.banco_repuestos.id_for_label }}');
+            const bancoOtro = document.getElementById('{{ form.banco_otro_repuestos.id_for_label }}');
             const caja = bloque.querySelector('.repuestos-caja');
             const avisoNo = document.getElementById('repuestos-aviso-no');
             const total = document.getElementById('repuestos-total');
@@ -869,6 +893,16 @@
                 valor.required = obligatorio;
                 nombre.required = obligatorio;
                 formaPago.forEach(function (r) { r.disabled = !usaRepuestos; r.required = obligatorio; });
+                // Con transferencia se pide el banco (y su nombre si es «Otro banco»).
+                const forma = document.querySelector('input[name="{{ form.forma_pago_repuestos.html_name }}"]:checked');
+                const conBanco = usaRepuestos && !!forma && forma.value === 'transferencia';
+                const conOtro = conBanco && banco.value === 'otro';
+                document.querySelectorAll('[data-repuestos-banco]').forEach(function (b) { b.hidden = !conBanco; });
+                document.querySelectorAll('[data-repuestos-banco-otro]').forEach(function (b) { b.hidden = !conOtro; });
+                banco.disabled = !conBanco;
+                banco.required = conBanco;
+                bancoOtro.disabled = !conOtro;
+                bancoOtro.required = conOtro;
                 if (total) {
                     const suma = Number(caja.dataset.total || 0) + (Number(valor.value) > 0 ? Number(valor.value) : 0);
                     total.querySelector('b').textContent = dinero(suma);
@@ -883,6 +917,8 @@
             });
             nombre.addEventListener('input', actualizar);
             valor.addEventListener('input', actualizar);
+            formaPago.forEach(function (r) { r.addEventListener('change', actualizar); });
+            banco.addEventListener('change', actualizar);
             actualizar();
         })();
     </script>

@@ -112,7 +112,7 @@ class RepuestosEquipoTests(TestCase):
         ingreso = self.crear_ingreso()
         respuesta = self.finalizar(
             ingreso, uso_repuestos='si', detalle_repuestos='  Cabezal Epson L3150 ', costo_repuestos='55.00',
-            forma_pago_repuestos='transferencia',
+            forma_pago_repuestos='transferencia', banco_repuestos='guayaquil',
         )
         salida = SalidaEquipo.objects.get(ingreso=ingreso)
         self.assertRedirects(respuesta, reverse('econotec:salida_listo_aviso', kwargs={'pk': salida.pk}),
@@ -122,12 +122,35 @@ class RepuestosEquipoTests(TestCase):
         self.assertEqual(salida.forma_pago_repuestos, 'transferencia')
         egreso = Egreso.objects.get()
         self.assertEqual(egreso.salida_repuesto, salida)
-        self.assertEqual((egreso.monto, egreso.metodo), (Decimal('55.00'), 'transferencia'))
+        self.assertEqual((egreso.monto, egreso.metodo, egreso.banco), (Decimal('55.00'), 'transferencia', 'guayaquil'))
+        self.assertEqual(egreso.forma_pago_texto, 'Transferencia · Banco Guayaquil')
+
+    def test_transferencia_exige_el_banco(self):
+        ingreso = self.crear_ingreso()
+        datos = dict(uso_repuestos='si', detalle_repuestos='Cabezal', costo_repuestos='55',
+                     forma_pago_repuestos='transferencia')
+        respuesta = self.finalizar(ingreso, **datos)
+        self.assertContains(respuesta, 'Elige de qué banco fue la transferencia del repuesto.')
+        respuesta = self.finalizar(ingreso, banco_repuestos='otro', **datos)
+        self.assertContains(respuesta, 'Escribe el nombre del banco.')
+        self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
+
+        self.finalizar(ingreso, banco_repuestos='otro', banco_otro_repuestos=' Banco de Loja ', **datos)
+        salida = SalidaEquipo.objects.get(ingreso=ingreso)
+        self.assertEqual(salida.forma_pago_repuestos_texto, 'Transferencia · Banco de Loja')
+        self.assertEqual(Egreso.objects.get().forma_pago_texto, 'Transferencia · Banco de Loja')
+
+    def test_efectivo_no_guarda_banco(self):
+        ingreso = self.crear_ingreso()
+        self.finalizar(ingreso, uso_repuestos='si', detalle_repuestos='Cabezal', costo_repuestos='55',
+                       forma_pago_repuestos='efectivo', banco_repuestos='pichincha')
+        salida = SalidaEquipo.objects.get(ingreso=ingreso)
+        self.assertEqual((salida.banco_repuestos, Egreso.objects.get().banco), ('', ''))
 
     def test_si_exige_la_forma_de_pago(self):
         ingreso = self.crear_ingreso()
         respuesta = self.finalizar(ingreso, uso_repuestos='si', detalle_repuestos='Cabezal', costo_repuestos='55')
-        self.assertContains(respuesta, 'Indica si el repuesto se pagó en efectivo o por transferencia.')
+        self.assertContains(respuesta, 'Indica si el repuesto se pagó en efectivo, por transferencia o con Payphone.')
         self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
 
     def test_no_guarda_cero_aunque_venga_un_valor(self):
