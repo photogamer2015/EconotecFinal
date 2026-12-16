@@ -33,6 +33,21 @@ NEGATIVOS = [
     ('no_reparable', '❌ No se pudo reparar'),
     ('cliente_no_acepta', '🚫 Cliente no quiso reparar'),
 ]
+BANCO_REPUESTO = ('banco_repuestos', 'banco_otro_repuestos')
+PAGO_REPUESTO = ('forma_pago_repuestos',) + BANCO_REPUESTO
+
+
+def _forma_pago_repuesto(datos):
+    """«Efectivo», «Transferencia · Banco Pichincha» o «Payphone»."""
+    clave = datos.get('forma_pago_repuestos', '')
+    forma = dict(SalidaEquipo.FORMAS_PAGO_REPUESTOS).get(clave, clave)
+    if clave != 'transferencia':
+        return forma
+    banco = datos.get('banco_repuestos', '')
+    nombre = datos.get('banco_otro_repuestos', '') if banco == 'otro' else dict(IngresoEquipo.BANCOS).get(banco, banco)
+    return f'{forma} · {nombre}' if nombre else forma
+
+
 def es_revision(resultado):
     """Revisión se elige con su subcategoría: «revision:equipo_prueba», …"""
     return (resultado or '').split(':')[0] == 'revision'
@@ -163,11 +178,18 @@ class FlujoFinalizar(Flujo):
             self.datos.pop('otro_repuesto', None)
             self.datos.pop('costo_repuestos', None)
             self.datos.pop('detalle_repuestos', None)
-            self.datos.pop('forma_pago_repuestos', None)
+            for c in PAGO_REPUESTO:
+                self.datos.pop(c, None)
         if clave == 'otro_repuesto' and valor == 'no':
             self.datos.pop('costo_repuestos', None)
             self.datos.pop('detalle_repuestos', None)
-            self.datos.pop('forma_pago_repuestos', None)
+            for c in PAGO_REPUESTO:
+                self.datos.pop(c, None)
+        if clave == 'forma_pago_repuestos' and valor != 'transferencia':
+            for c in BANCO_REPUESTO:
+                self.datos.pop(c, None)
+        if clave == 'banco_repuestos' and valor != 'otro':
+            self.datos.pop('banco_otro_repuestos', None)
         if clave == 'aplica_adicional' and valor == 'no':
             for c in ('valor_adicional', 'motivo_adicional', 'pago_ahora'):
                 self.datos.pop(c, None)
@@ -240,7 +262,13 @@ class FlujoFinalizar(Flujo):
                                    'quede operativo.'), tipo='dinero'))
                 p.append(Pregunta('forma_pago_repuestos', 'Pago del repuesto',
                                   '¿Cómo se pagó el repuesto? (la asesora de caja lo verá)', tipo='opcion',
-                                  opciones=[('efectivo', 'Efectivo'), ('transferencia', 'Transferencia')]))
+                                  opciones=SalidaEquipo.FORMAS_PAGO_REPUESTOS))
+                if d.get('forma_pago_repuestos') == 'transferencia':
+                    p.append(Pregunta('banco_repuestos', 'Banco del repuesto',
+                                      '¿De qué banco fue la transferencia del repuesto?', tipo='opcion',
+                                      opciones=IngresoEquipo.BANCOS))
+                    if d.get('banco_repuestos') == 'otro':
+                        p.append(Pregunta('banco_otro_repuestos', 'Nombre del banco', 'Escribe el nombre del banco.'))
         if resultado and self.necesita_asesora():
             p.append(Pregunta(
                 'asesora', 'Asesora a notificar',
@@ -295,6 +323,8 @@ class FlujoFinalizar(Flujo):
             'costo_repuestos': d.get('costo_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
             'detalle_repuestos': d.get('detalle_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
             'forma_pago_repuestos': d.get('forma_pago_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
+            'banco_repuestos': d.get('banco_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
+            'banco_otro_repuestos': d.get('banco_otro_repuestos', '') if d.get('uso_repuestos') == 'si' else '',
         }
         if pago and _decimal(pago) > 0:
             campos.update(post_pago('final', d))
@@ -369,6 +399,7 @@ class FlujoFinalizar(Flujo):
             'asesora_notificacion': 'asesora', 'fecha_salida': 'fecha_salida', 'observaciones': 'observaciones',
             'uso_repuestos': 'uso_repuestos', 'costo_repuestos': 'costo_repuestos',
             'detalle_repuestos': 'detalle_repuestos', 'forma_pago_repuestos': 'forma_pago_repuestos',
+            'banco_repuestos': 'banco_repuestos', 'banco_otro_repuestos': 'banco_otro_repuestos',
             '__all__': '__all__',
         }
         errores = {}
@@ -416,7 +447,8 @@ class FlujoFinalizar(Flujo):
             if d.get('detalle_repuestos'):
                 lineas.append(f'• {"Otro repuesto" if caja else "Repuestos usados"}: {d.get("detalle_repuestos", "")} — '
                               f'{tx.dinero_legible(d.get("costo_repuestos"))}'
-                              + (f' · pagado en {d["forma_pago_repuestos"]}' if d.get('forma_pago_repuestos') else '')
+                              + (f' · pagado en {_forma_pago_repuesto(d)}'
+                                 if d.get('forma_pago_repuestos') else '')
                               + ' (solo lo ve el administrador)')
         elif d.get('uso_repuestos') == 'no':
             lineas.append('• Repuestos usados: No')

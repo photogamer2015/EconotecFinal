@@ -82,7 +82,7 @@ def repuesto_tecnico(salida):
         'costo': costo,
         'tecnico': _nombre(salida.tecnico_reparo),
         'fecha': salida.fecha_salida,
-        'forma_pago': salida.get_forma_pago_repuestos_display(),
+        'forma_pago': salida.forma_pago_repuestos_texto,
     }
 
 
@@ -120,7 +120,7 @@ def repuestos_semana(lunes, domingo):
             'repuesto': salida.detalle_repuestos or 'Repuesto',
             'valor': salida.costo_repuestos,
             'quien': _nombre(salida.tecnico_reparo),
-            'forma_pago': salida.get_forma_pago_repuestos_display(),
+            'forma_pago': salida.forma_pago_repuestos_texto,
         })
 
     # Equipos con repuestos de caja y del técnico (en cualquier fecha).
@@ -165,6 +165,7 @@ def sincronizar_egreso_tecnico(salida):
         Egreso.objects.filter(salida_repuesto=salida).delete()
         return None
     ingreso = salida.ingreso
+    forma = salida.forma_pago_repuestos or 'efectivo'
     egreso, _creado = Egreso.objects.update_or_create(
         salida_repuesto=salida,
         defaults={
@@ -173,7 +174,11 @@ def sincronizar_egreso_tecnico(salida):
             'categoria': categoria_repuestos(),
             'concepto': (salida.detalle_repuestos or 'Repuesto')[:200],
             'monto': salida.costo_repuestos,
-            'metodo': salida.forma_pago_repuestos or 'efectivo',
+            # Payphone se registra como tarjeta · Payphone, igual que en caja.
+            'metodo': 'tarjeta' if forma == 'payphone' else forma,
+            'tarjeta_app': 'payphone' if forma == 'payphone' else '',
+            'banco': salida.banco_repuestos if forma == 'transferencia' else '',
+            'banco_otro': salida.banco_otro_repuestos if forma == 'transferencia' else '',
             'ingreso_repuesto': ingreso,
             'registrado_por': salida.tecnico_reparo,
             'notas': 'Egreso generado automáticamente: repuesto que declaró el técnico al finalizar el equipo.',

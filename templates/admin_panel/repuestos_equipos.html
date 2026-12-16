@@ -238,7 +238,7 @@
     <div class="rep-origen-tarjeta tecnico">
         <div class="lbl">🔧 Declarado por los técnicos</div>
         <div class="val">{{ totales.tecnico|dinero_signo }}</div>
-        <div class="sub">{{ totales.tecnico_cantidad }} repuesto{{ totales.tecnico_cantidad|pluralize }} al finalizar · 💵 Efectivo {{ totales.tecnico_efectivo|dinero_signo }} · 🏦 Transferencia {{ totales.tecnico_transferencia|dinero_signo }}</div>
+        <div class="sub">{{ totales.tecnico_cantidad }} repuesto{{ totales.tecnico_cantidad|pluralize }} al finalizar · 💵 Efectivo {{ totales.tecnico_efectivo|dinero_signo }} · 🏦 Transferencia {{ totales.tecnico_transferencia|dinero_signo }}{% if totales.tecnico_payphone %} · 💳 Payphone {{ totales.tecnico_payphone|dinero_signo }}{% endif %}</div>
         <a href="#rep-tecnicos">Ver lo de los técnicos ↓</a>
     </div>
 </div>
@@ -286,7 +286,7 @@
                     </td>
                     <td data-label="Técnico (al finalizar)">
                         {% if f.repuestos_tecnico %}
-                        <span class="rep-origen">{{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b>{% if f.forma_pago_tecnico %}<span class="rep-muted">{% if f.salida.forma_pago_repuestos == 'efectivo' %}💵{% else %}🏦{% endif %} {{ f.forma_pago_tecnico }}{% if f.egreso_tecnico and f.egreso_tecnico.monto == f.repuestos_tecnico %} · ✅ en caja{% endif %}</span>{% endif %}</span>
+                        <span class="rep-origen">{{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b>{% if f.forma_pago_tecnico %}<span class="rep-muted">{% if f.salida.forma_pago_repuestos == 'efectivo' %}💵{% elif f.salida.forma_pago_repuestos == 'payphone' %}💳{% else %}🏦{% endif %} {{ f.forma_pago_tecnico }}{% if f.egreso_tecnico and f.egreso_tecnico.monto == f.repuestos_tecnico %} · ✅ en caja{% endif %}</span>{% endif %}</span>
                         {% else %}<span class="vacio-celda">{% if f.salida.uso_repuestos == 'no' %}Marcó «No»{% else %}—{% endif %}</span>{% endif %}
                     </td>
                     <td data-label="Valor del equipo" class="num">{{ f.valor|dinero_signo }}</td>

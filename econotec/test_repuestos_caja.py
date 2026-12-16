@@ -147,7 +147,7 @@ class RepuestosCajaTests(TestCase):
         self.assertFalse(SalidaEquipo.objects.filter(ingreso=self.ingreso).exists())
 
         respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos=' Rodillo ', costo_repuestos='12.00',
-                                   forma_pago_repuestos='transferencia')
+                                   forma_pago_repuestos='transferencia', banco_repuestos='pichincha')
 
         self.assertEqual(respuesta.status_code, 302)
         salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
@@ -216,13 +216,13 @@ class RepuestosCajaTests(TestCase):
         respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
         self.assertContains(respuesta, 'Repuestos para equipos de la semana')
         self.assertContains(respuesta, 'Rodillo')
-        self.assertContains(respuesta, 'Pagó en efectivo · Al finalizar · ya está en los egresos')
+        self.assertContains(respuesta, 'Pagó en Efectivo · Al finalizar · ya está en los egresos')
         self.assertContains(respuesta, 'revisa que no sea el mismo repuesto')
 
     # ── El repuesto del técnico pasa solo a caja ────────────────────
     def test_repuesto_del_tecnico_genera_su_egreso_en_caja(self):
         self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
-                       forma_pago_repuestos='transferencia')
+                       forma_pago_repuestos='transferencia', banco_repuestos='pichincha')
         salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
 
         egreso = Egreso.objects.get(salida_repuesto=salida)
@@ -247,7 +247,38 @@ class RepuestosCajaTests(TestCase):
         self.client.force_login(self.asesora)
         respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
         self.assertContains(respuesta, 'Del técnico')
+        self.assertContains(respuesta, 'Transferencia · Banco Pichincha')
         self.assertNotContains(respuesta, f'editar={egreso.pk}#egresos')
+
+    def test_repuesto_pagado_con_payphone_pasa_a_caja_como_tarjeta(self):
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                                   forma_pago_repuestos='payphone')
+        self.assertEqual(respuesta.status_code, 302)
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual(salida.get_forma_pago_repuestos_display(), 'Payphone')
+
+        egreso = Egreso.objects.get(salida_repuesto=salida)
+        self.assertEqual((egreso.metodo, egreso.tarjeta_app, egreso.forma_pago_texto),
+                         ('tarjeta', 'payphone', 'Tarjeta · Payphone'))
+        # No toca el efectivo de la caja.
+        self.assertEqual(saldo_semana(self.hoy)['total_egresos'], Decimal('12.00'))
+
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(reverse('econotec:admin_repuestos_equipos'), {'periodo': 'mes'})
+        self.assertEqual(respuesta.context['totales']['tecnico_payphone'], Decimal('12.00'))
+        self.assertEqual(respuesta.context['cuadre']['advertencias'], 0)
+        self.assertContains(respuesta, '💳 Payphone')
+
+        # Si luego cambia a efectivo, el egreso deja de ser de tarjeta.
+        salida.forma_pago_repuestos = 'efectivo'
+        salida.save()
+        egreso.refresh_from_db()
+        self.assertEqual((egreso.metodo, egreso.tarjeta_app), ('efectivo', ''))
+
+    def test_formulario_ofrece_payphone(self):
+        self.client.force_login(self.tecnico)
+        respuesta = self.client.get(self.url_finalizar())
+        self.assertContains(respuesta, 'value="payphone"')
 
     def test_egreso_del_tecnico_sigue_a_la_finalizacion(self):
         self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
@@ -363,7 +394,7 @@ class RepuestosCajaTests(TestCase):
     def test_admin_separa_caja_y_tecnico_por_persona(self):
         self.egreso_caja('Cabezal Epson', '55.00')
         self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
-                       forma_pago_repuestos='transferencia')
+                       forma_pago_repuestos='transferencia', banco_repuestos='pichincha')
         respuesta = self.ver_admin()
         asesora, = respuesta.context['por_asesora']
         self.assertEqual((asesora['nombre'], asesora['total'], len(asesora['items'])),

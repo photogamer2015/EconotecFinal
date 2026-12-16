@@ -2407,12 +2407,37 @@ class SalidaEquipo(RetencionFactura):
         verbose_name='Repuestos usados',
         help_text='Nombre del repuesto o repuestos (ej.: Cabezal Epson L3150).',
     )
+    # Payphone pasa a caja como egreso con tarjeta · Payphone.
+    FORMAS_PAGO_REPUESTOS = [
+        ('efectivo', 'Efectivo'),
+        ('transferencia', 'Transferencia'),
+        ('payphone', 'Payphone'),
+    ]
     forma_pago_repuestos = models.CharField(
         max_length=15, blank=True, default='',
-        choices=[('efectivo', 'Efectivo'), ('transferencia', 'Transferencia')],
+        choices=FORMAS_PAGO_REPUESTOS,
         verbose_name='Forma de pago del repuesto',
         help_text='Cómo pagó el técnico el repuesto que declaró (la asesora de caja lo ve).',
     )
+    banco_repuestos = models.CharField(
+        max_length=20, blank=True, default='', choices=IngresoEquipo.BANCOS,
+        verbose_name='Banco de la transferencia del repuesto',
+    )
+    banco_otro_repuestos = models.CharField(
+        max_length=100, blank=True, default='',
+        verbose_name='Banco (otro) del repuesto',
+        help_text='Completar solo si elegiste "Otro banco".',
+    )
+
+    @property
+    def forma_pago_repuestos_texto(self):
+        """«Efectivo», «Transferencia · Banco Pichincha» o «Payphone»."""
+        forma = self.get_forma_pago_repuestos_display()
+        if self.forma_pago_repuestos != 'transferencia':
+            return forma
+        banco = (self.banco_otro_repuestos if self.banco_repuestos == 'otro'
+                 else self.get_banco_repuestos_display())
+        return f'{forma} · {banco}' if banco else forma
 
     # ── Conformidad del cliente ──────────────────────────
     cliente_recibe_conforme = models.CharField(

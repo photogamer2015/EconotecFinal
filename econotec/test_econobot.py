@@ -281,10 +281,13 @@ class EconoBotTests(TestCase):
         datos = self.chat('12.50')
         self.assertIn('Cómo se pagó el repuesto', datos['reply'])
         datos = self.chat('Transferencia')
+        self.assertIn('De qué banco fue la transferencia del repuesto', datos['reply'])
+        datos = self.chat('Banco Pichincha')
         self.assertIn('asesora', datos['reply'])
         datos = self.chat('Kimberly')
         self.assertIn('Valor acordado (se registrará primero): $30,00', datos['reply'])
-        self.assertIn('Repuestos usados: Pantalla 15.6 — $12,50 · pagado en transferencia', datos['reply'])
+        self.assertIn('Repuestos usados: Pantalla 15.6 — $12,50 · pagado en Transferencia · Banco Pichincha',
+                      datos['reply'])
         self.chat('sí')
         ingreso.refresh_from_db()
         self.assertEqual(ingreso.valor_acordado, Decimal('30.00'))
@@ -293,7 +296,7 @@ class EconoBotTests(TestCase):
             (salida.uso_repuestos, salida.detalle_repuestos, salida.costo_repuestos),
             ('si', 'Pantalla 15.6', Decimal('12.50')),
         )
-        self.assertEqual(salida.forma_pago_repuestos, 'transferencia')
+        self.assertEqual((salida.forma_pago_repuestos, salida.banco_repuestos), ('transferencia', 'pichincha'))
         self.assertEqual(ingreso.reporte_tecnico, 'Cambio de pantalla')
         self.assertTrue(SalidaEquipo.objects.filter(ingreso=ingreso, estado_reparacion='pendiente_retiro').exists())
 

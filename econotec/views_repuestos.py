@@ -169,7 +169,7 @@ def _fila(salida, caja):
         'equipo': _equipo_texto(ingreso),
         'tecnico': _nombre(salida.tecnico_reparo),
         'detalle': salida.detalle_repuestos if repuestos_tecnico > 0 else '',
-        'forma_pago_tecnico': salida.get_forma_pago_repuestos_display() if repuestos_tecnico > 0 else '',
+        'forma_pago_tecnico': salida.forma_pago_repuestos_texto if repuestos_tecnico > 0 else '',
         'caja': caja,
         'repuestos_caja': repuestos_caja,
         'repuestos_tecnico': repuestos_tecnico,
@@ -205,6 +205,9 @@ def _totales(filas):
         ),
         'tecnico_transferencia': sum(
             (f['repuestos_tecnico'] for f in tecnico if f['salida'].forma_pago_repuestos == 'transferencia'), CERO,
+        ),
+        'tecnico_payphone': sum(
+            (f['repuestos_tecnico'] for f in tecnico if f['salida'].forma_pago_repuestos == 'payphone'), CERO,
         ),
         'equipos_con_aviso': sum(1 for f in filas if f['avisos']),
     }
