@@ -80,6 +80,41 @@
     .rep-final { display: flex; justify-content: flex-end; margin-top: 18px; }
     .rep-final .btn { font-size: 15px; padding: 12px 20px; }
 
+    /* Caja y técnico por separado */
+    .rep-origen-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
+    .rep-origen-tarjeta {
+        padding: 16px 18px; border-radius: var(--radius-lg, 14px); background: var(--card-bg);
+        border: 1px solid var(--border-color); border-left: 5px solid var(--danger); box-shadow: var(--shadow-soft);
+    }
+    .rep-origen-tarjeta.tecnico { border-left-color: #f97618; }
+    .rep-origen-tarjeta .lbl { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
+    .rep-origen-tarjeta .val { font-size: 24px; font-weight: 800; margin-top: 4px; }
+    .rep-origen-tarjeta .sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+    .rep-origen-tarjeta a { font-size: 12.5px; font-weight: 700; color: var(--primary); text-decoration: none; }
+
+    /* Cuadre */
+    .rep-cuadre-estado {
+        display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 14px 18px;
+        border-radius: var(--radius-lg, 14px); font-weight: 700; font-size: 14px;
+        background: var(--tint-green-bg); color: var(--tint-green-fg); border: 1px solid color-mix(in srgb, var(--tint-green-fg) 25%, transparent);
+    }
+    .rep-cuadre-estado.aviso { background: var(--tint-orange-bg); color: var(--tint-orange-fg); border-color: color-mix(in srgb, var(--tint-orange-fg) 30%, transparent); }
+    .rep-cuadre-estado .ico { font-size: 22px; }
+    .rep-cuadre-estado a { color: inherit; font-weight: 800; margin-left: auto; }
+    .rep-cuadre-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .rep-cuadre-cifras > div { padding: 12px 14px; border-radius: 12px; background: var(--surface-muted, var(--hover-bg)); }
+    .rep-cuadre-cifras span { display: block; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .3px; color: var(--text-muted); }
+    .rep-cuadre-cifras b { display: block; font-size: 20px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .rep-cuadre-cifras small { color: var(--text-muted); font-size: 12px; }
+    .rep-cuadre-cifras .ok b { color: var(--success); }
+    .rep-cuadre-cifras .mal b { color: var(--danger); }
+    .rep-tabla tr.con-aviso td { background: color-mix(in srgb, var(--tint-orange-bg) 60%, transparent); }
+    .rep-avisos { display: grid; gap: 3px; margin-top: 6px; }
+    .rep-aviso { font-size: 12px; font-weight: 700; color: var(--tint-orange-fg); }
+    .rep-ok { font-size: 12px; font-weight: 700; color: var(--success); }
+    .rep-grupo td { background: var(--surface-muted, var(--hover-bg)); font-weight: 800; }
+    .rep-tabla .vacio-celda { color: var(--text-muted); }
+
     @media (max-width: 768px) {
         .rep-tabla thead { display: none; }
         .rep-tabla.lista tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
@@ -180,9 +215,37 @@
     </div>
 </div>
 
+{% if cuadre.advertencias %}
+<div class="rep-cuadre-estado aviso" role="alert">
+    <span class="ico" aria-hidden="true">⚠️</span>
+    <span>No todo cuadra: {{ cuadre.advertencias }} advertencia{{ cuadre.advertencias|pluralize }}{% if cuadre.diferencia %} · diferencia con Egresos de caja {% if cuadre.diferencia < 0 %}-{{ cuadre.diferencia|cut:"-"|dinero_signo }}{% else %}{{ cuadre.diferencia|dinero_signo }}{% endif %}{% endif %}.</span>
+    <a href="#rep-cuadre">Ver qué no cuadra ↓</a>
+</div>
+{% else %}
+<div class="rep-cuadre-estado">
+    <span class="ico" aria-hidden="true">✅</span>
+    <span>Todo cuadra: lo de caja y lo de los técnicos coincide con los Egresos de caja de {{ texto_periodo }} ({{ cuadre.egresos_total|dinero_signo }}).</span>
+</div>
+{% endif %}
+
+<div class="rep-origen-tarjetas">
+    <div class="rep-origen-tarjeta">
+        <div class="lbl">🧾 Registrado por caja (asesora)</div>
+        <div class="val">{{ totales.caja|dinero_signo }}</div>
+        <div class="sub">{{ totales.caja_cantidad }} repuesto{{ totales.caja_cantidad|pluralize }} en {{ totales.caja_equipos }} equipo{{ totales.caja_equipos|pluralize }} · Egresos «Repuestos» de Seguimiento de pago</div>
+        <a href="#rep-caja">Ver lo de caja ↓</a>
+    </div>
+    <div class="rep-origen-tarjeta tecnico">
+        <div class="lbl">🔧 Declarado por los técnicos</div>
+        <div class="val">{{ totales.tecnico|dinero_signo }}</div>
+        <div class="sub">{{ totales.tecnico_cantidad }} repuesto{{ totales.tecnico_cantidad|pluralize }} al finalizar · 💵 Efectivo {{ totales.tecnico_efectivo|dinero_signo }} · 🏦 Transferencia {{ totales.tecnico_transferencia|dinero_signo }}</div>
+        <a href="#rep-tecnicos">Ver lo de los técnicos ↓</a>
+    </div>
+</div>
+
 <section class="rep-bloque" aria-labelledby="rep-lista-titulo">
     <h3 id="rep-lista-titulo">Equipos · {{ texto_periodo }}</h3>
-    <p>Por fecha de finalización del equipo. Cada fila tiene su PDF interno.</p>
+    <p>Por fecha de finalización del equipo. Lo de caja y lo del técnico van en columnas separadas; las filas en naranja tienen algo que revisar. Cada fila tiene su PDF interno.</p>
     <div class="rep-tabla-wrap">
         <table class="rep-tabla lista">
             <thead>
@@ -191,7 +254,8 @@
                     <th>Equipo</th>
                     <th>Cliente</th>
                     <th>Técnico</th>
-                    <th>Repuestos (caja / técnico)</th>
+                    <th>🧾 Caja (asesora)</th>
+                    <th>🔧 Técnico (al finalizar)</th>
                     <th class="num">Valor del equipo</th>
                     <th class="num">Repuestos</th>
                     <th class="num">Resultado</th>
@@ -200,26 +264,30 @@
             </thead>
             <tbody>
                 {% for f in filas %}
-                <tr>
+                <tr{% if f.avisos %} class="con-aviso"{% endif %}>
                     <td data-label="Fecha">{{ f.salida.fecha_salida|date:"d/m/Y" }}</td>
                     <td data-label="Equipo">
                         <span>
                             <a class="rep-codigo" href="{% url 'econotec:ingreso_detalle' f.ingreso.pk %}">{{ f.ingreso.codigo_equipo }}</a>
                             <span class="rep-muted">{{ f.equipo|default:"—" }}</span>
+                            {% if f.avisos %}<span class="rep-avisos">{% for a in f.avisos %}<span class="rep-aviso">⚠️ {{ a }}</span>{% endfor %}</span>{% endif %}
                         </span>
                     </td>
                     <td data-label="Cliente">{{ f.ingreso.cliente.nombres }}</td>
                     <td data-label="Técnico">{{ f.tecnico }}</td>
-                    <td data-label="Repuestos">
+                    <td data-label="Caja (asesora)">
+                        {% if f.caja %}
                         <span class="rep-origenes">
                             {% for e in f.caja %}
-                            <span class="rep-origen"><span class="rep-tag caja">Caja</span> {{ e.concepto }} <b>{{ e.monto|dinero_signo }}</b></span>
+                            <span class="rep-origen">{{ e.concepto }} <b>{{ e.monto|dinero_signo }}</b><span class="rep-muted">{{ e.fecha|date:"d/m" }} · {% if e.asesora %}{{ e.asesora.get_full_name|default:e.asesora.username }}{% elif e.registrado_por %}{{ e.registrado_por.get_full_name|default:e.registrado_por.username }}{% else %}—{% endif %} · {{ e.forma_pago_texto }}</span></span>
                             {% endfor %}
-                            {% if f.repuestos_tecnico %}
-                            <span class="rep-origen"><span class="rep-tag tecnico">Técnico</span> {{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b>{% if f.forma_pago_tecnico %} <span class="rep-muted">{% if f.salida.forma_pago_repuestos == 'efectivo' %}💵{% else %}🏦{% endif %} {{ f.forma_pago_tecnico }}</span>{% endif %}</span>
-                            {% endif %}
-                            {% if f.tecnico_dijo_no %}<span class="rep-muted">⚠️ El técnico marcó «No» al finalizar</span>{% endif %}
                         </span>
+                        {% else %}<span class="vacio-celda">—</span>{% endif %}
+                    </td>
+                    <td data-label="Técnico (al finalizar)">
+                        {% if f.repuestos_tecnico %}
+                        <span class="rep-origen">{{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b>{% if f.forma_pago_tecnico %}<span class="rep-muted">{% if f.salida.forma_pago_repuestos == 'efectivo' %}💵{% else %}🏦{% endif %} {{ f.forma_pago_tecnico }}{% if f.egreso_tecnico and f.egreso_tecnico.monto == f.repuestos_tecnico %} · ✅ en caja{% endif %}</span>{% endif %}</span>
+                        {% else %}<span class="vacio-celda">{% if f.salida.uso_repuestos == 'no' %}Marcó «No»{% else %}—{% endif %}</span>{% endif %}
                     </td>
                     <td data-label="Valor del equipo" class="num">{{ f.valor|dinero_signo }}</td>
                     <td data-label="Repuestos" class="num gasto">-{{ f.repuestos|dinero_signo }}</td>
@@ -227,13 +295,15 @@
                     <td data-label="PDF"><a class="rep-pdf" href="{% url 'econotec:admin_repuestos_equipos_pdf' %}?salida={{ f.salida.pk }}" target="_blank" rel="noopener">📄 PDF</a></td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="9" class="rep-vacio">No hay equipos con repuestos en {{ texto_periodo }}.</td></tr>
+                <tr><td colspan="10" class="rep-vacio">No hay equipos con repuestos en {{ texto_periodo }}.</td></tr>
                 {% endfor %}
             </tbody>
             {% if filas %}
             <tfoot>
                 <tr>
-                    <td colspan="5" data-label="Total">{{ totales.cantidad }} equipo{{ totales.cantidad|pluralize }}</td>
+                    <td colspan="4" data-label="Total">{{ totales.cantidad }} equipo{{ totales.cantidad|pluralize }}</td>
+                    <td data-label="Caja (asesora)">{{ totales.caja|dinero_signo }}</td>
+                    <td data-label="Técnico (al finalizar)">{{ totales.tecnico|dinero_signo }}</td>
                     <td class="num" data-label="Valor del equipo">{{ totales.valor|dinero_signo }}</td>
                     <td class="num gasto" data-label="Repuestos">-{{ totales.repuestos|dinero_signo }}</td>
                     <td class="num {% if totales.resultado < 0 %}neg{% else %}pos{% endif %}" data-label="Resultado">{% if totales.resultado < 0 %}-{{ totales.resultado|cut:"-"|dinero_signo }}{% else %}{{ totales.resultado|dinero_signo }}{% endif %}</td>
@@ -243,6 +313,115 @@
             {% endif %}
         </table>
     </div>
+</section>
+
+<section class="rep-bloque" id="rep-cuadre" aria-labelledby="rep-cuadre-titulo">
+    <h3 id="rep-cuadre-titulo">🧮 Cuadre con Egresos de caja · {{ texto_periodo }}</h3>
+    <p>Este reporte cuenta por fecha de finalización del equipo; caja, por fecha del egreso. Aquí se comparan los dos y se explica cada diferencia.</p>
+    <div class="rep-cuadre-cifras">
+        <div>
+            <span>Egresos «Repuestos» de equipos en caja</span>
+            <b>{{ cuadre.egresos_total|dinero_signo }}</b>
+            <small>{{ cuadre.egresos_cantidad }} egreso{{ cuadre.egresos_cantidad|pluralize }} · asesora {{ cuadre.egresos_asesora|dinero_signo }} · técnicos {{ cuadre.egresos_tecnico|dinero_signo }}</small>
+        </div>
+        <div>
+            <span>En este reporte</span>
+            <b>{{ cuadre.reporte_total|dinero_signo }}</b>
+            <small>Caja {{ totales.caja|dinero_signo }} + técnicos {{ totales.tecnico|dinero_signo }}</small>
+        </div>
+        <div class="{% if cuadre.diferencia %}mal{% else %}ok{% endif %}">
+            <span>Diferencia</span>
+            <b>{% if cuadre.diferencia < 0 %}-{{ cuadre.diferencia|cut:"-"|dinero_signo }}{% else %}{{ cuadre.diferencia|dinero_signo }}{% endif %}</b>
+            <small>{% if cuadre.diferencia %}Se explica abajo, fila por fila{% else %}✅ Cuadra{% endif %}</small>
+        </div>
+    </div>
+    {% if cuadre.diferencias %}
+    <div class="rep-tabla-wrap">
+        <table class="rep-tabla lista" aria-label="Diferencias con Egresos de caja">
+            <thead>
+                <tr><th>Fecha</th><th>Equipo</th><th>Repuesto</th><th>Origen</th><th>Motivo</th><th class="num">Efecto</th></tr>
+            </thead>
+            <tbody>
+                {% for d in cuadre.diferencias %}
+                <tr class="con-aviso">
+                    <td data-label="Fecha">{{ d.fecha|date:"d/m/Y" }}</td>
+                    <td data-label="Equipo"><a class="rep-codigo" href="{% url 'econotec:ingreso_detalle' d.ingreso.pk %}">{{ d.ingreso.codigo_equipo }}</a><span class="rep-muted">{{ d.ingreso.cliente.nombres }}</span></td>
+                    <td data-label="Repuesto">{{ d.repuesto }}</td>
+                    <td data-label="Origen">{% if d.origen == 'caja' %}<span class="rep-tag caja">Caja</span>{% else %}<span class="rep-tag tecnico">Técnico</span>{% endif %}</td>
+                    <td data-label="Motivo"><span class="rep-aviso">⚠️ {{ d.motivo }}</span></td>
+                    <td data-label="Efecto" class="num">{% if d.efecto < 0 %}-{{ d.efecto|cut:"-"|dinero_signo }}{% else %}+{{ d.efecto|dinero_signo }}{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr><td colspan="5" data-label="Total">Suma de las diferencias</td><td class="num" data-label="Efecto">{% if cuadre.diferencia < 0 %}-{{ cuadre.diferencia|cut:"-"|dinero_signo }}{% else %}{{ cuadre.diferencia|dinero_signo }}{% endif %}</td></tr>
+            </tfoot>
+        </table>
+    </div>
+    {% endif %}
+    {% if totales.equipos_con_aviso %}
+    <p class="rep-aviso" style="margin-top:12px">⚠️ {{ totales.equipos_con_aviso }} equipo{{ totales.equipos_con_aviso|pluralize }} con algo que revisar en la tabla de arriba (filas en naranja).</p>
+    {% endif %}
+    {% if not cuadre.advertencias %}<p class="rep-ok">✅ Sin diferencias ni advertencias.</p>{% endif %}
+</section>
+
+<section class="rep-bloque" id="rep-caja" aria-labelledby="rep-caja-titulo">
+    <h3 id="rep-caja-titulo">🧾 Registrado por caja · {{ totales.caja|dinero_signo }}</h3>
+    <p>Egresos «Repuestos» para equipos que registró la asesora en Seguimiento de pago, por asesora.</p>
+    {% if por_asesora %}
+    <div class="rep-tabla-wrap">
+        <table class="rep-tabla lista">
+            <thead><tr><th>Fecha</th><th>Equipo</th><th>Repuesto</th><th>Forma de pago</th><th class="num">Monto</th></tr></thead>
+            <tbody>
+                {% for g in por_asesora %}
+                <tr class="rep-grupo"><td colspan="4" data-label="Asesora">{{ g.nombre }} · {{ g.items|length }} repuesto{{ g.items|length|pluralize }}</td><td class="num" data-label="Subtotal">{{ g.total|dinero_signo }}</td></tr>
+                {% for i in g.items %}
+                <tr>
+                    <td data-label="Fecha">{{ i.egreso.fecha|date:"d/m/Y" }}</td>
+                    <td data-label="Equipo"><a class="rep-codigo" href="{% url 'econotec:ingreso_detalle' i.fila.ingreso.pk %}">{{ i.fila.ingreso.codigo_equipo }}</a><span class="rep-muted">{{ i.fila.ingreso.cliente.nombres }}</span></td>
+                    <td data-label="Repuesto">{{ i.egreso.concepto }}</td>
+                    <td data-label="Forma de pago">{{ i.egreso.forma_pago_texto }}</td>
+                    <td data-label="Monto" class="num gasto">{{ i.egreso.monto|dinero_signo }}</td>
+                </tr>
+                {% endfor %}
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td colspan="4" data-label="Total">Total caja</td><td class="num gasto" data-label="Monto">{{ totales.caja|dinero_signo }}</td></tr></tfoot>
+        </table>
+    </div>
+    {% else %}
+    <p class="rep-vacio">Caja no registró repuestos para estos equipos.</p>
+    {% endif %}
+</section>
+
+<section class="rep-bloque" id="rep-tecnicos" aria-labelledby="rep-tecnicos-titulo">
+    <h3 id="rep-tecnicos-titulo">🔧 Declarado por los técnicos · {{ totales.tecnico|dinero_signo }}</h3>
+    <p>Repuestos que cada técnico declaró al finalizar. Cada uno genera solo su egreso en caja; aquí se ve si está.</p>
+    {% if por_tecnico %}
+    <div class="rep-tabla-wrap">
+        <table class="rep-tabla lista">
+            <thead><tr><th>Fecha</th><th>Equipo</th><th>Repuesto</th><th>Forma de pago</th><th>En caja</th><th class="num">Monto</th></tr></thead>
+            <tbody>
+                {% for g in por_tecnico %}
+                <tr class="rep-grupo"><td colspan="5" data-label="Técnico">{{ g.nombre }} · {{ g.items|length }} repuesto{{ g.items|length|pluralize }}</td><td class="num" data-label="Subtotal">{{ g.total|dinero_signo }}</td></tr>
+                {% for f in g.items %}
+                <tr>
+                    <td data-label="Fecha">{{ f.salida.fecha_salida|date:"d/m/Y" }}</td>
+                    <td data-label="Equipo"><a class="rep-codigo" href="{% url 'econotec:ingreso_detalle' f.ingreso.pk %}">{{ f.ingreso.codigo_equipo }}</a><span class="rep-muted">{{ f.ingreso.cliente.nombres }}</span></td>
+                    <td data-label="Repuesto">{{ f.detalle|default:"Repuesto" }}</td>
+                    <td data-label="Forma de pago">{{ f.forma_pago_tecnico|default:"—" }}</td>
+                    <td data-label="En caja">{% if f.egreso_tecnico and f.egreso_tecnico.monto == f.repuestos_tecnico %}<span class="rep-ok">✅ Sí</span>{% elif f.egreso_tecnico %}<span class="rep-aviso">⚠️ {{ f.egreso_tecnico.monto|dinero_signo }}</span>{% else %}<span class="rep-aviso">⚠️ No</span>{% endif %}</td>
+                    <td data-label="Monto" class="num gasto">{{ f.repuestos_tecnico|dinero_signo }}</td>
+                </tr>
+                {% endfor %}
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><td colspan="5" data-label="Total">Total técnicos</td><td class="num gasto" data-label="Monto">{{ totales.tecnico|dinero_signo }}</td></tr></tfoot>
+        </table>
+    </div>
+    {% else %}
+    <p class="rep-vacio">Los técnicos no declararon repuestos en estos equipos.</p>
+    {% endif %}
 </section>
 
 <section class="rep-bloque" aria-labelledby="rep-meses-titulo">
@@ -255,6 +434,8 @@
                     <th>Mes</th>
                     <th class="num">Equipos</th>
                     <th class="num">Valor de los equipos</th>
+                    <th class="num">Caja</th>
+                    <th class="num">Técnicos</th>
                     <th class="num">Repuestos</th>
                     <th class="num">Resultado</th>
                 </tr>
@@ -265,6 +446,8 @@
                     <td>{% if m.cantidad %}<a href="?periodo=mes&mes={{ m.month }}&ano={{ year_resumen }}{% if filtros.sede %}&sede={{ filtros.sede }}{% endif %}{% if filtros.tecnico %}&tecnico={{ filtros.tecnico }}{% endif %}">{{ m.nombre }}</a>{% else %}{{ m.nombre }}{% endif %}</td>
                     <td class="num">{{ m.cantidad }}</td>
                     <td class="num">{{ m.valor|dinero_signo }}</td>
+                    <td class="num">{{ m.caja|dinero_signo }}</td>
+                    <td class="num">{{ m.tecnico|dinero_signo }}</td>
                     <td class="num{% if m.repuestos %} gasto{% endif %}">{% if m.repuestos %}-{% endif %}{{ m.repuestos|dinero_signo }}</td>
                     <td class="num {% if m.resultado < 0 %}neg{% elif m.cantidad %}pos{% endif %}">{% if m.resultado < 0 %}-{{ m.resultado|cut:"-"|dinero_signo }}{% else %}{{ m.resultado|dinero_signo }}{% endif %}</td>
                 </tr>
@@ -275,6 +458,8 @@
                     <td>Total {{ year_resumen }}</td>
                     <td class="num">{{ total_ano.cantidad }}</td>
                     <td class="num">{{ total_ano.valor|dinero_signo }}</td>
+                    <td class="num">{{ total_ano.caja|dinero_signo }}</td>
+                    <td class="num">{{ total_ano.tecnico|dinero_signo }}</td>
                     <td class="num gasto">-{{ total_ano.repuestos|dinero_signo }}</td>
                     <td class="num {% if total_ano.resultado < 0 %}neg{% else %}pos{% endif %}">{% if total_ano.resultado < 0 %}-{{ total_ano.resultado|cut:"-"|dinero_signo }}{% else %}{{ total_ano.resultado|dinero_signo }}{% endif %}</td>
                 </tr>

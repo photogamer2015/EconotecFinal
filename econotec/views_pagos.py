@@ -31,6 +31,7 @@ from .permisos import (
 )
 from .seguimiento_pago import (
     EQUIPO, FORMAS_PAGO, PRODUCTO, TOTAL, TIPOS, cobros_del_periodo, cobros_detallados, egresos_y_neto,
+    neto_por_metodo, pagos_por_metodo, total_por_dia,
     etiqueta_semana, fecha_larga, fin_semana, hoja_semana, totales_por_metodo,
     inicio_semana, pestanas_semanas, saldo_semana, texto_cantidades, titulo_semana,
     totales_por_semana,
@@ -457,6 +458,22 @@ def _aviso_automatico(egreso):
     return AVISO_EGRESO_REPUESTO_TECNICO if egreso.salida_repuesto_id else AVISO_EGRESO_AUTOMATICO
 
 
+def _hoy_tarjetas(totales, pagos):
+    """Ventanas de la franja «Hoy»: título, valor y los pagos de cada tarjeta."""
+    tarjetas = [
+        ('total', 'Ingresos de hoy', '☀️'),
+        ('efectivo', 'Efectivo de hoy', '💵'),
+        ('transferencia', 'Transferencias de hoy', '🏦'),
+        ('tarjeta', 'Tarjeta / Payphone de hoy', '💳'),
+    ]
+    if totales.get('otros'):
+        tarjetas.append(('otros', 'Otros métodos de hoy', ''))
+    return [
+        {'clave': clave, 'titulo': titulo, 'icono': icono, 'valor': totales[clave], 'lista': pagos[clave]}
+        for clave, titulo, icono in tarjetas
+    ]
+
+
 @seguimiento_pago_requerido
 def seguimiento_pago(request):
     """
@@ -538,6 +555,7 @@ def seguimiento_pago(request):
     neto = egresos_y_neto(lunes, hoja['total'], sede, forma_pago) if tipo == TOTAL else None
     if neto:
         neto['neto_texto'] = _dinero(neto['neto'])
+        neto['por_metodo'] = neto_por_metodo(hoja['metodos'], neto)
     if form_egreso is None and egreso_editar is not None:
         form_egreso = EgresoSeguimientoForm(instance=egreso_editar, semana=lunes)
     if form_egreso is None:
@@ -554,13 +572,21 @@ def seguimiento_pago(request):
     # Franja «Hoy»: lo cobrado hoy por forma de pago, con la oficina y la vista
     # elegidas (no depende de la semana abierta ni del filtro de forma de pago).
     # Vuelve a cero cada día.
-    hoy_metodos = totales_por_metodo(cobros_detallados(hoy, hoy, sede, tipo))
+    cobros_hoy = cobros_detallados(hoy, hoy, sede, tipo)
+    hoy_metodos = totales_por_metodo(cobros_hoy)
 
     return render(request, 'pagos/seguimiento.html', {
         **hoja,
         'hoy': hoy,
         'hoy_texto': fecha_larga(hoy),
         'hoy_metodos': hoy_metodos,
+        # Al hacer clic en cada tarjeta se ve de dónde sale su valor.
+        'hoy_tarjetas': _hoy_tarjetas(hoy_metodos, pagos_por_metodo(cobros_hoy)),
+        'por_dia': total_por_dia(hoja['filas']),
+        'filas_con_saldo': sorted(
+            (fila for fila in hoja['filas'] if fila['saldo_estado'] == 'debe'),
+            key=lambda fila: (-fila['saldo'], fila['codigo']),
+        ),
         'tipo': tipo,
         'tipo_nombre': tipos[tipo],
         'tipos': TIPOS,
