@@ -1,6 +1,8 @@
 """Señales del sistema.
 
 - Al crearse un aviso de campanita, se envía también como notificación push.
+- Al guardar una finalización, el repuesto que declaró el técnico genera (o
+  actualiza o quita) su egreso en caja, venga de la web o de EconoBot.
 - Cuando un equipo pasa de diagnóstico («Ingresado») a «En reparación», se
   avisa al cliente por correo, venga el cambio de donde venga.
 """
@@ -19,6 +21,7 @@ from .models import (
     NotificacionInventarioAdmin,
     NotificacionRevisionAdmin,
     NotificacionTecnico,
+    SalidaEquipo,
 )
 
 
@@ -102,3 +105,11 @@ def _correo_en_reparacion(sender, instance, created, raw=False, **kwargs):
     from .emails import enviar_correo_reparacion_seguro
 
     transaction.on_commit(lambda pk=instance.pk: enviar_correo_reparacion_seguro(pk))
+
+
+@receiver(post_save, sender=SalidaEquipo)
+def _egreso_repuesto_tecnico(sender, instance, raw=False, **kwargs):
+    if raw:
+        return
+    from .repuestos_equipo import sincronizar_egreso_tecnico
+    sincronizar_egreso_tecnico(instance)

@@ -4,7 +4,9 @@ Repuestos de cada equipo, de las dos vías que hay para registrarlos:
 - Caja: la asesora (o el admin) registra en Seguimiento de pago un egreso de la
   categoría «Repuestos» para un equipo (sede + número). Sale de la caja.
 - Técnico: al finalizar el equipo declara un repuesto que no está en la lista
-  de caja (nombre y valor). No sale de la caja.
+  de caja (nombre, valor y forma de pago). Genera solo su egreso «Repuestos»
+  (Egreso.salida_repuesto) para que reste en caja; ese egreso no cuenta como
+  repuesto de caja, para no sumarlo dos veces.
 
 El técnico ve lo de caja al finalizar y la asesora ve lo del técnico al
 registrar el egreso, para que el mismo repuesto no se registre dos veces. El
@@ -12,7 +14,7 @@ gasto en repuestos de un equipo es la suma de las dos vías.
 """
 from decimal import Decimal
 
-from .models import Egreso, SalidaEquipo
+from .models import SEDES_EQUIPOS, CategoriaEgreso, Egreso, SalidaEquipo
 
 CERO = Decimal('0.00')
 
@@ -24,9 +26,15 @@ def _nombre(user):
 
 
 def egresos_repuestos():
-    """Egresos de caja de la categoría «Repuestos» que van a un equipo."""
+    """Egresos de caja de la categoría «Repuestos» que van a un equipo.
+
+    Sin los que se generan solos desde lo que declaró el técnico: esos ya
+    cuentan como repuesto del técnico."""
     return (
-        Egreso.objects.filter(categoria__nombre__iexact='repuestos', ingreso_repuesto__isnull=False)
+        Egreso.objects.filter(
+            categoria__nombre__iexact='repuestos', ingreso_repuesto__isnull=False,
+            salida_repuesto__isnull=True,
+        )
         .select_related('categoria', 'asesora', 'registrado_por')
         .order_by('fecha', 'creado', 'pk')
     )
@@ -137,3 +145,38 @@ def repuestos_semana(lunes, domingo):
         'total': total_caja + total_tecnico,
         'revisar': any(f['revisar'] for f in filas),
     }
+
+
+def categoria_repuestos():
+    categoria = CategoriaEgreso.objects.filter(nombre__iexact='repuestos').first()
+    if categoria is None:
+        categoria = CategoriaEgreso.objects.create(nombre='Repuestos', icono='🔧', color='#f0ad4e', orden=1)
+    return categoria
+
+
+def sincronizar_egreso_tecnico(salida):
+    """Crea, actualiza o quita el egreso del repuesto que declaró el técnico.
+
+    Con repuesto (Sí y valor > 0) resta en caja de la oficina del equipo, con
+    la fecha de finalización y la forma de pago que indicó el técnico. Si deja
+    de haber repuesto, se quita el egreso.
+    """
+    if costo_tecnico(salida) <= 0:
+        Egreso.objects.filter(salida_repuesto=salida).delete()
+        return None
+    ingreso = salida.ingreso
+    egreso, _creado = Egreso.objects.update_or_create(
+        salida_repuesto=salida,
+        defaults={
+            'fecha': salida.fecha_salida,
+            'sede': ingreso.sede if ingreso.sede in SEDES_EQUIPOS else 'general',
+            'categoria': categoria_repuestos(),
+            'concepto': (salida.detalle_repuestos or 'Repuesto')[:200],
+            'monto': salida.costo_repuestos,
+            'metodo': salida.forma_pago_repuestos or 'efectivo',
+            'ingreso_repuesto': ingreso,
+            'registrado_por': salida.tecnico_reparo,
+            'notas': 'Egreso generado automáticamente: repuesto que declaró el técnico al finalizar el equipo.',
+        },
+    )
+    return egreso

@@ -18,8 +18,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .models import CategoriaEgreso, Cliente, Egreso, IngresoEquipo, SalidaEquipo
-from .repuestos_equipo import repuestos_semana
-from .seguimiento_pago import fin_semana, inicio_semana
+from .repuestos_equipo import repuestos_caja, repuestos_semana
+from .seguimiento_pago import fin_semana, inicio_semana, saldo_semana
 from .views_repuestos import repuestos_mes
 
 
@@ -216,8 +216,88 @@ class RepuestosCajaTests(TestCase):
         respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
         self.assertContains(respuesta, 'Repuestos para equipos de la semana')
         self.assertContains(respuesta, 'Rodillo')
-        self.assertContains(respuesta, 'Pagó en efectivo · Al finalizar · no sale de caja')
+        self.assertContains(respuesta, 'Pagó en efectivo · Al finalizar · ya está en los egresos')
         self.assertContains(respuesta, 'revisa que no sea el mismo repuesto')
+
+    # ── El repuesto del técnico pasa solo a caja ────────────────────
+    def test_repuesto_del_tecnico_genera_su_egreso_en_caja(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='transferencia')
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+
+        egreso = Egreso.objects.get(salida_repuesto=salida)
+        self.assertEqual(
+            (egreso.fecha, egreso.sede, egreso.categoria, egreso.concepto, egreso.monto, egreso.metodo,
+             egreso.ingreso_repuesto, egreso.registrado_por),
+            (self.hoy, 'guayaquil', self.repuestos, 'Rodillo', Decimal('12.00'), 'transferencia',
+             self.ingreso, self.tecnico),
+        )
+        self.assertTrue(egreso.es_automatico)
+        # Resta del saldo de la semana…
+        caja = saldo_semana(self.hoy)
+        self.assertEqual(caja['egresos'], [egreso])
+        self.assertEqual(caja['total_egresos'], Decimal('12.00'))
+        # …pero no cuenta como repuesto de caja (no se suma dos veces).
+        self.assertEqual(repuestos_caja(self.ingreso), [])
+        lunes = inicio_semana(self.hoy)
+        datos = repuestos_semana(lunes, fin_semana(lunes))
+        self.assertEqual((datos['total_caja'], datos['total_tecnico'], datos['revisar']),
+                         (Decimal('0.00'), Decimal('12.00'), False))
+
+        self.client.force_login(self.asesora)
+        respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
+        self.assertContains(respuesta, 'Del técnico')
+        self.assertNotContains(respuesta, f'editar={egreso.pk}#egresos')
+
+    def test_egreso_del_tecnico_sigue_a_la_finalizacion(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+
+        salida.costo_repuestos = Decimal('15.00')
+        salida.detalle_repuestos = 'Rodillo y engranaje'
+        salida.save()
+        egreso = Egreso.objects.get(salida_repuesto=salida)
+        self.assertEqual((egreso.concepto, egreso.monto), ('Rodillo y engranaje', Decimal('15.00')))
+        self.assertEqual(Egreso.objects.count(), 1)
+
+        salida.uso_repuestos = 'no'
+        salida.costo_repuestos = Decimal('0.00')
+        salida.save()
+        self.assertFalse(Egreso.objects.exists())
+
+    def test_caja_no_edita_ni_borra_el_egreso_del_tecnico(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        egreso = Egreso.objects.get()
+        self.client.force_login(self.asesora)
+
+        respuesta = self.client.get(reverse('econotec:seguimiento_pago'),
+                                    {'semana': self.hoy.isoformat(), 'editar': egreso.pk}, follow=True)
+        self.assertContains(respuesta, 'se cambia o se quita desde la finalización del equipo')
+        respuesta = self.client.post(
+            reverse('econotec:seguimiento_pago_egreso_eliminar', kwargs={'pk': egreso.pk}), follow=True,
+        )
+        self.assertContains(respuesta, 'se cambia o se quita desde la finalización del equipo')
+        self.assertTrue(Egreso.objects.filter(pk=egreso.pk).exists())
+
+    def test_migracion_pasa_a_caja_los_repuestos_ya_declarados(self):
+        import importlib
+
+        from django.apps import apps
+
+        migracion = importlib.import_module('econotec.migrations.0105_egresos_repuestos_tecnico_anteriores')
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        Egreso.objects.all().delete()  # como antes del cambio
+
+        migracion.crear(apps, None)
+        migracion.crear(apps, None)  # no duplica
+
+        egreso = Egreso.objects.get()
+        self.assertEqual((egreso.salida_repuesto_id, egreso.monto, egreso.fecha, egreso.sede),
+                         (salida.pk, Decimal('12.00'), self.hoy, 'guayaquil'))
 
     # ── El admin ve las dos vías ────────────────────────────────────
     def test_admin_suma_caja_y_tecnico(self):
@@ -235,7 +315,8 @@ class RepuestosCajaTests(TestCase):
         self.assertEqual((fila['repuestos_caja'], fila['repuestos_tecnico'], fila['repuestos']),
                          (Decimal('55.00'), Decimal('12.00'), Decimal('67.00')))
         self.assertEqual(fila['resultado'], Decimal('18.00'))
-        self.assertEqual(fila['detalle_texto'], 'Caja: Cabezal Epson ($55,00) · Técnico: Rodillo ($12,00)')
+        self.assertEqual(fila['detalle_texto'], 'Caja: Cabezal Epson ($55,00) · Técnico: Rodillo ($12,00, efectivo)')
+        self.assertContains(respuesta, '💵 Efectivo')
         self.assertContains(respuesta, 'Caja $55,00 · Técnico $12,00')
         self.assertEqual(repuestos_mes(self.hoy.year, self.hoy.month),
                          {'total': Decimal('67.00'), 'cantidad': 1})

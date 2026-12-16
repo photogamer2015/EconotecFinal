@@ -3,7 +3,8 @@
 - Finalizar / Editar finalización piden, obligatorio, si se usaron repuestos;
   con «Sí» hay que poner el valor total gastado.
 - Solo el administrador ve esos valores: página con filtros, resultado por mes
-  y un PDF interno. No tocan Egresos, caja ni el PDF del cliente.
+  y un PDF interno. No salen en el PDF del cliente; el repuesto del técnico
+  genera solo su egreso en caja (ver test_repuestos_caja).
 """
 from datetime import date, timedelta
 from decimal import Decimal
@@ -107,7 +108,7 @@ class RepuestosEquipoTests(TestCase):
             self.assertContains(respuesta, 'Escribe el nombre del repuesto que usaste.')
         self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
 
-    def test_si_guarda_el_valor_y_no_crea_egreso(self):
+    def test_si_guarda_el_valor_y_crea_su_egreso_en_caja(self):
         ingreso = self.crear_ingreso()
         respuesta = self.finalizar(
             ingreso, uso_repuestos='si', detalle_repuestos='  Cabezal Epson L3150 ', costo_repuestos='55.00',
@@ -119,7 +120,9 @@ class RepuestosEquipoTests(TestCase):
         self.assertEqual((salida.uso_repuestos, salida.costo_repuestos), ('si', Decimal('55.00')))
         self.assertEqual(salida.detalle_repuestos, 'Cabezal Epson L3150')
         self.assertEqual(salida.forma_pago_repuestos, 'transferencia')
-        self.assertFalse(Egreso.objects.exists())
+        egreso = Egreso.objects.get()
+        self.assertEqual(egreso.salida_repuesto, salida)
+        self.assertEqual((egreso.monto, egreso.metodo), (Decimal('55.00'), 'transferencia'))
 
     def test_si_exige_la_forma_de_pago(self):
         ingreso = self.crear_ingreso()
