@@ -1,0 +1,9 @@
+{# Un equipo de la lista de un día en «Equipos en oficina esta semana». Recibe: ing. #}
+<a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=ing.pk %}">
+  <span class="ad-cod">{{ ing.codigo_equipo }}</span>
+  <span class="ad-info">
+    <span class="ad-cli">{{ ing.cliente.nombres }}</span>
+    <span class="ad-det">{{ ing.tipo_equipo_display }} {{ ing.marca }}{% if ing.modelo_serie %} {{ ing.modelo_serie }}{% endif %}</span>
+  </span>
+  <span class="ad-estado">{{ ing.get_sede_display }}</span>
+</a>
