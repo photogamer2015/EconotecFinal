@@ -232,3 +232,92 @@ class VentasProductoDiaTests(ActividadEquiposDiaTests):
                 # Va debajo del saludo y de «Equipos trabajados hoy y ayer».
                 self.assertLess(contenido.index('saludo-tiempo'), contenido.index('actividad-dia-btn'))
                 self.assertLess(contenido.index('actividad-dia-btn'), contenido.index('ventas-dia-btn'))
+
+
+class EquiposEnOficinaSemanaTests(ActividadEquiposDiaTests):
+    """Contador «Equipos en oficina esta semana» del inicio."""
+
+    def crear_semana(self):
+        self.lunes = self.hoy - timedelta(days=self.hoy.weekday())
+        self.semana_pasada = self.lunes - timedelta(days=1)
+        # Entra esta semana y sigue en la oficina.
+        self.entro = self.crear_ingreso(fecha_ingreso=self.lunes)
+        # A domicilio: no entra a la oficina.
+        self.crear_ingreso(fecha_ingreso=self.hoy, a_domicilio='si')
+        # De la semana pasada, sigue en la oficina.
+        self.crear_ingreso(fecha_ingreso=self.semana_pasada)
+        # De la semana pasada, salió hoy de la oficina.
+        salio = self.crear_ingreso(fecha_ingreso=self.semana_pasada)
+        self.crear_salida(
+            salio, fecha_salida=self.semana_pasada, fecha_retiro_real=self.hoy,
+            estado_reparacion='retirado',
+        )
+        # Salió la semana pasada: no cuenta esta semana.
+        antes = self.crear_ingreso(fecha_ingreso=self.semana_pasada - timedelta(days=3))
+        self.crear_salida(
+            antes, fecha_salida=self.semana_pasada, fecha_retiro_real=self.semana_pasada,
+            estado_reparacion='retirado',
+        )
+        # Finalizado en casa del cliente: no salió de la oficina.
+        en_casa = self.crear_ingreso(fecha_ingreso=self.semana_pasada, a_domicilio='si')
+        self.crear_salida(
+            en_casa, fecha_retiro_real=self.hoy, estado_reparacion='retirado',
+            finalizado_a_domicilio=True,
+        )
+        # Quito: entra esta semana y sigue en la oficina.
+        self.crear_ingreso(fecha_ingreso=self.hoy, sede='quito')
+
+    def test_cuenta_entraron_salieron_y_en_oficina_por_sede(self):
+        from .views import movimiento_semana_oficina
+
+        self.crear_semana()
+        gye = movimiento_semana_oficina(self.hoy, ('guayaquil',))
+        self.assertEqual((gye['entraron'], gye['salieron'], gye['en_oficina']), (1, 1, 2))
+        self.assertEqual(gye['lunes'], self.lunes)
+        self.assertEqual(len(gye['dias']), 7)
+        self.assertEqual(gye['dias'][0]['entraron'], 1)
+        self.assertEqual(gye['dias'][self.hoy.weekday()]['salieron'], 1)
+        self.assertTrue(gye['dias'][self.hoy.weekday()]['es_hoy'])
+
+        uio = movimiento_semana_oficina(self.hoy, ('quito',))
+        self.assertEqual((uio['entraron'], uio['salieron'], uio['en_oficina']), (1, 0, 1))
+
+        # «En oficina» es el mismo número de la pestaña «Equipos en oficina».
+        lista = self.client.get(
+            reverse('econotec:ingreso_lista'), {'sede': 'guayaquil', 'alcance': 'oficina'},
+        )
+        self.assertEqual(lista.context['total'], gye['en_oficina'])
+
+    def test_se_reinicia_cada_lunes(self):
+        from .views import movimiento_semana_oficina
+
+        self.crear_semana()
+        proxima = movimiento_semana_oficina(self.lunes + timedelta(days=7), ('guayaquil',))
+        self.assertEqual((proxima['entraron'], proxima['salieron']), (0, 0))
+        self.assertEqual(proxima['en_oficina'], 2)
+
+    def test_admin_ve_ambas_sedes_y_los_demas_solo_la_suya(self):
+        self.crear_semana()
+        inicio = self.client.get(reverse('econotec:bienvenida'))
+        self.assertContains(inicio, 'Equipos en oficina esta semana')
+        self.assertContains(inicio, 'id="semana-oficina-cuerpo" hidden')
+        self.assertContains(inicio, 'Guayaquil y Quito')
+        self.assertContains(inicio, 'Entraron <b>2</b>')
+        self.assertContains(inicio, 'En oficina <b>3</b>')
+        self.assertContains(inicio, '<strong>Quito:</strong> entraron 1 · salieron 0 · en oficina 1', html=True)
+        contenido = inicio.content.decode()
+        # Va debajo de «Ventas de producto hoy y ayer».
+        self.assertLess(contenido.index('ventas-dia-btn'), contenido.index('semana-oficina-btn'))
+
+        asesora = AlertasInicioTodosLosRolesTests.crear_usuario(self, 'asesora', 'Asesores')
+        self.client.force_login(asesora)
+        sesion = self.client.session
+        sesion['sede_actual'] = 'quito'
+        sesion.save()
+        inicio = self.client.get(reverse('econotec:bienvenida'))
+        self.assertEqual(inicio.status_code, 200)
+        self.assertContains(inicio, 'Entraron <b>1</b>')
+        self.assertContains(inicio, 'Salieron <b>0</b>')
+        self.assertContains(inicio, 'En oficina <b>1</b>')
+        self.assertNotContains(inicio, 'Guayaquil y Quito')
+        self.assertNotContains(inicio, '<strong>Quito:</strong>')
