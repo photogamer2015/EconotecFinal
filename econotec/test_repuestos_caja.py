@@ -437,3 +437,113 @@ class RepuestosCajaTests(TestCase):
         self.assertEqual(cuadre['diferencia'], Decimal('-12.00'))
         self.assertEqual(sum(d['efecto'] for d in cuadre['diferencias']), cuadre['diferencia'])
         self.assertContains(respuesta, '⚠️ No')
+
+    # ── Solo el admin corrige monto y forma de pago del repuesto del técnico ──
+    def editar_tecnico(self, usuario, egreso, **datos):
+        self.client.force_login(usuario)
+        return self.client.post(
+            reverse('econotec:seguimiento_pago_egreso_tecnico', kwargs={'pk': egreso.pk}),
+            datos, follow=True,
+        )
+
+    def test_admin_edita_monto_y_forma_de_pago_del_repuesto_del_tecnico(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        egreso = Egreso.objects.get()
+        antes = saldo_semana(self.hoy)
+
+        respuesta = self.editar_tecnico(
+            self.admin, egreso, costo_repuestos='20.50',
+            forma_pago_repuestos='transferencia', banco_repuestos='pichincha',
+        )
+
+        self.assertContains(respuesta, 'Repuesto del técnico actualizado')
+        # Se guarda en la finalización…
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual(
+            (salida.costo_repuestos, salida.forma_pago_repuestos, salida.banco_repuestos,
+             salida.detalle_repuestos, salida.uso_repuestos),
+            (Decimal('20.50'), 'transferencia', 'pichincha', 'Rodillo', 'si'),
+        )
+        # …y el mismo egreso se actualiza solo; lo demás no cambia.
+        egreso_nuevo = Egreso.objects.get()
+        self.assertEqual(egreso_nuevo.pk, egreso.pk)
+        self.assertEqual(
+            (egreso_nuevo.monto, egreso_nuevo.forma_pago_texto, egreso_nuevo.concepto, egreso_nuevo.fecha,
+             egreso_nuevo.sede, egreso_nuevo.registrado_por, egreso_nuevo.ingreso_repuesto),
+            (Decimal('20.50'), 'Transferencia · Banco Pichincha', 'Rodillo', egreso.fecha,
+             egreso.sede, self.tecnico, self.ingreso),
+        )
+        # El saldo de la semana se recalcula: Recaudado − Egresos.
+        despues = saldo_semana(self.hoy)
+        self.assertEqual(despues['recaudado'], antes['recaudado'])
+        self.assertEqual(despues['total_egresos'], antes['total_egresos'] + Decimal('8.50'))
+        self.assertEqual(despues['disponible'], antes['disponible'] - Decimal('8.50'))
+        # La sección de repuestos de la semana muestra lo mismo.
+        lunes = inicio_semana(self.hoy)
+        fila, = repuestos_semana(lunes, fin_semana(lunes))['filas']
+        self.assertEqual((fila['valor'], fila['forma_pago']), (Decimal('20.50'), 'Transferencia · Banco Pichincha'))
+
+    def test_admin_ve_editar_en_la_fila_del_tecnico_y_la_asesora_no(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        egreso = Egreso.objects.get()
+        url_editar = reverse('econotec:seguimiento_pago_egreso_tecnico', kwargs={'pk': egreso.pk})
+
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
+        self.assertContains(respuesta, url_editar)
+        self.assertContains(respuesta, 'sp-tecnico-dialogo')
+
+        self.client.force_login(self.asesora)
+        respuesta = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
+        self.assertContains(respuesta, 'Del técnico')
+        self.assertNotContains(respuesta, url_editar)
+        self.assertNotContains(respuesta, 'sp-tecnico-dialogo')
+
+    def test_no_admin_no_puede_editar_el_repuesto_del_tecnico_aunque_envie_el_post(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        egreso = Egreso.objects.get()
+
+        for usuario in (self.asesora, self.tecnico):
+            self.editar_tecnico(usuario, egreso, costo_repuestos='1.00', forma_pago_repuestos='payphone')
+
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual((salida.costo_repuestos, salida.forma_pago_repuestos), (Decimal('12.00'), 'efectivo'))
+        egreso.refresh_from_db()
+        self.assertEqual((egreso.monto, egreso.metodo), (Decimal('12.00'), 'efectivo'))
+
+    def test_admin_edicion_del_tecnico_valida_monto_y_banco(self):
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo')
+        egreso = Egreso.objects.get()
+
+        respuesta = self.editar_tecnico(self.admin, egreso, costo_repuestos='0', forma_pago_repuestos='efectivo')
+        self.assertContains(respuesta, 'El monto debe ser mayor a $0.')
+        respuesta = self.editar_tecnico(self.admin, egreso, costo_repuestos='12', forma_pago_repuestos='transferencia')
+        self.assertContains(respuesta, 'Elige de qué banco fue la transferencia del repuesto.')
+        respuesta = self.editar_tecnico(self.admin, egreso, costo_repuestos='12',
+                                        forma_pago_repuestos='transferencia', banco_repuestos='otro')
+        self.assertContains(respuesta, 'Escribe el nombre del banco.')
+
+        egreso.refresh_from_db()
+        self.assertEqual((egreso.monto, egreso.metodo), (Decimal('12.00'), 'efectivo'))
+
+        # Con «Otro banco» y su nombre sí se guarda; Payphone pasa a tarjeta · Payphone.
+        self.editar_tecnico(self.admin, egreso, costo_repuestos='12', forma_pago_repuestos='transferencia',
+                            banco_repuestos='otro', banco_otro_repuestos='Banco Bolivariano')
+        egreso.refresh_from_db()
+        self.assertEqual(egreso.forma_pago_texto, 'Transferencia · Banco Bolivariano')
+        self.editar_tecnico(self.admin, egreso, costo_repuestos='12', forma_pago_repuestos='payphone',
+                            banco_repuestos='pichincha')
+        egreso.refresh_from_db()
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual((egreso.forma_pago_texto, salida.banco_repuestos), ('Tarjeta · Payphone', ''))
+
+    def test_editar_repuesto_tecnico_no_sirve_para_egresos_de_caja(self):
+        egreso = self.egreso_caja()
+        respuesta = self.editar_tecnico(self.admin, egreso, costo_repuestos='1', forma_pago_repuestos='efectivo')
+        self.assertContains(respuesta, 'Ese egreso no es un repuesto del técnico')
+        egreso.refresh_from_db()
+        self.assertEqual(egreso.monto, Decimal('55.00'))

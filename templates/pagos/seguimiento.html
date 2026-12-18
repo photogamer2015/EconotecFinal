@@ -894,6 +894,16 @@
                     <td class="sp-egreso-acciones">
                         {% if e.ingreso_compra_id %}
                         <span class="sp-egreso-auto" title="Se generó solo desde un Equipo a comprar: se cambia desde su ingreso.">Automático</span>
+                        {% elif e.salida_repuesto_id and form_repuesto_tecnico %}
+                        {# Solo el admin corrige el monto y la forma de pago (se guarda en la finalización). #}
+                        {% with r=e.salida_repuesto %}
+                        <span class="sp-egreso-auto" title="Lo declaró el técnico al finalizar el equipo.">Del técnico</span>
+                        <button type="button" class="btn btn-sm btn-secondary" data-editar-tecnico
+                                data-action="{% url 'econotec:seguimiento_pago_egreso_tecnico' pk=e.pk %}?{{ filtros_qs }}"
+                                data-concepto="{{ e.concepto }}" data-monto="{{ r.costo_repuestos|stringformat:'s' }}"
+                                data-forma="{{ r.forma_pago_repuestos|default:'efectivo' }}" data-banco="{{ r.banco_repuestos }}" data-banco-otro="{{ r.banco_otro_repuestos }}"
+                                aria-label="Editar el monto y la forma de pago del repuesto {{ e.concepto }}">✏️ Editar</button>
+                        {% endwith %}
                         {% elif e.salida_repuesto_id %}
                         <span class="sp-egreso-auto" title="Lo declaró el técnico al finalizar el equipo: se cambia desde la finalización.">Del técnico</span>
                         {% else %}
@@ -1191,6 +1201,85 @@
         </div>
     </form>
 </dialog>
+
+{% if form_repuesto_tecnico %}
+{# Solo admin: monto y forma de pago del repuesto que declaró el técnico. El botón ✏️ Editar de su fila llena los datos. #}
+<dialog class="sp-dialogo" id="sp-tecnico-dialogo" aria-labelledby="sp-tecnico-titulo">
+    <form method="post" action="">
+        {% csrf_token %}
+        <div class="sp-dialogo-cabecera">
+            <div>
+                <h3 id="sp-tecnico-titulo">✏️ Editar repuesto del técnico</h3>
+                <p><strong data-tecnico="concepto"></strong><br>Solo cambia el monto y la forma de pago: se corrige también en la finalización del equipo y el saldo de la semana se recalcula.</p>
+            </div>
+            <button type="button" class="sp-dialogo-cerrar" data-cerrar-tecnico aria-label="Cerrar">✕</button>
+        </div>
+        <div class="sp-egreso-campos">
+            <div>
+                <label for="{{ form_repuesto_tecnico.costo_repuestos.id_for_label }}">{{ form_repuesto_tecnico.costo_repuestos.label }} *</label>
+                {{ form_repuesto_tecnico.costo_repuestos }}
+            </div>
+            <div>
+                <label for="{{ form_repuesto_tecnico.forma_pago_repuestos.id_for_label }}">{{ form_repuesto_tecnico.forma_pago_repuestos.label }} *</label>
+                {{ form_repuesto_tecnico.forma_pago_repuestos }}
+            </div>
+            <div data-tecnico-banco hidden>
+                <label for="{{ form_repuesto_tecnico.banco_repuestos.id_for_label }}">{{ form_repuesto_tecnico.banco_repuestos.label }} *</label>
+                {{ form_repuesto_tecnico.banco_repuestos }}
+            </div>
+            <div data-tecnico-banco-otro hidden>
+                <label for="{{ form_repuesto_tecnico.banco_otro_repuestos.id_for_label }}">{{ form_repuesto_tecnico.banco_otro_repuestos.label }} *</label>
+                {{ form_repuesto_tecnico.banco_otro_repuestos }}
+            </div>
+        </div>
+        <div class="sp-dialogo-pie">
+            <button type="button" class="btn btn-secondary" data-cerrar-tecnico>Cancelar</button>
+            <button type="submit" class="sp-egreso-boton">Guardar cambios</button>
+        </div>
+    </form>
+</dialog>
+<script>
+// Editar repuesto del técnico (solo admin): cada ✏️ Editar llena la ventana con su fila.
+(function () {
+    const dialogo = document.getElementById('sp-tecnico-dialogo');
+    if (!dialogo) return;
+    const form = dialogo.querySelector('form');
+    const campo = nombre => form.querySelector(`[name="${nombre}"]`);
+    const monto = campo('costo_repuestos');
+    const forma = campo('forma_pago_repuestos');
+    const banco = campo('banco_repuestos');
+    const bancoOtro = campo('banco_otro_repuestos');
+    const cajaBanco = dialogo.querySelector('[data-tecnico-banco]');
+    const cajaOtro = dialogo.querySelector('[data-tecnico-banco-otro]');
+    function porForma() {
+        const esTransferencia = forma.value === 'transferencia';
+        cajaBanco.hidden = !esTransferencia;
+        banco.required = esTransferencia;
+        const esOtro = esTransferencia && banco.value === 'otro';
+        cajaOtro.hidden = !esOtro;
+        bancoOtro.required = esOtro;
+    }
+    document.querySelectorAll('[data-editar-tecnico]').forEach(boton => boton.addEventListener('click', () => {
+        const d = boton.dataset;
+        form.action = d.action;
+        dialogo.querySelector('[data-tecnico="concepto"]').textContent = d.concepto;
+        monto.value = d.monto;
+        forma.value = d.forma;
+        banco.value = d.banco || '';
+        bancoOtro.value = d.bancoOtro || '';
+        porForma();
+        form.querySelector('[type="submit"]').disabled = false;
+        if (!dialogo.open) dialogo.showModal();
+        monto.focus();
+    }));
+    forma.addEventListener('change', porForma);
+    banco.addEventListener('change', porForma);
+    dialogo.querySelectorAll('[data-cerrar-tecnico]').forEach(b => b.addEventListener('click', () => dialogo.close()));
+    dialogo.addEventListener('click', e => { if (e.target === dialogo) dialogo.close(); });
+    form.addEventListener('submit', () => { form.querySelector('[type="submit"]').disabled = true; });
+})();
+</script>
+{% endif %}
 
 <div class="sp-aviso">
     {% if es_total %}
