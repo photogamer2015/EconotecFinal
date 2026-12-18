@@ -487,8 +487,25 @@ def filtrar_equipos_fuera_de_oficina(qs):
 DIAS_SEMANA = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
 
 
-def movimiento_semana_oficina(hoy, sedes):
+def lunes_de_semana(hoy, texto):
+    """Lunes de la semana pedida con ?semana=AAAA-MM-DD (cualquier día de ella).
+
+    Sin fecha, o con una que no se entiende, es la semana actual. Nunca pasa de
+    la semana actual: las semanas futuras todavía no tienen movimiento.
+    """
+    actual = hoy - timedelta(days=hoy.weekday())
+    try:
+        dia = date.fromisoformat((texto or '').strip())
+    except ValueError:
+        return actual
+    return min(dia - timedelta(days=dia.weekday()), actual)
+
+
+def movimiento_semana_oficina(hoy, sedes, lunes=None):
     """Contador semanal del inicio: de lunes a domingo, se reinicia cada lunes.
+
+    Sin `lunes` es la semana actual; con él, esa semana (para ver semanas
+    anteriores). «En oficina» siempre es el de hoy.
 
     - Entraron: equipos ingresados en la semana, sin los a domicilio (esos no
       llegan a la oficina).
@@ -500,7 +517,8 @@ def movimiento_semana_oficina(hoy, sedes):
     Cada día trae también la lista de equipos que entraron y salieron; el
     número del día es el largo de esa misma lista, así siempre cuadran.
     """
-    lunes = hoy - timedelta(days=hoy.weekday())
+    lunes_actual = hoy - timedelta(days=hoy.weekday())
+    lunes = lunes or lunes_actual
     domingo = lunes + timedelta(days=6)
     ingresos = ingresos_operativos_qs().filter(sede__in=sedes)
     entradas = defaultdict(list)
@@ -544,6 +562,11 @@ def movimiento_semana_oficina(hoy, sedes):
     return {
         'lunes': lunes,
         'domingo': domingo,
+        'es_actual': lunes == lunes_actual,
+        'es_pasada': lunes == lunes_actual - timedelta(days=7),
+        'anterior': lunes - timedelta(days=7),
+        # No hay «siguiente» desde la semana actual.
+        'siguiente': lunes + timedelta(days=7) if lunes < lunes_actual else None,
         'dias': dias,
         'entraron': sum(d['entraron'] for d in dias),
         'salieron': sum(d['salieron'] for d in dias),
@@ -551,26 +574,38 @@ def movimiento_semana_oficina(hoy, sedes):
     }
 
 
-def contador_semana_oficina(request, hoy):
+def contador_semana_oficina(request, hoy, lunes=None):
     """Contador semanal según quién lo ve.
 
     El administrador ve Guayaquil y Quito juntos, con el detalle de cada sede;
-    los demás, solo la sede de su sesión.
+    los demás, solo la sede de su sesión. `lunes` elige la semana.
     """
     if es_admin(request.user):
-        contador = movimiento_semana_oficina(hoy, SEDES_EQUIPOS)
+        contador = movimiento_semana_oficina(hoy, SEDES_EQUIPOS, lunes)
         contador['sede'] = ''
         contador['por_sede'] = [
-            {'nombre': nombre, **movimiento_semana_oficina(hoy, (sede,))}
+            {'nombre': nombre, **movimiento_semana_oficina(hoy, (sede,), lunes)}
             for sede, nombre in (('guayaquil', 'Guayaquil'), ('quito', 'Quito'))
         ]
         return contador
     sede = (request.session.get('sede_actual') or '').strip().lower()
     sedes = (sede,) if sede in SEDES_EQUIPOS else SEDES_EQUIPOS
-    contador = movimiento_semana_oficina(hoy, sedes)
+    contador = movimiento_semana_oficina(hoy, sedes, lunes)
     contador['sede'] = sede if sede in SEDES_EQUIPOS else ''
     contador['por_sede'] = []
     return contador
+
+
+@login_required
+def semana_oficina(request):
+    """Solo el apartado «Equipos en oficina» de una semana, para cambiar de
+    semana en el inicio sin recargar toda la página."""
+    hoy = date.today()
+    lunes = lunes_de_semana(hoy, request.GET.get('semana'))
+    return render(request, 'includes/semana_oficina.html', {
+        'semana_oficina': contador_semana_oficina(request, hoy, lunes),
+        'semana_abierta': True,
+    })
 
 
 def home(request):
@@ -814,7 +849,11 @@ def bienvenida(request):
         'actividad_ayer': actividad_equipos_del_dia(hoy - timedelta(days=1)),
         'ventas_hoy': actividad_ventas_del_dia(hoy),
         'ventas_ayer': actividad_ventas_del_dia(hoy - timedelta(days=1)),
-        'semana_oficina': contador_semana_oficina(request, hoy),
+        'semana_oficina': contador_semana_oficina(
+            request, hoy, lunes_de_semana(hoy, request.GET.get('semana')),
+        ),
+        # Al llegar con ?semana= (enlace de otra semana) el apartado ya va abierto.
+        'semana_abierta': bool(request.GET.get('semana')),
     }
     return render(request, 'bienvenida.html', ctx)
 

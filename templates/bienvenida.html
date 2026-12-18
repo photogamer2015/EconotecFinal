@@ -2809,6 +2809,28 @@
   .ad-chip.s-entraron { background: var(--tint-blue-bg); color: var(--tint-blue-fg); }
   .ad-chip.s-salieron { background: var(--tint-purple-bg); color: var(--tint-purple-fg); }
   .ad-chip.s-oficina { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
+  .actividad-semana.cargando .actividad-dia-cuerpo { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
+  .sem-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+  .sem-nav-btn {
+    flex: none;
+    padding: 7px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--card-bg);
+    color: var(--primary-dark);
+    font-size: 12.5px;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  a.sem-nav-btn:hover { border-color: var(--primary); background: var(--primary-light); }
+  a.sem-nav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .sem-nav-btn.deshabilitado { color: var(--text-muted); opacity: 0.5; cursor: default; }
+  .sem-nav-centro { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
+  .sem-nav-rango { font-size: 13px; font-weight: 900; color: var(--text-main); }
+  .sem-nav-hoy { font-size: 11.5px; font-weight: 800; color: var(--primary-dark); text-decoration: none; }
+  .sem-nav-hoy:hover { text-decoration: underline; }
   .sem-totales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 14px; }
   .sem-total {
     border-radius: 12px;
@@ -2858,6 +2880,9 @@
   .sem-pie a:hover { text-decoration: underline; }
   @media (max-width: 760px) {
     .sem-totales { grid-template-columns: 1fr; }
+    .sem-nav { flex-wrap: wrap; }
+    .sem-nav-centro { order: -1; flex: 1 0 100%; }
+    .sem-nav-btn { flex: 1 1 0; text-align: center; padding: 8px 10px; }
     .sem-dias { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .sem-largo { display: none; }
     .sem-corto { display: inline; }
@@ -3293,121 +3318,74 @@
 </script>
 
 {# ──────── Equipos en oficina esta semana (se reinicia cada lunes) ──────── #}
-{% with s=semana_oficina %}
-<section class="actividad-dia actividad-semana" aria-label="Equipos en oficina esta semana">
-  <button type="button" class="actividad-dia-barra" id="semana-oficina-btn" aria-expanded="false" aria-controls="semana-oficina-cuerpo">
-    <span class="ad-icono" aria-hidden="true">🏢</span>
-    <span class="ad-titulo">
-      <strong>Equipos en oficina esta semana</strong>
-      <small>Lunes {{ s.lunes|date:"d/m" }} al domingo {{ s.domingo|date:"d/m/Y" }} · {% if s.sede == 'guayaquil' %}Guayaquil{% elif s.sede == 'quito' %}Quito{% else %}Guayaquil y Quito{% endif %}</small>
-    </span>
-    <span class="ad-chips" title="Movimiento de esta semana">
-      <span class="ad-chip s-entraron">Entraron <b>{{ s.entraron }}</b></span>
-      <span class="ad-chip s-salieron">Salieron <b>{{ s.salieron }}</b></span>
-      <span class="ad-chip s-oficina">En oficina <b>{{ s.en_oficina }}</b></span>
-    </span>
-    <span class="ad-flecha" aria-hidden="true">▼</span>
-  </button>
-  <div class="actividad-dia-cuerpo" id="semana-oficina-cuerpo" hidden>
-    <div class="sem-totales">
-      <div class="sem-total entraron">
-        <span class="sem-lbl">Entraron</span>
-        <span class="sem-num">{{ s.entraron }}</span>
-        <small>Ingresados esta semana (sin los a domicilio)</small>
-      </div>
-      <div class="sem-total salieron">
-        <span class="sem-lbl">Salieron</span>
-        <span class="sem-num">{{ s.salieron }}</span>
-        <small>Salida de la oficina confirmada esta semana</small>
-      </div>
-      <div class="sem-total oficina">
-        <span class="sem-lbl">Quedan en oficina</span>
-        <span class="sem-num">{{ s.en_oficina }}</span>
-        <small>Todos los que siguen hoy en la oficina</small>
-      </div>
-    </div>
-    <div class="sem-dias">
-      {% for d in s.dias %}
-      {% if d.tocable %}
-      <button type="button" class="sem-dia sem-dia-tocable{% if d.es_hoy %} hoy{% endif %}" data-sem-panel="sem-dia-panel-{{ forloop.counter }}" aria-expanded="false" aria-controls="sem-dia-panel-{{ forloop.counter }}" title="Ver los equipos del {{ d.fecha|date:'d/m' }}">
-      {% else %}
-      <div class="sem-dia{% if d.es_hoy %} hoy{% endif %}{% if d.futuro %} futuro{% endif %}">
-      {% endif %}
-        <span class="sem-dia-nombre">{% if d.es_hoy %}Hoy{% else %}<span class="sem-largo">{{ d.nombre }}</span><span class="sem-corto">{{ d.corto }}</span>{% endif %}</span>
-        <span class="sem-dia-fecha">{{ d.fecha|date:"d/m" }}</span>
-        <span class="sem-dia-mov">
-          <span class="in" title="Entraron">↓ {{ d.entraron }}</span>
-          <span class="out" title="Salieron">↑ {{ d.salieron }}</span>
-        </span>
-      {% if d.tocable %}</button>{% else %}</div>{% endif %}
-      {% endfor %}
-    </div>
-    {% for d in s.dias %}{% if d.tocable %}
-    <div class="sem-dia-panel" id="sem-dia-panel-{{ forloop.counter }}" hidden>
-      <div class="ad-dia-cabecera">
-        <span class="ad-dia-nombre">{% if d.es_hoy %}Hoy{% else %}{{ d.nombre }}{% endif %}</span>
-        <span class="ad-dia-fecha">{{ d.fecha|date:"d/m/Y" }}</span>
-        <span class="ad-dia-total">↓ {{ d.entraron }} entraron · ↑ {{ d.salieron }} salieron</span>
-      </div>
-      <div class="ad-grupos">
-        <div class="ad-grupo ad-ingresados">
-          <h5><span aria-hidden="true">↓</span> Entraron <small>(sin los a domicilio)</small> <b>{{ d.entraron }}</b></h5>
-          {% for ing in d.lista_entraron %}
-          {% include "includes/semana_oficina_fila.html" %}
-          {% empty %}
-          <p class="ad-vacio">Ningún equipo entró este día.</p>
-          {% endfor %}
-        </div>
-        <div class="ad-grupo ad-fuera">
-          <h5><span aria-hidden="true">↑</span> Salieron <small>(salida de la oficina confirmada)</small> <b>{{ d.salieron }}</b></h5>
-          {% for ing in d.lista_salieron %}
-          {% include "includes/semana_oficina_fila.html" %}
-          {% empty %}
-          <p class="ad-vacio">Ningún equipo salió este día.</p>
-          {% endfor %}
-        </div>
-      </div>
-    </div>
-    {% endif %}{% endfor %}
-    {% if s.por_sede %}
-    <div class="sem-sedes">
-      {% for sede in s.por_sede %}
-      <div class="sem-sede"><strong>{{ sede.nombre }}:</strong> entraron {{ sede.entraron }} · salieron {{ sede.salieron }} · en oficina {{ sede.en_oficina }}</div>
-      {% endfor %}
-    </div>
-    {% endif %}
-    <div class="sem-pie">
-      <span>↓ entraron · ↑ salieron. Toca un día para ver sus equipos. El contador vuelve a cero cada lunes.</span>
-      <a href="{% url 'econotec:ingreso_lista' %}?alcance=oficina{% if not s.sede %}&amp;sede=todas{% endif %}">Ver equipos en oficina →</a>
-    </div>
-  </div>
-</section>
-{% endwith %}
+{% include "includes/semana_oficina.html" %}
 <script>
   (function () {
-    var btn = document.getElementById('semana-oficina-btn');
-    var cuerpo = document.getElementById('semana-oficina-cuerpo');
-    if (!btn || !cuerpo) return;
-    btn.addEventListener('click', function () {
-      var abrir = btn.getAttribute('aria-expanded') !== 'true';
-      btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
-      cuerpo.hidden = !abrir;
-    });
-    // Tocar un día muestra sus equipos; tocarlo otra vez los oculta.
-    var dias = cuerpo.querySelectorAll('[data-sem-panel]');
-    Array.prototype.forEach.call(dias, function (dia) {
-      dia.addEventListener('click', function () {
-        var abrir = dia.getAttribute('aria-expanded') !== 'true';
-        Array.prototype.forEach.call(dias, function (otro) {
-          otro.setAttribute('aria-expanded', 'false');
-          var panelOtro = document.getElementById(otro.getAttribute('data-sem-panel'));
-          if (panelOtro) panelOtro.hidden = true;
-        });
-        var panel = document.getElementById(dia.getAttribute('data-sem-panel'));
-        if (!panel) return;
-        dia.setAttribute('aria-expanded', abrir ? 'true' : 'false');
-        panel.hidden = !abrir;
+    // Abre y cierra el apartado y la lista de cada día. Se vuelve a llamar
+    // cada vez que las flechas traen otra semana.
+    function iniciar(seccion) {
+      var btn = seccion.querySelector('#semana-oficina-btn');
+      var cuerpo = seccion.querySelector('#semana-oficina-cuerpo');
+      if (!btn || !cuerpo) return;
+      btn.addEventListener('click', function () {
+        var abrir = btn.getAttribute('aria-expanded') !== 'true';
+        btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+        cuerpo.hidden = !abrir;
       });
+      // Tocar un día muestra sus equipos; tocarlo otra vez los oculta.
+      var dias = cuerpo.querySelectorAll('[data-sem-panel]');
+      Array.prototype.forEach.call(dias, function (dia) {
+        dia.addEventListener('click', function () {
+          var abrir = dia.getAttribute('aria-expanded') !== 'true';
+          Array.prototype.forEach.call(dias, function (otro) {
+            otro.setAttribute('aria-expanded', 'false');
+            var panelOtro = document.getElementById(otro.getAttribute('data-sem-panel'));
+            if (panelOtro) panelOtro.hidden = true;
+          });
+          var panel = document.getElementById(dia.getAttribute('data-sem-panel'));
+          if (!panel) return;
+          dia.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+          panel.hidden = !abrir;
+        });
+      });
+    }
+
+    var seccion = document.getElementById('semana-oficina');
+    if (!seccion) return;
+    iniciar(seccion);
+
+    // ← Semana anterior / Semana siguiente →: trae solo este apartado, sin
+    // recargar el inicio. Si algo falla, el enlace abre la página normal.
+    document.addEventListener('click', function (ev) {
+      var enlace = ev.target.closest && ev.target.closest('#semana-oficina [data-sem-semana]');
+      if (!enlace || !window.fetch) return;
+      ev.preventDefault();
+      var actual = document.getElementById('semana-oficina');
+      var semana = enlace.getAttribute('data-sem-semana');
+      var url = actual.getAttribute('data-sem-url') + (semana ? '?semana=' + encodeURIComponent(semana) : '');
+      actual.setAttribute('aria-busy', 'true');
+      actual.classList.add('cargando');
+      fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) {
+          if (!r.ok || r.redirected) throw new Error('semana');
+          return r.text();
+        })
+        .then(function (html) {
+          var tmp = document.createElement('div');
+          tmp.innerHTML = html.trim();
+          var nueva = tmp.querySelector('#semana-oficina');
+          if (!nueva) throw new Error('semana');
+          actual.replaceWith(nueva);
+          iniciar(nueva);
+          // Recargar la página deja la misma semana a la vista.
+          if (window.history && history.replaceState) {
+            var dir = new URL(window.location.href);
+            if (semana) dir.searchParams.set('semana', semana); else dir.searchParams.delete('semana');
+            dir.hash = '';
+            history.replaceState(null, '', dir.pathname + dir.search);
+          }
+        })
+        .catch(function () { window.location.href = enlace.href; });
     });
   })();
 </script>

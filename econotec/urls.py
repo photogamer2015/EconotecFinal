@@ -19,6 +19,7 @@ urlpatterns = [
     path('perfiles/<int:usuario_id>/reaccion/', views_perfiles.reaccion, name='perfil_reaccion'),
     # ── Páginas base ───────────────────────────────────────
     path('bienvenida/', views.bienvenida, name='bienvenida'),
+    path('bienvenida/semana-oficina/', views.semana_oficina, name='semana_oficina'),
     path('dashboard-details/<str:tipo>/', views.dashboard_details, name='dashboard_details'),
     path('inicio/buscar/', views_busqueda.busqueda_global, name='busqueda_global'),
     path('ayuda/', views.ayuda, name='ayuda'),

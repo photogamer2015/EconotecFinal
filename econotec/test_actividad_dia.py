@@ -380,3 +380,62 @@ class EquiposEnOficinaSemanaTests(ActividadEquiposDiaTests):
         for i, dia in enumerate(inicio.context['semana_oficina']['dias'], start=1):
             if not dia['tocable']:
                 self.assertNotIn(f'id="sem-dia-panel-{i}"', contenido)
+
+    def test_lunes_de_semana_elige_la_semana_pedida(self):
+        from .views import lunes_de_semana
+
+        lunes = self.hoy - timedelta(days=self.hoy.weekday())
+        self.assertEqual(lunes_de_semana(self.hoy, ''), lunes)
+        self.assertEqual(lunes_de_semana(self.hoy, 'basura'), lunes)
+        # Cualquier día de la semana lleva a su lunes.
+        miercoles_pasado = lunes - timedelta(days=5)
+        self.assertEqual(lunes_de_semana(self.hoy, miercoles_pasado.isoformat()), lunes - timedelta(days=7))
+        # Nunca pasa de la semana actual.
+        self.assertEqual(lunes_de_semana(self.hoy, (lunes + timedelta(days=21)).isoformat()), lunes)
+
+    def test_semana_pasada_cuenta_su_movimiento_y_en_oficina_es_el_de_hoy(self):
+        from .views import movimiento_semana_oficina
+
+        self.crear_semana()
+        lunes_pasado = self.lunes - timedelta(days=7)
+        pasada = movimiento_semana_oficina(self.hoy, ('guayaquil',), lunes_pasado)
+        # Entraron la semana pasada: 3 (el a domicilio no cuenta). Salió 1.
+        self.assertEqual((pasada['entraron'], pasada['salieron']), (3, 1))
+        self.assertEqual(pasada['en_oficina'], 2)
+        self.assertEqual(pasada['lunes'], lunes_pasado)
+        self.assertFalse(pasada['es_actual'])
+        self.assertTrue(pasada['es_pasada'])
+        self.assertEqual(pasada['anterior'], lunes_pasado - timedelta(days=7))
+        self.assertEqual(pasada['siguiente'], self.lunes)
+        self.assertFalse(any(d['es_hoy'] or d['futuro'] for d in pasada['dias']))
+        actual = movimiento_semana_oficina(self.hoy, ('guayaquil',))
+        self.assertTrue(actual['es_actual'])
+        self.assertIsNone(actual['siguiente'])
+
+    def test_flechas_cambian_de_semana(self):
+        self.crear_semana()
+        lunes_pasado = self.lunes - timedelta(days=7)
+        inicio = self.client.get(reverse('econotec:bienvenida'))
+        self.assertContains(inicio, f'data-sem-semana="{lunes_pasado.isoformat()}"')
+        self.assertContains(inicio, 'aria-disabled="true" title="Ya estás en la semana actual"')
+
+        # La vista parcial devuelve solo el apartado, ya abierto.
+        parcial = self.client.get(reverse('econotec:semana_oficina'), {'semana': lunes_pasado.isoformat()})
+        self.assertEqual(parcial.status_code, 200)
+        self.assertContains(parcial, 'id="semana-oficina"')
+        self.assertNotContains(parcial, '<html')
+        self.assertContains(parcial, 'Equipos en oficina · semana pasada')
+        self.assertContains(parcial, 'id="semana-oficina-cuerpo">')
+        self.assertContains(parcial, 'En oficina hoy <b>3</b>')
+        self.assertContains(parcial, 'Volver a esta semana')
+        self.assertContains(parcial, f'data-sem-semana="{self.lunes.isoformat()}"')
+
+        # El enlace normal (sin JavaScript) abre el inicio en esa semana.
+        inicio = self.client.get(reverse('econotec:bienvenida'), {'semana': lunes_pasado.isoformat()})
+        self.assertEqual(inicio.context['semana_oficina']['lunes'], lunes_pasado)
+        self.assertContains(inicio, 'id="semana-oficina-cuerpo">')
+
+    def test_semana_oficina_pide_iniciar_sesion(self):
+        self.client.logout()
+        respuesta = self.client.get(reverse('econotec:semana_oficina'))
+        self.assertEqual(respuesta.status_code, 302)
