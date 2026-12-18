@@ -119,6 +119,10 @@
         background: #059669;
         border-color: #059669;
     }
+    .alcance-tab.activa.es-fuera {
+        background: #7e22ce;
+        border-color: #7e22ce;
+    }
     .domicilio-badge {
         display: inline-flex;
         align-items: center;
@@ -158,7 +162,7 @@
 
 <div class="crumb">
     <a href="{% url 'econotec:bienvenida' %}">Inicio</a> /
-    <a href="{% url 'econotec:ingreso_menu' %}">Ingreso de Equipo</a> / {% if alcance == 'domicilio' %}A domicilio{% elif alcance == 'oficina' %}En oficina{% else %}Lista{% endif %}
+    <a href="{% url 'econotec:ingreso_menu' %}">Ingreso de Equipo</a> / {% if alcance == 'domicilio' %}A domicilio{% elif alcance == 'oficina' %}En oficina{% elif alcance == 'fuera' %}Fuera de oficina{% else %}Lista{% endif %}
 </div>
 
 {% if valor_filtro == 'pendiente' %}
@@ -167,11 +171,13 @@
 <h2 class="page-title">Equipos <span class="accent">a Domicilio</span></h2>
 {% elif alcance == 'oficina' %}
 <h2 class="page-title">Equipos <span class="accent">en Oficina</span></h2>
+{% elif alcance == 'fuera' %}
+<h2 class="page-title">Equipos <span class="accent">fuera de la Oficina</span></h2>
 {% else %}
 <h2 class="page-title">Equipos <span class="accent">Registrados</span></h2>
 {% endif %}
 <p class="page-subtitle">
-    {{ total }} equipos{% if alcance == 'domicilio' %} a domicilio{% elif alcance == 'oficina' %} dentro de la oficina{% endif %}
+    {{ total }} equipos{% if alcance == 'domicilio' %} a domicilio{% elif alcance == 'oficina' %} dentro de la oficina{% elif alcance == 'fuera' %} que ya salieron de la oficina{% endif %}
     {% if sede_filtro == 'guayaquil' %}en sede Guayaquil
     {% elif sede_filtro == 'quito' %}en sede Quito
     {% else %}en total (todas las sedes)
@@ -181,10 +187,11 @@
 <div class="valor-filter-banner">⚠ Lista de equipos pendientes de valor acordado.</div>
 {% endif %}
 
-{# «Lista de equipos» es el total (los a domicilio llevan etiqueta); «En oficina» quita los a domicilio. #}
+{# «Lista de equipos» es el total (los a domicilio llevan etiqueta); «En oficina» y «Fuera de oficina» separan los que siguen y los que ya salieron. #}
 <nav class="alcance-tabs" aria-label="Lista de equipos">
     <a href="{% url 'econotec:ingreso_lista' %}" class="alcance-tab{% if not alcance %} activa{% endif %}">📋 Lista de equipos</a>
     <a href="{% url 'econotec:ingreso_lista' %}?alcance=oficina" class="alcance-tab{% if alcance == 'oficina' %} activa{% endif %}">🏢 Equipos en oficina</a>
+    <a href="{% url 'econotec:ingreso_lista' %}?alcance=fuera" class="alcance-tab es-fuera{% if alcance == 'fuera' %} activa{% endif %}">🚚 Fuera de oficina</a>
     <a href="{% url 'econotec:ingreso_lista' %}?alcance=domicilio" class="alcance-tab es-domicilio{% if alcance == 'domicilio' %} activa{% endif %}">🏠 A domicilio</a>
 </nav>
 
