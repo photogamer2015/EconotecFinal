@@ -1530,7 +1530,28 @@ class CobroBodegajeForm(forms.Form):
 # Salida de equipo
 # ─────────────────────────────────────────────────────────
 
-class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
+class BancoRepuestosMixin:
+    """Banco de la transferencia del repuesto del técnico: obligatorio solo con
+    transferencia, y con «Otro banco» se escribe su nombre."""
+
+    def _clean_banco_repuestos(self, cleaned):
+        if cleaned.get('forma_pago_repuestos') != 'transferencia':
+            cleaned['banco_repuestos'] = ''
+            cleaned['banco_otro_repuestos'] = ''
+            return
+        banco = cleaned.get('banco_repuestos')
+        otro = (cleaned.get('banco_otro_repuestos') or '').strip()
+        if not banco and 'banco_repuestos' not in self.errors:
+            self.add_error('banco_repuestos', 'Elige de qué banco fue la transferencia del repuesto.')
+        if banco == 'otro':
+            cleaned['banco_otro_repuestos'] = otro
+            if not otro and 'banco_otro_repuestos' not in self.errors:
+                self.add_error('banco_otro_repuestos', 'Escribe el nombre del banco.')
+        else:
+            cleaned['banco_otro_repuestos'] = ''
+
+
+class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.ModelForm):
     ESTADOS_REVISION_PENDIENTE = ('cliente_no_acepta', 'no_reparable')
     ESTADO_REVISION = 'revision'
     # En Revisión el valor adicional es opcional y se suma al valor acordado.
@@ -2239,22 +2260,6 @@ class SalidaEquipoForm(RetencionFacturaFormMixin, forms.ModelForm):
         if not cleaned.get('forma_pago_repuestos') and 'forma_pago_repuestos' not in self.errors:
             self.add_error('forma_pago_repuestos', 'Indica si el repuesto se pagó en efectivo, por transferencia o con Payphone.')
         self._clean_banco_repuestos(cleaned)
-
-    def _clean_banco_repuestos(self, cleaned):
-        if cleaned.get('forma_pago_repuestos') != 'transferencia':
-            cleaned['banco_repuestos'] = ''
-            cleaned['banco_otro_repuestos'] = ''
-            return
-        banco = cleaned.get('banco_repuestos')
-        otro = (cleaned.get('banco_otro_repuestos') or '').strip()
-        if not banco and 'banco_repuestos' not in self.errors:
-            self.add_error('banco_repuestos', 'Elige de qué banco fue la transferencia del repuesto.')
-        if banco == 'otro':
-            cleaned['banco_otro_repuestos'] = otro
-            if not otro and 'banco_otro_repuestos' not in self.errors:
-                self.add_error('banco_otro_repuestos', 'Escribe el nombre del banco.')
-        else:
-            cleaned['banco_otro_repuestos'] = ''
 
     def _clean_asesora_factura(self, cleaned):
         if 'asesora_factura' not in self.fields:
@@ -3262,3 +3267,59 @@ class AvisoPanelForm(forms.ModelForm):
         if ini and fin and fin < ini:
             self.add_error('fecha_fin', 'La fecha final no puede ser anterior a la fecha de inicio.')
         return cleaned
+
+
+class RepuestoTecnicoPagoForm(BancoRepuestosMixin, forms.Form):
+    """
+    Solo el admin, desde «Egresos de la semana» de Seguimiento de pago: corrige
+    el valor y la forma de pago (con su banco) del repuesto que declaró el
+    técnico al finalizar el equipo.
+
+    Se guarda en la finalización (SalidaEquipo) y su egreso se actualiza solo
+    (repuestos_equipo.sincronizar_egreso_tecnico), así se ve igual en todas las
+    pantallas. El nombre del repuesto, la fecha y lo demás no cambian.
+    """
+    costo_repuestos = forms.DecimalField(
+        label='Monto', max_digits=10, decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-input', 'step': '0.01', 'min': '0.01', 'inputmode': 'decimal'}),
+    )
+    forma_pago_repuestos = forms.ChoiceField(
+        label='Forma de pago', choices=SalidaEquipo.FORMAS_PAGO_REPUESTOS,
+        widget=forms.Select(attrs={'class': 'form-input'}),
+        error_messages={'required': 'Indica si el repuesto se pagó en efectivo, por transferencia o con Payphone.'},
+    )
+    banco_repuestos = forms.ChoiceField(
+        label='¿De qué banco fue la transferencia?', required=False,
+        choices=[('', 'Elige el banco')] + list(IngresoEquipo.BANCOS),
+        widget=forms.Select(attrs={'class': 'form-input'}),
+    )
+    banco_otro_repuestos = forms.CharField(
+        label='Nombre del banco', required=False, max_length=100,
+        widget=forms.TextInput(attrs={'class': 'form-input'}),
+    )
+
+    CAMPOS = ('costo_repuestos', 'forma_pago_repuestos', 'banco_repuestos', 'banco_otro_repuestos')
+
+    def __init__(self, *args, salida=None, **kwargs):
+        self.salida = salida
+        if salida is not None and 'initial' not in kwargs:
+            kwargs['initial'] = {campo: getattr(salida, campo) for campo in self.CAMPOS}
+        super().__init__(*args, **kwargs)
+
+    def clean_costo_repuestos(self):
+        costo = self.cleaned_data['costo_repuestos']
+        if costo <= 0:
+            raise forms.ValidationError('El monto debe ser mayor a $0.')
+        return costo
+
+    def clean(self):
+        cleaned = super().clean()
+        self._clean_banco_repuestos(cleaned)
+        return cleaned
+
+    def save(self):
+        """Guarda solo estos campos en la finalización; la señal post_save actualiza el egreso."""
+        for campo in self.CAMPOS:
+            setattr(self.salida, campo, self.cleaned_data[campo])
+        self.salida.save(update_fields=list(self.CAMPOS))
+        return self.salida

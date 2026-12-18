@@ -21,12 +21,12 @@ from .busqueda import filtrar_objetos_normalizado, texto_ingreso_busqueda
 from .avisos_cambios import avisar_cambio, avisar_egreso
 from .bitacora import registrar_bitacora
 from .emails import enviar_correo_abono_seguro
-from .forms import AbonoForm, EgresoSeguimientoForm, ValorAcordadoPagoForm
+from .forms import AbonoForm, EgresoSeguimientoForm, RepuestoTecnicoPagoForm, ValorAcordadoPagoForm
 from .models import SEDES_EQUIPOS, Abono, Egreso, IngresoEquipo, SalidaEquipo
 from .pagination import paginar_resultados
 from . import salida_asesora
 from .permisos import (
-    admin_requerido, asesor_requerido, es_asesor, puede_confirmar_salida_fisica,
+    admin_requerido, asesor_requerido, es_admin, es_asesor, puede_confirmar_salida_fisica,
     puede_ver_seguimiento_pago, seguimiento_pago_requerido, tecnico_requerido,
 )
 from .seguimiento_pago import (
@@ -625,7 +625,50 @@ def seguimiento_pago(request):
         # Egreso que se está editando (None al registrar uno nuevo).
         'editando_egreso': egreso_editar is not None,
         'url_hoja': _url_hoja(lunes, tipo, sede, forma_pago),
+        # Solo el admin corrige el valor y la forma de pago del repuesto del técnico.
+        'form_repuesto_tecnico': RepuestoTecnicoPagoForm() if es_admin(request.user) else None,
     })
+
+
+@seguimiento_pago_requerido
+@require_POST
+def seguimiento_pago_egreso_tecnico(request, pk):
+    """Solo el admin: corrige el monto y la forma de pago de un egreso «Del técnico».
+
+    El cambio se guarda en la finalización del equipo (lo que declaró el
+    técnico) y su egreso se actualiza solo, así el saldo de la semana y las
+    demás pantallas muestran lo mismo. Nada más del egreso cambia.
+    """
+    _hoy, _lunes, sede, tipo, forma_pago = _filtros_seguimiento(request)
+    egreso = get_object_or_404(
+        Egreso.objects.select_related('salida_repuesto', 'categoria', 'asesora', 'ingreso_repuesto__cliente'),
+        pk=pk,
+    )
+    url = _url_hoja(egreso.fecha, tipo, sede, forma_pago)
+    if not es_admin(request.user):
+        messages.error(request, 'Solo un administrador puede editar el repuesto que declaró el técnico.')
+        return redirect(f'{url}#egresos')
+    if egreso.salida_repuesto is None:
+        messages.error(request, 'Ese egreso no es un repuesto del técnico: se edita con su botón Editar.')
+        return redirect(f'{url}#egresos')
+    antes = f'{dinero_signo(egreso.monto)}, {egreso.forma_pago_texto}'
+    form = RepuestoTecnicoPagoForm(request.POST, salida=egreso.salida_repuesto)
+    if not form.is_valid():
+        errores = ' '.join(e for lista in form.errors.values() for e in lista)
+        messages.error(request, f'No se guardó el repuesto del técnico: {errores}')
+        return redirect(f'{url}#egresos')
+    with transaction.atomic():
+        form.save()
+    egreso.refresh_from_db()
+    saldo = saldo_semana(egreso.fecha)
+    avisar_egreso(request.user, egreso, saldo, url=url, accion='Editó', antes=antes)
+    messages.success(
+        request,
+        f'Repuesto del técnico actualizado: {egreso.concepto} por {dinero_signo(egreso.monto)} '
+        f'({egreso.forma_pago_texto}). '
+        f'Saldo disponible de la semana {saldo["etiqueta"]}: {_dinero(saldo["disponible"])}.',
+    )
+    return redirect(f'{url}#egresos')
 
 
 @seguimiento_pago_requerido
