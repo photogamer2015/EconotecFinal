@@ -320,6 +320,24 @@ class SalidaDomicilioTests(TestCase):
         self.assertContains(menu, 'Lista de Equipos a Domicilio')
         self.assertContains(menu, '?alcance=domicilio')
 
+    def test_equipos_en_oficina_no_muestra_los_que_ya_salieron(self):
+        en_taller = self.crear_ingreso(a_domicilio='no')
+        por_retirar = self.crear_ingreso(a_domicilio='no')
+        self.registrar(por_retirar, 'pendiente_retiro', asesora_notificacion=str(self.asesora.pk))
+        ya_salio = self.crear_ingreso(a_domicilio='no', valor=Decimal('0.00'))
+        self.registrar(ya_salio, 'pendiente_retiro')
+        SalidaEquipo.objects.filter(ingreso=ya_salio).update(
+            fecha_retiro_real=date.today(), estado_reparacion='retirado',
+        )
+        entregado_antiguo = self.crear_ingreso(a_domicilio='no')
+        IngresoEquipo.objects.filter(pk=entregado_antiguo.pk).update(estado='entregado')
+
+        oficina = self.client.get(
+            reverse('econotec:ingreso_lista'), {'sede': 'todas', 'alcance': 'oficina'},
+        )
+        self.assertEqual(set(oficina.context['ingresos']), {en_taller, por_retirar})
+        self.assertEqual(oficina.context['total'], 2)
+
     def test_estado_en_la_lista_dice_a_domicilio_y_no_salio_de_la_oficina(self):
         casos = (
             ('domicilio:reparado', 'Finalizado a domicilio', 'Equipo finalizado en el domicilio del cliente'),
