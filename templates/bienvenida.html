@@ -2804,6 +2804,58 @@
   .ad-v-parciales .ad-cod { background: #d97706; }
   .ad-v-domicilio .ad-cod { background: #7e22ce; }
   .ad-estado small { font-weight: 600; color: var(--text-muted); }
+  /* Equipos en oficina esta semana: contador que se reinicia cada lunes */
+  .actividad-semana { margin-top: -10px; }
+  .ad-chip.s-entraron { background: var(--tint-blue-bg); color: var(--tint-blue-fg); }
+  .ad-chip.s-salieron { background: var(--tint-purple-bg); color: var(--tint-purple-fg); }
+  .ad-chip.s-oficina { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
+  .sem-totales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 14px; }
+  .sem-total {
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border: 1px solid var(--border-color);
+  }
+  .sem-total .sem-num { font-size: 34px; font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+  .sem-total .sem-lbl { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .sem-total small { font-size: 11px; color: var(--text-muted); }
+  .sem-total.entraron { background: var(--tint-blue-bg); }
+  .sem-total.entraron .sem-num, .sem-total.entraron .sem-lbl { color: var(--tint-blue-fg); }
+  .sem-total.salieron { background: var(--tint-purple-bg); }
+  .sem-total.salieron .sem-num, .sem-total.salieron .sem-lbl { color: var(--tint-purple-fg); }
+  .sem-total.oficina { background: var(--tint-amber-bg); }
+  .sem-total.oficina .sem-num, .sem-total.oficina .sem-lbl { color: var(--tint-amber-fg); }
+  .sem-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .sem-dia {
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 8px;
+    background: var(--surface-muted);
+    text-align: center;
+    min-width: 0;
+  }
+  .sem-dia.hoy { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); background: var(--card-bg); }
+  .sem-dia.futuro { opacity: 0.5; }
+  .sem-dia-nombre { font-size: 11.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; color: var(--primary-dark); }
+  .sem-corto { display: none; }
+  .sem-dia-fecha { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; }
+  .sem-dia-mov { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; font-size: 12px; font-weight: 800; }
+  .sem-dia-mov .in { color: var(--tint-blue-fg); }
+  .sem-dia-mov .out { color: var(--tint-purple-fg); }
+  .sem-sedes { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .sem-sede { font-size: 12.5px; color: var(--text-soft); }
+  .sem-sede strong { color: var(--text-main); }
+  .sem-pie { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: 11.5px; color: var(--text-muted); }
+  .sem-pie a { font-weight: 800; color: var(--primary-dark); text-decoration: none; }
+  .sem-pie a:hover { text-decoration: underline; }
+  @media (max-width: 760px) {
+    .sem-totales { grid-template-columns: 1fr; }
+    .sem-dias { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .sem-largo { display: none; }
+    .sem-corto { display: inline; }
+  }
   @media (max-width: 760px) {
     .ad-grupos { grid-template-columns: 1fr; }
     .actividad-dia-barra .ad-chips { margin-left: 0; width: 100%; }
@@ -3225,6 +3277,79 @@
   (function () {
     var btn = document.getElementById('ventas-dia-btn');
     var cuerpo = document.getElementById('ventas-dia-cuerpo');
+    if (!btn || !cuerpo) return;
+    btn.addEventListener('click', function () {
+      var abrir = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      cuerpo.hidden = !abrir;
+    });
+  })();
+</script>
+
+{# ──────── Equipos en oficina esta semana (se reinicia cada lunes) ──────── #}
+{% with s=semana_oficina %}
+<section class="actividad-dia actividad-semana" aria-label="Equipos en oficina esta semana">
+  <button type="button" class="actividad-dia-barra" id="semana-oficina-btn" aria-expanded="false" aria-controls="semana-oficina-cuerpo">
+    <span class="ad-icono" aria-hidden="true">🏢</span>
+    <span class="ad-titulo">
+      <strong>Equipos en oficina esta semana</strong>
+      <small>Lunes {{ s.lunes|date:"d/m" }} al domingo {{ s.domingo|date:"d/m/Y" }} · {% if s.sede == 'guayaquil' %}Guayaquil{% elif s.sede == 'quito' %}Quito{% else %}Guayaquil y Quito{% endif %}</small>
+    </span>
+    <span class="ad-chips" title="Movimiento de esta semana">
+      <span class="ad-chip s-entraron">Entraron <b>{{ s.entraron }}</b></span>
+      <span class="ad-chip s-salieron">Salieron <b>{{ s.salieron }}</b></span>
+      <span class="ad-chip s-oficina">En oficina <b>{{ s.en_oficina }}</b></span>
+    </span>
+    <span class="ad-flecha" aria-hidden="true">▼</span>
+  </button>
+  <div class="actividad-dia-cuerpo" id="semana-oficina-cuerpo" hidden>
+    <div class="sem-totales">
+      <div class="sem-total entraron">
+        <span class="sem-lbl">Entraron</span>
+        <span class="sem-num">{{ s.entraron }}</span>
+        <small>Ingresados esta semana (sin los a domicilio)</small>
+      </div>
+      <div class="sem-total salieron">
+        <span class="sem-lbl">Salieron</span>
+        <span class="sem-num">{{ s.salieron }}</span>
+        <small>Salida de la oficina confirmada esta semana</small>
+      </div>
+      <div class="sem-total oficina">
+        <span class="sem-lbl">Quedan en oficina</span>
+        <span class="sem-num">{{ s.en_oficina }}</span>
+        <small>Todos los que siguen hoy en la oficina</small>
+      </div>
+    </div>
+    <div class="sem-dias">
+      {% for d in s.dias %}
+      <div class="sem-dia{% if d.es_hoy %} hoy{% endif %}{% if d.futuro %} futuro{% endif %}">
+        <div class="sem-dia-nombre">{% if d.es_hoy %}Hoy{% else %}<span class="sem-largo">{{ d.nombre }}</span><span class="sem-corto">{{ d.corto }}</span>{% endif %}</div>
+        <div class="sem-dia-fecha">{{ d.fecha|date:"d/m" }}</div>
+        <div class="sem-dia-mov">
+          <span class="in" title="Entraron">↓ {{ d.entraron }}</span>
+          <span class="out" title="Salieron">↑ {{ d.salieron }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if s.por_sede %}
+    <div class="sem-sedes">
+      {% for sede in s.por_sede %}
+      <div class="sem-sede"><strong>{{ sede.nombre }}:</strong> entraron {{ sede.entraron }} · salieron {{ sede.salieron }} · en oficina {{ sede.en_oficina }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="sem-pie">
+      <span>↓ entraron · ↑ salieron. El contador vuelve a cero cada lunes.</span>
+      <a href="{% url 'econotec:ingreso_lista' %}?alcance=oficina{% if not s.sede %}&amp;sede=todas{% endif %}">Ver equipos en oficina →</a>
+    </div>
+  </div>
+</section>
+{% endwith %}
+<script>
+  (function () {
+    var btn = document.getElementById('semana-oficina-btn');
+    var cuerpo = document.getElementById('semana-oficina-cuerpo');
     if (!btn || !cuerpo) return;
     btn.addEventListener('click', function () {
       var abrir = btn.getAttribute('aria-expanded') !== 'true';

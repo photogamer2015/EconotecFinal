@@ -456,6 +456,97 @@ def actividad_ventas_del_dia(dia):
     }
 
 
+def filtrar_equipos_en_oficina(qs):
+    """Equipos que siguen físicamente en la oficina.
+
+    Quita los a domicilio, salvo los llevados a la oficina (finalizados con un
+    estado de oficina), y los que ya salieron: salida de la oficina confirmada
+    o entregados antes de que existiera la salida. Es la regla de la pestaña
+    «Equipos en oficina» y del contador semanal del inicio.
+    """
+    return (qs.filter(~Q(a_domicilio='si') | Q(salida__finalizado_a_domicilio=False))
+            .exclude(salida__fecha_retiro_real__isnull=False)
+            .exclude(estado='entregado', salida__isnull=True))
+
+
+DIAS_SEMANA = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
+
+
+def movimiento_semana_oficina(hoy, sedes):
+    """Contador semanal del inicio: de lunes a domingo, se reinicia cada lunes.
+
+    - Entraron: equipos ingresados en la semana, sin los a domicilio (esos no
+      llegan a la oficina).
+    - Salieron: salidas de la oficina confirmadas en la semana, entraran
+      cuando entraran. Los finalizados en casa del cliente no cuentan.
+    - En oficina: los que siguen hoy en la oficina, de cualquier semana; el
+      mismo número de la pestaña «Equipos en oficina».
+    """
+    lunes = hoy - timedelta(days=hoy.weekday())
+    domingo = lunes + timedelta(days=6)
+    ingresos = ingresos_operativos_qs().filter(sede__in=sedes)
+    entradas = dict(
+        ingresos.exclude(a_domicilio='si')
+        .filter(fecha_ingreso__range=(lunes, domingo))
+        .order_by()
+        .values_list('fecha_ingreso')
+        .annotate(n=Count('pk'))
+    )
+    salidas = dict(
+        SalidaEquipo.objects
+        .filter(
+            ingreso__sede__in=sedes,
+            finalizado_a_domicilio=False,
+            fecha_retiro_real__range=(lunes, domingo),
+        )
+        .order_by()
+        .values_list('fecha_retiro_real')
+        .annotate(n=Count('pk'))
+    )
+    dias = []
+    for i, nombre in enumerate(DIAS_SEMANA):
+        fecha = lunes + timedelta(days=i)
+        dias.append({
+            'nombre': nombre,
+            'corto': nombre[:3],
+            'fecha': fecha,
+            'entraron': entradas.get(fecha, 0),
+            'salieron': salidas.get(fecha, 0),
+            'es_hoy': fecha == hoy,
+            'futuro': fecha > hoy,
+        })
+    return {
+        'lunes': lunes,
+        'domingo': domingo,
+        'dias': dias,
+        'entraron': sum(entradas.values()),
+        'salieron': sum(salidas.values()),
+        'en_oficina': filtrar_equipos_en_oficina(ingresos).count(),
+    }
+
+
+def contador_semana_oficina(request, hoy):
+    """Contador semanal según quién lo ve.
+
+    El administrador ve Guayaquil y Quito juntos, con el detalle de cada sede;
+    los demás, solo la sede de su sesión.
+    """
+    if es_admin(request.user):
+        contador = movimiento_semana_oficina(hoy, SEDES_EQUIPOS)
+        contador['sede'] = ''
+        contador['por_sede'] = [
+            {'nombre': nombre, **movimiento_semana_oficina(hoy, (sede,))}
+            for sede, nombre in (('guayaquil', 'Guayaquil'), ('quito', 'Quito'))
+        ]
+        return contador
+    sede = (request.session.get('sede_actual') or '').strip().lower()
+    sedes = (sede,) if sede in SEDES_EQUIPOS else SEDES_EQUIPOS
+    contador = movimiento_semana_oficina(hoy, sedes)
+    contador['sede'] = sede if sede in SEDES_EQUIPOS else ''
+    contador['por_sede'] = []
+    return contador
+
+
 def home(request):
     if request.user.is_authenticated:
         return redirect('econotec:bienvenida')
@@ -697,6 +788,7 @@ def bienvenida(request):
         'actividad_ayer': actividad_equipos_del_dia(hoy - timedelta(days=1)),
         'ventas_hoy': actividad_ventas_del_dia(hoy),
         'ventas_ayer': actividad_ventas_del_dia(hoy - timedelta(days=1)),
+        'semana_oficina': contador_semana_oficina(request, hoy),
     }
     return render(request, 'bienvenida.html', ctx)
 
@@ -2798,10 +2890,8 @@ def ingreso_lista(request):
         sede_filtro = sede_sesion
 
     # «Lista de equipos» muestra todos (los a domicilio llevan su etiqueta);
-    # «En oficina» deja solo los que siguen físicamente en la oficina: sin los
-    # a domicilio (salvo los llevados a la oficina, finalizados con un estado
-    # de oficina) ni los que ya salieron (salida confirmada o entregados antes
-    # de existir la salida). «A domicilio» deja solo esos.
+    # «En oficina» deja solo los que siguen físicamente en la oficina (ver
+    # filtrar_equipos_en_oficina). «A domicilio» deja solo esos.
     # El viejo ?alcance=todos de ranking, perfiles y panel es la lista completa.
     alcance = (request.GET.get('alcance') or '').strip()
     if alcance not in (ALCANCE_DOMICILIO, ALCANCE_OFICINA):
@@ -2810,9 +2900,7 @@ def ingreso_lista(request):
     if alcance == ALCANCE_DOMICILIO:
         qs = qs.filter(a_domicilio='si')
     elif alcance == ALCANCE_OFICINA:
-        qs = (qs.filter(~Q(a_domicilio='si') | Q(salida__finalizado_a_domicilio=False))
-              .exclude(salida__fecha_retiro_real__isnull=False)
-              .exclude(estado='entregado', salida__isnull=True))
+        qs = filtrar_equipos_en_oficina(qs)
     qs = (qs
           .select_related('cliente', 'registrado_por', 'salida')
           .prefetch_related('abonos'))
