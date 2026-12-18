@@ -331,12 +331,25 @@ class SalidaDomicilioTests(TestCase):
         )
         entregado_antiguo = self.crear_ingreso(a_domicilio='no')
         IngresoEquipo.objects.filter(pk=entregado_antiguo.pk).update(estado='entregado')
+        # A domicilio: solo cuentan los llevados a la oficina que aún no salen.
+        domicilio_en_oficina = self.crear_ingreso()
+        self.registrar(domicilio_en_oficina, 'pendiente_retiro', asesora_notificacion=str(self.asesora.pk))
+        domicilio_ya_salio = self.crear_ingreso(valor=Decimal('0.00'))
+        self.registrar(domicilio_ya_salio, 'pendiente_retiro')
+        SalidaEquipo.objects.filter(ingreso=domicilio_ya_salio).update(
+            fecha_retiro_real=date.today(), estado_reparacion='retirado',
+        )
+        domicilio_en_casa = self.crear_ingreso()
+        self.registrar(domicilio_en_casa, 'domicilio:reparado', pago_domicilio='despues')
+        self.crear_ingreso()  # a domicilio sin finalizar: no se sabe que esté en la oficina
 
         oficina = self.client.get(
             reverse('econotec:ingreso_lista'), {'sede': 'todas', 'alcance': 'oficina'},
         )
-        self.assertEqual(set(oficina.context['ingresos']), {en_taller, por_retirar})
-        self.assertEqual(oficina.context['total'], 2)
+        self.assertEqual(
+            set(oficina.context['ingresos']), {en_taller, por_retirar, domicilio_en_oficina},
+        )
+        self.assertEqual(oficina.context['total'], 3)
 
     def test_estado_en_la_lista_dice_a_domicilio_y_no_salio_de_la_oficina(self):
         casos = (

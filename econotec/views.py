@@ -2799,7 +2799,8 @@ def ingreso_lista(request):
 
     # «Lista de equipos» muestra todos (los a domicilio llevan su etiqueta);
     # «En oficina» deja solo los que siguen físicamente en la oficina: sin los
-    # a domicilio ni los que ya salieron (salida confirmada o entregados antes
+    # a domicilio (salvo los llevados a la oficina, finalizados con un estado
+    # de oficina) ni los que ya salieron (salida confirmada o entregados antes
     # de existir la salida). «A domicilio» deja solo esos.
     # El viejo ?alcance=todos de ranking, perfiles y panel es la lista completa.
     alcance = (request.GET.get('alcance') or '').strip()
@@ -2809,7 +2810,7 @@ def ingreso_lista(request):
     if alcance == ALCANCE_DOMICILIO:
         qs = qs.filter(a_domicilio='si')
     elif alcance == ALCANCE_OFICINA:
-        qs = (qs.exclude(a_domicilio='si')
+        qs = (qs.filter(~Q(a_domicilio='si') | Q(salida__finalizado_a_domicilio=False))
               .exclude(salida__fecha_retiro_real__isnull=False)
               .exclude(estado='entregado', salida__isnull=True))
     qs = (qs
