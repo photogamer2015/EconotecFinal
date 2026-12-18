@@ -321,3 +321,62 @@ class EquiposEnOficinaSemanaTests(ActividadEquiposDiaTests):
         self.assertContains(inicio, 'En oficina <b>1</b>')
         self.assertNotContains(inicio, 'Guayaquil y Quito')
         self.assertNotContains(inicio, '<strong>Quito:</strong>')
+
+    def test_cada_dia_trae_la_lista_que_cuadra_con_su_numero(self):
+        from .views import movimiento_semana_oficina
+
+        self.crear_semana()
+        uio_hoy = IngresoEquipo.objects.get(sede='quito')
+        salio = SalidaEquipo.objects.get(fecha_retiro_real=self.hoy, finalizado_a_domicilio=False).ingreso
+        semana = movimiento_semana_oficina(self.hoy, ('guayaquil', 'quito'))
+        for dia in semana['dias']:
+            with self.subTest(dia=dia['fecha']):
+                self.assertEqual(dia['entraron'], len(dia['lista_entraron']))
+                self.assertEqual(dia['salieron'], len(dia['lista_salieron']))
+        self.assertEqual(semana['entraron'], sum(len(d['lista_entraron']) for d in semana['dias']))
+        self.assertEqual(semana['salieron'], sum(len(d['lista_salieron']) for d in semana['dias']))
+
+        lunes = semana['dias'][0]
+        self.assertIn(self.entro.pk, [i.pk for i in lunes['lista_entraron']])
+        hoy = semana['dias'][self.hoy.weekday()]
+        self.assertIn(uio_hoy.pk, [i.pk for i in hoy['lista_entraron']])
+        # El a domicilio y el finalizado en casa del cliente no salen en la lista.
+        self.assertNotIn('si', [i.a_domicilio for i in hoy['lista_entraron']])
+        self.assertEqual([i.pk for i in hoy['lista_salieron']], [salio.pk])
+
+    def test_solo_se_tocan_los_dias_vividos_con_movimiento(self):
+        from .views import movimiento_semana_oficina
+
+        self.crear_semana()
+        # Un ingreso con fecha futura no hace tocable ese día.
+        futuro = self.lunes + timedelta(days=6)
+        if futuro > self.hoy:
+            self.crear_ingreso(fecha_ingreso=futuro)
+        semana = movimiento_semana_oficina(self.hoy, ('guayaquil', 'quito'))
+        for dia in semana['dias']:
+            with self.subTest(dia=dia['fecha']):
+                con_movimiento = bool(dia['entraron'] or dia['salieron'])
+                self.assertEqual(dia['tocable'], dia['fecha'] <= self.hoy and con_movimiento)
+        self.assertTrue(semana['dias'][self.hoy.weekday()]['tocable'])
+
+    def test_inicio_muestra_los_equipos_del_dia_al_tocarlo(self):
+        self.crear_semana()
+        salio = SalidaEquipo.objects.get(fecha_retiro_real=self.hoy, finalizado_a_domicilio=False).ingreso
+        inicio = self.client.get(reverse('econotec:bienvenida'))
+        n_hoy = self.hoy.weekday() + 1
+        panel = f'id="sem-dia-panel-{n_hoy}" hidden'
+        self.assertContains(inicio, panel)
+        self.assertContains(inicio, f'data-sem-panel="sem-dia-panel-{n_hoy}"')
+        contenido = inicio.content.decode()
+        inicio_panel = contenido.index(panel)
+        fin_panel = contenido.index('class="sem-pie"')
+        trozo = contenido[inicio_panel:fin_panel]
+        self.assertIn(salio.codigo_equipo, trozo)
+        self.assertIn(reverse('econotec:ingreso_detalle', kwargs={'pk': salio.pk}), trozo)
+        self.assertIn('María Loor', trozo)
+        self.assertIn('Guayaquil', trozo)
+        self.assertIn('Quito', trozo)
+        # Los días sin movimiento no tienen panel ni se pueden tocar.
+        for i, dia in enumerate(inicio.context['semana_oficina']['dias'], start=1):
+            if not dia['tocable']:
+                self.assertNotIn(f'id="sem-dia-panel-{i}"', contenido)

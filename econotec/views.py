@@ -2,6 +2,7 @@
 Vistas principales de Econotec.
 Maneja: bienvenida, ayuda, ingresos de equipos, salidas y clientes.
 """
+from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal as D, InvalidOperation, ROUND_HALF_UP
 from io import BytesIO
@@ -495,46 +496,57 @@ def movimiento_semana_oficina(hoy, sedes):
       cuando entraran. Los finalizados en casa del cliente no cuentan.
     - En oficina: los que siguen hoy en la oficina, de cualquier semana; el
       mismo número de la pestaña «Equipos en oficina».
+
+    Cada día trae también la lista de equipos que entraron y salieron; el
+    número del día es el largo de esa misma lista, así siempre cuadran.
     """
     lunes = hoy - timedelta(days=hoy.weekday())
     domingo = lunes + timedelta(days=6)
     ingresos = ingresos_operativos_qs().filter(sede__in=sedes)
-    entradas = dict(
+    entradas = defaultdict(list)
+    for ingreso in (
         ingresos.exclude(a_domicilio='si')
         .filter(fecha_ingreso__range=(lunes, domingo))
-        .order_by()
-        .values_list('fecha_ingreso')
-        .annotate(n=Count('pk'))
-    )
-    salidas = dict(
+        .select_related('cliente')
+        .order_by('creado', 'pk')
+    ):
+        entradas[ingreso.fecha_ingreso].append(ingreso)
+    salidas = defaultdict(list)
+    for salida in (
         SalidaEquipo.objects
         .filter(
             ingreso__sede__in=sedes,
             finalizado_a_domicilio=False,
             fecha_retiro_real__range=(lunes, domingo),
         )
-        .order_by()
-        .values_list('fecha_retiro_real')
-        .annotate(n=Count('pk'))
-    )
+        .select_related('ingreso__cliente')
+        .order_by('actualizado', 'pk')
+    ):
+        salidas[salida.fecha_retiro_real].append(salida.ingreso)
     dias = []
     for i, nombre in enumerate(DIAS_SEMANA):
         fecha = lunes + timedelta(days=i)
+        lista_entraron = entradas.get(fecha, [])
+        lista_salieron = salidas.get(fecha, [])
         dias.append({
             'nombre': nombre,
             'corto': nombre[:3],
             'fecha': fecha,
-            'entraron': entradas.get(fecha, 0),
-            'salieron': salidas.get(fecha, 0),
+            'entraron': len(lista_entraron),
+            'salieron': len(lista_salieron),
+            'lista_entraron': lista_entraron,
+            'lista_salieron': lista_salieron,
             'es_hoy': fecha == hoy,
             'futuro': fecha > hoy,
+            # Solo se puede tocar un día ya vivido que tuvo movimiento.
+            'tocable': fecha <= hoy and bool(lista_entraron or lista_salieron),
         })
     return {
         'lunes': lunes,
         'domingo': domingo,
         'dias': dias,
-        'entraron': sum(entradas.values()),
-        'salieron': sum(salidas.values()),
+        'entraron': sum(d['entraron'] for d in dias),
+        'salieron': sum(d['salieron'] for d in dias),
         'en_oficina': filtrar_equipos_en_oficina(ingresos).count(),
     }
 
