@@ -3108,6 +3108,52 @@ class CategoriaEgreso(models.Model):
         return (self.nombre or '').strip().lower() == 'compra de equipo'
 
 
+class RepuestoTecnicoAdicional(models.Model):
+    """Repuestos 2 a 5 que declaró el técnico al finalizar el equipo.
+
+    El primero sigue en los campos de la finalización (SalidaEquipo.detalle_repuestos,
+    costo_repuestos, forma_pago_repuestos…), así los registros viejos y EconoBot
+    no cambian. Cada uno lleva su valor y su forma de pago, y genera su propio
+    egreso «Repuestos» en caja (Egreso.repuesto_adicional). Ver repuestos_equipo.py.
+    """
+    MAXIMO = 5  # repuestos del técnico por equipo, contando el primero
+
+    salida = models.ForeignKey(
+        SalidaEquipo, on_delete=models.CASCADE, related_name='repuestos_adicionales',
+    )
+    orden = models.PositiveSmallIntegerField(help_text='2 a 5: el 1 está en la finalización.')
+    detalle = models.CharField(max_length=200, verbose_name='Repuesto')
+    costo = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Valor (USD)')
+    forma_pago = models.CharField(
+        max_length=15, choices=SalidaEquipo.FORMAS_PAGO_REPUESTOS, verbose_name='Forma de pago',
+    )
+    banco = models.CharField(
+        max_length=20, blank=True, default='', choices=IngresoEquipo.BANCOS,
+        verbose_name='Banco de la transferencia',
+    )
+    banco_otro = models.CharField(max_length=100, blank=True, default='', verbose_name='Banco (otro)')
+
+    class Meta:
+        verbose_name = 'Repuesto adicional del técnico'
+        verbose_name_plural = 'Repuestos adicionales del técnico'
+        ordering = ['orden', 'pk']
+        constraints = [
+            models.UniqueConstraint(fields=['salida', 'orden'], name='repuesto_adicional_unico_por_orden'),
+        ]
+
+    def __str__(self):
+        return f'{self.detalle} ({self.costo})'
+
+    @property
+    def forma_pago_texto(self):
+        """«Efectivo», «Transferencia · Banco Pichincha» o «Payphone»."""
+        forma = self.get_forma_pago_display()
+        if self.forma_pago != 'transferencia':
+            return forma
+        banco = self.banco_otro if self.banco == 'otro' else self.get_banco_display()
+        return f'{forma} · {banco}' if banco else forma
+
+
 class Egreso(models.Model):
     """Cada gasto del taller (sueldos, repuestos, alquiler, etc.)"""
 
@@ -3257,10 +3303,17 @@ class Egreso(models.Model):
     )
     # Origen automático: repuesto que declaró el técnico al finalizar el equipo.
     # Se crea, cambia o quita solo desde la finalización (ver repuestos_equipo.py).
-    salida_repuesto = models.OneToOneField(
+    # Un egreso por cada repuesto del técnico: el primero (en la finalización)
+    # tiene repuesto_adicional vacío; los demás, el suyo.
+    salida_repuesto = models.ForeignKey(
         'SalidaEquipo', on_delete=models.CASCADE,
-        null=True, blank=True, related_name='egreso_repuesto',
+        null=True, blank=True, related_name='egresos_repuesto_tecnico',
         verbose_name='Repuesto declarado por el técnico',
+    )
+    repuesto_adicional = models.OneToOneField(
+        'RepuestoTecnicoAdicional', on_delete=models.CASCADE,
+        null=True, blank=True, related_name='egreso',
+        verbose_name='Repuesto adicional del técnico',
     )
     # Categoría «Repuestos»: equipo al que va el repuesto (vacío = repuesto general).
     ingreso_repuesto = models.ForeignKey(
@@ -3318,6 +3371,19 @@ class Egreso(models.Model):
                 detalle = f'{detalle} ({tarjeta_app.title()})'
             partes.append({'numero': numero, 'monto': _q2(monto), 'detalle': detalle})
         return partes
+
+    @property
+    def pago_repuesto_tecnico(self):
+        """Monto y forma de pago tal como los declaró el técnico (solo egresos «Del técnico»)."""
+        adicional = self.repuesto_adicional
+        if adicional is not None:
+            return {'monto': adicional.costo, 'forma': adicional.forma_pago,
+                    'banco': adicional.banco, 'banco_otro': adicional.banco_otro}
+        salida = self.salida_repuesto
+        if salida is None:
+            return None
+        return {'monto': salida.costo_repuestos, 'forma': salida.forma_pago_repuestos or 'efectivo',
+                'banco': salida.banco_repuestos, 'banco_otro': salida.banco_otro_repuestos}
 
     @property
     def compra_tipo_equipo_texto(self):

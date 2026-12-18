@@ -25,7 +25,7 @@ from django.utils import timezone
 
 from .models import SEDES, SEDES_EQUIPOS, Egreso, SalidaEquipo
 from .permisos import admin_requerido
-from .repuestos_equipo import caja_por_ingreso, costo_tecnico, total as total_egresos
+from .repuestos_equipo import caja_por_ingreso, repuestos_de_salida, total as total_egresos
 
 CERO = Decimal('0.00')
 
@@ -131,28 +131,32 @@ def _nombre(user):
     return user.get_full_name() or user.username
 
 
-def _egreso_automatico(salida):
-    """Egreso que generó en caja el repuesto del técnico (None si no hay)."""
-    try:
-        return salida.egreso_repuesto
-    except Egreso.DoesNotExist:
-        return None
+def _items_tecnico(salida):
+    """Cada repuesto que declaró el técnico con el egreso que generó en caja (None si falta)."""
+    egresos = {e.repuesto_adicional_id: e for e in salida.egresos_repuesto_tecnico.all()}
+    return [
+        {'repuesto': r, 'egreso': egresos.get(r.adicional.pk if r.adicional else None)}
+        for r in repuestos_de_salida(salida)
+    ]
 
 
-def _avisos(salida, caja, repuestos_tecnico, egreso_tecnico):
+def _avisos(salida, caja, repuestos_tecnico, items_tecnico):
     """Lo que no cuadra en un equipo, con su motivo."""
     avisos = []
     if caja and salida.uso_repuestos == 'no':
         avisos.append('Caja registró repuestos, pero el técnico marcó «No» al finalizar.')
     if caja and repuestos_tecnico > 0:
         avisos.append('Tiene repuestos de caja y del técnico: revisa que no sea el mismo repuesto registrado dos veces.')
-    if repuestos_tecnico > 0:
-        if egreso_tecnico is None:
-            avisos.append('El repuesto del técnico no tiene su egreso en caja.')
-        elif egreso_tecnico.monto != repuestos_tecnico:
-            avisos.append(
-                f'El egreso en caja es {_dinero(egreso_tecnico.monto)} y el técnico declaró {_dinero(repuestos_tecnico)}.'
-            )
+    for item in items_tecnico:
+        egreso, costo = item['egreso'], item['repuesto'].costo
+        if egreso is None:
+            aviso = 'El repuesto del técnico no tiene su egreso en caja.'
+        elif egreso.monto != costo:
+            aviso = f'El egreso en caja es {_dinero(egreso.monto)} y el técnico declaró {_dinero(costo)}.'
+        else:
+            continue
+        if aviso not in avisos:
+            avisos.append(aviso)
     return avisos
 
 
@@ -160,16 +164,16 @@ def _fila(salida, caja):
     ingreso = salida.ingreso
     valor = ingreso.valor_efectivo_a_cobrar
     repuestos_caja = total_egresos(caja)
-    repuestos_tecnico = costo_tecnico(salida)
+    items_tecnico = _items_tecnico(salida)
+    repuestos_tecnico = sum((i['repuesto'].costo for i in items_tecnico), CERO)
     repuestos = repuestos_caja + repuestos_tecnico
-    egreso_tecnico = _egreso_automatico(salida) if repuestos_tecnico > 0 else None
     return {
         'salida': salida,
         'ingreso': ingreso,
         'equipo': _equipo_texto(ingreso),
         'tecnico': _nombre(salida.tecnico_reparo),
-        'detalle': salida.detalle_repuestos if repuestos_tecnico > 0 else '',
-        'forma_pago_tecnico': salida.forma_pago_repuestos_texto if repuestos_tecnico > 0 else '',
+        # Repuestos del técnico (hasta 5), cada uno con su egreso en caja.
+        'tecnico_items': items_tecnico,
         'caja': caja,
         'repuestos_caja': repuestos_caja,
         'repuestos_tecnico': repuestos_tecnico,
@@ -178,8 +182,7 @@ def _fila(salida, caja):
         'valor': valor,
         'repuestos': repuestos,
         'resultado': valor - repuestos,
-        'egreso_tecnico': egreso_tecnico,
-        'avisos': _avisos(salida, caja, repuestos_tecnico, egreso_tecnico),
+        'avisos': _avisos(salida, caja, repuestos_tecnico, items_tecnico),
     }
 
 
@@ -192,7 +195,11 @@ def _filas_de(salidas):
 def _totales(filas):
     valor = sum((f['valor'] for f in filas), CERO)
     repuestos = sum((f['repuestos'] for f in filas), CERO)
-    tecnico = [f for f in filas if f['repuestos_tecnico'] > 0]
+    tecnico = [i for f in filas for i in f['tecnico_items']]
+
+    def por_forma(forma):
+        return sum((i['repuesto'].costo for i in tecnico if i['repuesto'].forma_pago == forma), CERO)
+
     return {
         'cantidad': len(filas), 'valor': valor, 'repuestos': repuestos, 'resultado': valor - repuestos,
         'caja': sum((f['repuestos_caja'] for f in filas), CERO),
@@ -200,15 +207,9 @@ def _totales(filas):
         'caja_cantidad': sum(len(f['caja']) for f in filas),
         'caja_equipos': sum(1 for f in filas if f['caja']),
         'tecnico_cantidad': len(tecnico),
-        'tecnico_efectivo': sum(
-            (f['repuestos_tecnico'] for f in tecnico if f['salida'].forma_pago_repuestos == 'efectivo'), CERO,
-        ),
-        'tecnico_transferencia': sum(
-            (f['repuestos_tecnico'] for f in tecnico if f['salida'].forma_pago_repuestos == 'transferencia'), CERO,
-        ),
-        'tecnico_payphone': sum(
-            (f['repuestos_tecnico'] for f in tecnico if f['salida'].forma_pago_repuestos == 'payphone'), CERO,
-        ),
+        'tecnico_efectivo': por_forma('efectivo'),
+        'tecnico_transferencia': por_forma('transferencia'),
+        'tecnico_payphone': por_forma('payphone'),
         'equipos_con_aviso': sum(1 for f in filas if f['avisos']),
     }
 
@@ -230,19 +231,20 @@ def _por_asesora(filas):
 
 
 def _por_tecnico(filas):
-    """Repuestos que declararon los técnicos al finalizar, agrupados por técnico."""
+    """Repuestos que declararon los técnicos al finalizar, agrupados por técnico (uno por fila)."""
     grupos = {}
     for fila in filas:
-        if fila['repuestos_tecnico'] <= 0:
+        if not fila['tecnico_items']:
             continue
         tecnico = fila['salida'].tecnico_reparo
         grupo = grupos.setdefault(tecnico.pk if tecnico else None, {
             'nombre': fila['tecnico'], 'items': [], 'total': CERO,
         })
-        grupo['items'].append(fila)
-        grupo['total'] += fila['repuestos_tecnico']
+        for item in fila['tecnico_items']:
+            grupo['items'].append({**item, 'fila': fila})
+            grupo['total'] += item['repuesto'].costo
     for grupo in grupos.values():
-        grupo['items'].sort(key=lambda f: (f['salida'].fecha_salida, f['salida'].pk))
+        grupo['items'].sort(key=lambda i: (i['fila']['salida'].fecha_salida, i['fila']['salida'].pk, i['repuesto'].orden))
     return sorted(grupos.values(), key=lambda g: (-g['total'], g['nombre']))
 
 
@@ -289,22 +291,22 @@ def _cuadre(filtros, filas, totales):
                         f'El egreso tiene fecha {egreso.fecha:%d/%m/%Y}, fuera del periodo; '
                         f'el equipo se finalizó el {fila["salida"].fecha_salida:%d/%m/%Y}.',
                         -(egreso.monto or CERO))
-        if fila['repuestos_tecnico'] > 0:
-            auto = fila['egreso_tecnico']
+        for item in fila['tecnico_items']:
+            auto, repuesto = item['egreso'], item['repuesto']
             if auto is None:
-                agregar(fila['salida'].fecha_salida, fila['ingreso'], fila['detalle'] or 'Repuesto', 'tecnico',
-                        'No tiene su egreso en caja.', -fila['repuestos_tecnico'])
+                agregar(fila['salida'].fecha_salida, fila['ingreso'], repuesto.detalle, 'tecnico',
+                        'No tiene su egreso en caja.', -repuesto.costo)
                 continue
             en_reporte.add(auto.pk)
             if auto.pk not in en_caja:
                 agregar(auto.fecha, fila['ingreso'], auto.concepto, 'tecnico',
                         f'Su egreso en caja tiene fecha {auto.fecha:%d/%m/%Y}, fuera del periodo.',
-                        -fila['repuestos_tecnico'])
-            elif auto.monto != fila['repuestos_tecnico']:
+                        -repuesto.costo)
+            elif auto.monto != repuesto.costo:
                 agregar(auto.fecha, fila['ingreso'], auto.concepto, 'tecnico',
                         f'El egreso en caja es {_dinero(auto.monto)} y el técnico declaró '
-                        f'{_dinero(fila["repuestos_tecnico"])}.',
-                        auto.monto - fila['repuestos_tecnico'])
+                        f'{_dinero(repuesto.costo)}.',
+                        auto.monto - repuesto.costo)
 
     for egreso in egresos:
         if egreso.pk in en_reporte:
@@ -335,7 +337,7 @@ def _cuadre(filtros, filas, totales):
 
 
 def _filas(filtros):
-    qs = _base(filtros).select_related('ingreso', 'ingreso__cliente', 'tecnico_reparo', 'egreso_repuesto')
+    qs = _base(filtros).select_related('ingreso', 'ingreso__cliente', 'tecnico_reparo').prefetch_related('egresos_repuesto_tecnico', 'repuestos_adicionales')
     if filtros['salida']:
         qs = qs.filter(pk=filtros['salida'])
     else:
@@ -353,7 +355,7 @@ def _resumen_mensual(filtros, year):
     qs = (
         _base(filtros)
         .filter(fecha_salida__year=year)
-        .select_related('ingreso', 'egreso_repuesto')
+        .select_related('ingreso').prefetch_related('egresos_repuesto_tecnico', 'repuestos_adicionales')
     )
     for fila in _filas_de(qs):
         mes = meses[fila['salida'].fecha_salida.month]
@@ -381,7 +383,7 @@ def repuestos_mes(year, month):
     """Gasto en repuestos (caja + técnico) y número de equipos del mes (para el Registro Administrativo)."""
     filas = _filas_de(
         _con_repuestos().filter(fecha_salida__year=year, fecha_salida__month=month)
-        .select_related('ingreso', 'egreso_repuesto')
+        .select_related('ingreso').prefetch_related('egresos_repuesto_tecnico', 'repuestos_adicionales')
     )
     return {'total': sum((f['repuestos'] for f in filas), CERO), 'cantidad': len(filas)}
 
@@ -464,10 +466,11 @@ def _pdf_tecnico(fila):
     """Celda «Técnico (al finalizar)» del PDF."""
     if fila['repuestos_tecnico'] <= 0:
         return 'Marcó «No»' if fila['salida'].uso_repuestos == 'no' else '—'
-    forma = fila['forma_pago_tecnico']
-    return (
-        f"{escape(fila['detalle'] or 'Repuesto')} <b>{_dinero(fila['repuestos_tecnico'])}</b>"
-        + (f'<br/><font size="7" color="#6b7280">{escape(forma)}</font>' if forma else '')
+    return '<br/>'.join(
+        f"{escape(i['repuesto'].detalle)} <b>{_dinero(i['repuesto'].costo)}</b>"
+        + (f'<br/><font size="7" color="#6b7280">{escape(i["repuesto"].forma_pago_texto)}</font>'
+           if i['repuesto'].forma_pago_texto else '')
+        for i in fila['tecnico_items']
     )
 
 

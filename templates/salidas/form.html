@@ -778,64 +778,81 @@
                 <div class="repuestos-caja-total"><span>Total de caja</span><b>{{ form.total_repuestos_caja|dinero_signo }}</b></div>
                 <small>Ya están registrados: no los vuelvas a escribir.</small>
             </div>
-            <label class="form-label repuestos-segundo" for="{{ form.detalle_repuestos.id_for_label }}">¿Usaste otro repuesto que no está en esta lista? Escribe su nombre (opcional)</label>
-            {{ form.detalle_repuestos }}
-            {{ form.detalle_repuestos.errors }}
-            <small>Déjalo vacío si solo usaste los repuestos de la lista.</small>
-            <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Valor de ese otro repuesto (USD)</label>
-            {{ form.costo_repuestos }}
-            {{ form.costo_repuestos.errors }}
-            <fieldset class="repuestos-pregunta repuestos-segundo" id="repuestos-forma-pago">
-                <legend class="form-label">{{ form.forma_pago_repuestos.label }}</legend>
-                <div class="repuestos-opciones">
-                    {% for opcion in form.forma_pago_repuestos %}
-                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% elif opcion.data.value == 'payphone' %}💳{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
-                    {% endfor %}
-                </div>
-                {{ form.forma_pago_repuestos.errors }}
-                <div class="repuestos-banco" data-repuestos-banco hidden>
-                    <label class="form-label" for="{{ form.banco_repuestos.id_for_label }}">🏦 {{ form.banco_repuestos.label }} *</label>
-                    {{ form.banco_repuestos }}
-                    {{ form.banco_repuestos.errors }}
-                    <div data-repuestos-banco-otro hidden>
-                        <label class="form-label" for="{{ form.banco_otro_repuestos.id_for_label }}">{{ form.banco_otro_repuestos.label }} *</label>
-                        {{ form.banco_otro_repuestos }}
-                        {{ form.banco_otro_repuestos.errors }}
-                    </div>
-                </div>
-                <small>Solo si usaste otro repuesto. La asesora de caja verá cómo se pagó.</small>
-            </fieldset>
-            <div class="repuestos-total" id="repuestos-total" aria-live="polite">Total de repuestos de este equipo: <b>{{ form.total_repuestos_caja|dinero_signo }}</b></div>
-            {% else %}
-            <label class="form-label" for="{{ form.detalle_repuestos.id_for_label }}">Nombre del repuesto o repuestos usados *</label>
-            {{ form.detalle_repuestos }}
-            {{ form.detalle_repuestos.errors }}
-            <small>Caja no registró repuestos para este equipo. Si fueron varios, sepáralos con coma. Ej.: Cabezal Epson L3150, Almohadillas.</small>
-            <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Indica el valor total que has gastado en repuestos para que este equipo quede operativo (USD) *</label>
-            {{ form.costo_repuestos }}
-            {{ form.costo_repuestos.errors }}
-            <small>Ej.: un cabezal de impresora de $55. Pon la suma de todos los repuestos de este equipo.</small>
-            <fieldset class="repuestos-pregunta repuestos-segundo" id="repuestos-forma-pago">
-                <legend class="form-label">{{ form.forma_pago_repuestos.label }} *</legend>
-                <div class="repuestos-opciones">
-                    {% for opcion in form.forma_pago_repuestos %}
-                    <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% elif opcion.data.value == 'payphone' %}💳{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
-                    {% endfor %}
-                </div>
-                {{ form.forma_pago_repuestos.errors }}
-                <div class="repuestos-banco" data-repuestos-banco hidden>
-                    <label class="form-label" for="{{ form.banco_repuestos.id_for_label }}">🏦 {{ form.banco_repuestos.label }} *</label>
-                    {{ form.banco_repuestos }}
-                    {{ form.banco_repuestos.errors }}
-                    <div data-repuestos-banco-otro hidden>
-                        <label class="form-label" for="{{ form.banco_otro_repuestos.id_for_label }}">{{ form.banco_otro_repuestos.label }} *</label>
-                        {{ form.banco_otro_repuestos }}
-                        {{ form.banco_otro_repuestos.errors }}
-                    </div>
-                </div>
-                <small>La asesora de caja verá cómo se pagó el repuesto.</small>
-            </fieldset>
             {% endif %}
+            {# Repuesto 1: en la finalización. Los demás (hasta 5) con «+ Agregar otro repuesto». #}
+            <div class="repuesto-bloque" data-repuesto-bloque="1">
+                {% if form.repuestos_caja %}
+                <label class="form-label repuestos-segundo" for="{{ form.detalle_repuestos.id_for_label }}">¿Usaste otro repuesto que no está en esta lista? Escribe su nombre (opcional)</label>
+                {{ form.detalle_repuestos }}
+                {{ form.detalle_repuestos.errors }}
+                <small>Déjalo vacío si solo usaste los repuestos de la lista.</small>
+                <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Valor de ese otro repuesto (USD)</label>
+                {% else %}
+                <label class="form-label" for="{{ form.detalle_repuestos.id_for_label }}">Nombre del repuesto *</label>
+                {{ form.detalle_repuestos }}
+                {{ form.detalle_repuestos.errors }}
+                <small>Caja no registró repuestos para este equipo. Si usaste más de uno, agrega cada uno con «➕ Agregar otro repuesto».</small>
+                <label class="form-label repuestos-segundo" for="{{ form.costo_repuestos.id_for_label }}">Valor de este repuesto (USD) *</label>
+                {% endif %}
+                {{ form.costo_repuestos }}
+                {{ form.costo_repuestos.errors }}
+                <fieldset class="repuestos-pregunta repuestos-segundo" id="repuestos-forma-pago">
+                    <legend class="form-label">{{ form.forma_pago_repuestos.label }}{% if not form.repuestos_caja %} *{% endif %}</legend>
+                    <div class="repuestos-opciones">
+                        {% for opcion in form.forma_pago_repuestos %}
+                        <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% elif opcion.data.value == 'payphone' %}💳{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
+                        {% endfor %}
+                    </div>
+                    {{ form.forma_pago_repuestos.errors }}
+                    <div class="repuestos-banco" data-repuestos-banco hidden>
+                        <label class="form-label" for="{{ form.banco_repuestos.id_for_label }}">🏦 {{ form.banco_repuestos.label }} *</label>
+                        {{ form.banco_repuestos }}
+                        {{ form.banco_repuestos.errors }}
+                        <div data-repuestos-banco-otro hidden>
+                            <label class="form-label" for="{{ form.banco_otro_repuestos.id_for_label }}">{{ form.banco_otro_repuestos.label }} *</label>
+                            {{ form.banco_otro_repuestos }}
+                            {{ form.banco_otro_repuestos.errors }}
+                        </div>
+                    </div>
+                    <small>{% if form.repuestos_caja %}Solo si usaste otro repuesto. {% endif %}La asesora de caja verá cómo se pagó.</small>
+                </fieldset>
+            </div>
+            {% for b in form.bloques_repuestos_adicionales %}
+            <div class="repuesto-bloque is-adicional" data-repuesto-bloque="{{ b.orden }}"{% if not b.visible %} hidden{% endif %}>
+                <div class="repuesto-bloque-cabecera">
+                    <strong>🔩 Repuesto {{ b.orden }}</strong>
+                    <button type="button" class="btn btn-sm btn-secondary" data-quitar-repuesto aria-label="Quitar el repuesto {{ b.orden }}">✕ Quitar</button>
+                </div>
+                <label class="form-label" for="{{ b.detalle.id_for_label }}">{{ b.detalle.label }} *</label>
+                {{ b.detalle }}
+                {{ b.detalle.errors }}
+                <label class="form-label repuestos-segundo" for="{{ b.costo.id_for_label }}">{{ b.costo.label }} *</label>
+                {{ b.costo }}
+                {{ b.costo.errors }}
+                <fieldset class="repuestos-pregunta repuestos-segundo">
+                    <legend class="form-label">{{ b.forma_pago.label }} *</legend>
+                    <div class="repuestos-opciones">
+                        {% for opcion in b.forma_pago %}
+                        <label class="repuestos-opcion">{{ opcion.tag }} <span>{% if opcion.data.value == 'efectivo' %}💵{% elif opcion.data.value == 'payphone' %}💳{% else %}🏦{% endif %} {{ opcion.choice_label }}</span></label>
+                        {% endfor %}
+                    </div>
+                    {{ b.forma_pago.errors }}
+                    <div class="repuestos-banco" data-repuestos-banco hidden>
+                        <label class="form-label" for="{{ b.banco.id_for_label }}">🏦 {{ b.banco.label }} *</label>
+                        {{ b.banco }}
+                        {{ b.banco.errors }}
+                        <div data-repuestos-banco-otro hidden>
+                            <label class="form-label" for="{{ b.banco_otro.id_for_label }}">{{ b.banco_otro.label }} *</label>
+                            {{ b.banco_otro }}
+                            {{ b.banco_otro.errors }}
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+            {% endfor %}
+            <button type="button" class="btn btn-secondary repuestos-agregar" id="repuestos-agregar">➕ Agregar otro repuesto</button>
+            <small id="repuestos-maximo" hidden>Ya agregaste 5 repuestos, el máximo por equipo.</small>
+            <div class="repuestos-total" id="repuestos-total" aria-live="polite">Total de repuestos de este equipo: <b>{{ form.total_repuestos_caja|dinero_signo }}</b></div>
         </div>
         <small class="repuestos-privado">🔒 Este valor solo lo ve el administrador. No sale en el PDF ni en la hoja del cliente.</small>
     </div>
@@ -862,6 +879,11 @@
         .repuestos-caja-quien { display: block; color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
         .repuestos-caja-total { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-color, #ccc); font-weight: 800; }
         .repuestos-total { margin-top: 12px; font-size: 13.5px; }
+        .repuesto-bloque.is-adicional { margin-top: 16px; padding-top: 14px; border-top: 1px dashed rgba(249, 118, 24, 0.45); }
+        .repuesto-bloque[hidden] { display: none; }
+        .repuesto-bloque-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .repuestos-agregar { margin-top: 14px; }
+        .repuestos-agregar[hidden], #repuestos-maximo[hidden] { display: none; }
         .repuestos-aviso {
             margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1.45;
             background: var(--tint-red-bg, #fee2e2); color: var(--tint-red-fg, #b91c1c);
@@ -869,56 +891,88 @@
     </style>
     <script>
         (function () {
+            // Repuestos usados: hasta 5, cada uno con nombre, valor y forma de pago (con su banco).
             const radios = document.querySelectorAll('input[name="{{ form.uso_repuestos.html_name }}"]');
             const bloque = document.getElementById('repuestos-valor');
-            const valor = document.getElementById('{{ form.costo_repuestos.id_for_label }}');
-            const nombre = document.getElementById('{{ form.detalle_repuestos.id_for_label }}');
-            const formaPago = document.querySelectorAll('input[name="{{ form.forma_pago_repuestos.html_name }}"]');
-            const banco = document.getElementById('{{ form.banco_repuestos.id_for_label }}');
-            const bancoOtro = document.getElementById('{{ form.banco_otro_repuestos.id_for_label }}');
             const caja = bloque.querySelector('.repuestos-caja');
             const avisoNo = document.getElementById('repuestos-aviso-no');
             const total = document.getElementById('repuestos-total');
+            const agregar = document.getElementById('repuestos-agregar');
+            const maximo = document.getElementById('repuestos-maximo');
+            const bloques = Array.from(bloque.querySelectorAll('[data-repuesto-bloque]'));
             const dinero = n => '$' + n.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const campos = b => ({
+                nombre: b.querySelector('[name^="detalle_repuestos"]'),
+                valor: b.querySelector('[name^="costo_repuestos"]'),
+                formas: b.querySelectorAll('input[name^="forma_pago_repuestos"]'),
+                banco: b.querySelector('select[name^="banco_repuestos"]'),
+                bancoOtro: b.querySelector('[name^="banco_otro_repuestos"]'),
+            });
+            const conDatos = c => Boolean((c.nombre.value || '').trim() || (c.valor.value || '').trim());
             function actualizar() {
                 const elegido = document.querySelector('input[name="{{ form.uso_repuestos.html_name }}"]:checked');
                 const usaRepuestos = !!elegido && elegido.value === 'si';
                 bloque.hidden = !usaRepuestos;
                 if (avisoNo) avisoNo.hidden = !(elegido && elegido.value === 'no');
-                valor.disabled = !usaRepuestos;
-                nombre.disabled = !usaRepuestos;
-                // Con la lista de caja, el otro repuesto es opcional: si escribe uno, pide los dos datos.
-                const otro = Boolean((nombre.value || '').trim() || (valor.value || '').trim());
-                const obligatorio = usaRepuestos && (!caja || otro);
-                valor.required = obligatorio;
-                nombre.required = obligatorio;
-                formaPago.forEach(function (r) { r.disabled = !usaRepuestos; r.required = obligatorio; });
-                // Con transferencia se pide el banco (y su nombre si es «Otro banco»).
-                const forma = document.querySelector('input[name="{{ form.forma_pago_repuestos.html_name }}"]:checked');
-                const conBanco = usaRepuestos && !!forma && forma.value === 'transferencia';
-                const conOtro = conBanco && banco.value === 'otro';
-                document.querySelectorAll('[data-repuestos-banco]').forEach(function (b) { b.hidden = !conBanco; });
-                document.querySelectorAll('[data-repuestos-banco-otro]').forEach(function (b) { b.hidden = !conOtro; });
-                banco.disabled = !conBanco;
-                banco.required = conBanco;
-                bancoOtro.disabled = !conOtro;
-                bancoOtro.required = conOtro;
-                if (total) {
-                    const suma = Number(caja.dataset.total || 0) + (Number(valor.value) > 0 ? Number(valor.value) : 0);
-                    total.querySelector('b').textContent = dinero(suma);
-                }
+                const llenos = bloques.filter(b => !b.hidden && conDatos(campos(b))).length;
+                let suma = caja ? Number(caja.dataset.total || 0) : 0;
+                bloques.forEach(function (b, i) {
+                    const c = campos(b);
+                    const activo = usaRepuestos && !b.hidden;
+                    // Un repuesto con datos pide todo. Sin la lista de caja, al menos uno es obligatorio.
+                    const obligatorio = activo && (conDatos(c) || (i === 0 && !caja && llenos === 0));
+                    c.nombre.disabled = !activo;
+                    c.nombre.required = obligatorio;
+                    c.valor.disabled = !activo;
+                    c.valor.required = obligatorio;
+                    c.formas.forEach(function (r) { r.disabled = !activo; r.required = obligatorio; });
+                    // Con transferencia se pide el banco (y su nombre si es «Otro banco»).
+                    const forma = b.querySelector('input[name^="forma_pago_repuestos"]:checked');
+                    const conBanco = activo && !!forma && forma.value === 'transferencia';
+                    const conOtro = conBanco && c.banco.value === 'otro';
+                    b.querySelector('[data-repuestos-banco]').hidden = !conBanco;
+                    b.querySelector('[data-repuestos-banco-otro]').hidden = !conOtro;
+                    c.banco.disabled = !conBanco;
+                    c.banco.required = conBanco;
+                    c.bancoOtro.disabled = !conOtro;
+                    c.bancoOtro.required = conOtro;
+                    if (activo && Number(c.valor.value) > 0) suma += Number(c.valor.value);
+                });
+                total.querySelector('b').textContent = dinero(suma);
+                const todos = bloques.every(b => !b.hidden);
+                agregar.hidden = !usaRepuestos || todos;
+                maximo.hidden = !usaRepuestos || !todos;
             }
             radios.forEach(function (radio) {
                 radio.required = true;
                 radio.addEventListener('change', function () {
                     actualizar();
-                    if (radio.checked && radio.value === 'si' && !caja) nombre.focus();
+                    if (radio.checked && radio.value === 'si' && !caja) campos(bloques[0]).nombre.focus();
                 });
             });
-            nombre.addEventListener('input', actualizar);
-            valor.addEventListener('input', actualizar);
-            formaPago.forEach(function (r) { r.addEventListener('change', actualizar); });
-            banco.addEventListener('change', actualizar);
+            agregar.addEventListener('click', function () {
+                const siguiente = bloques.find(b => b.hidden);
+                if (!siguiente) return;
+                siguiente.hidden = false;
+                actualizar();
+                campos(siguiente).nombre.focus();
+            });
+            bloque.querySelectorAll('[data-quitar-repuesto]').forEach(function (boton) {
+                boton.addEventListener('click', function () {
+                    const b = boton.closest('[data-repuesto-bloque]');
+                    const c = campos(b);
+                    c.nombre.value = '';
+                    c.valor.value = '';
+                    c.formas.forEach(function (r) { r.checked = false; });
+                    c.banco.value = '';
+                    c.bancoOtro.value = '';
+                    b.hidden = true;
+                    actualizar();
+                    agregar.focus();
+                });
+            });
+            bloque.addEventListener('input', actualizar);
+            bloque.addEventListener('change', actualizar);
             actualizar();
         })();
     </script>

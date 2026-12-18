@@ -19,7 +19,8 @@ def crear(apps, schema_editor):
 
     salidas = (
         SalidaEquipo.objects.filter(uso_repuestos='si', costo_repuestos__gt=Decimal('0.00'))
-        .exclude(egreso_repuesto__isnull=False)
+        # Sin las que ya tienen su egreso (igual con el campo uno a uno de 0104 que con el de 0107).
+        .exclude(pk__in=Egreso.objects.filter(salida_repuesto__isnull=False).values('salida_repuesto_id'))
         .select_related('ingreso')
     )
     if not salidas.exists():

@@ -156,7 +156,7 @@ class RepuestosCajaTests(TestCase):
     def test_sin_lista_de_caja_sigue_pidiendo_nombre_y_valor(self):
         respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos='', costo_repuestos='')
         self.assertContains(respuesta, 'Escribe el nombre del repuesto que usaste.')
-        self.assertContains(respuesta, 'Indica el valor total que gastaste en repuestos')
+        self.assertContains(respuesta, 'Indica cuánto costó el repuesto (mayor a $0)')
 
     def test_no_con_lista_de_caja_se_guarda_con_aviso(self):
         self.egreso_caja()
@@ -186,10 +186,10 @@ class RepuestosCajaTests(TestCase):
             'concepto': 'Cabezal Epson', 'monto_texto': '$55,00',
             'fecha': f'{self.hoy:%d/%m/%Y}', 'asesora': 'Ana Caja',
         }])
-        self.assertEqual(datos['tecnico']['detalle'], 'Rodillo')
-        self.assertEqual(datos['tecnico']['costo_texto'], '$12,00')
-        self.assertEqual(datos['tecnico']['tecnico'], 'Victor')
-        self.assertEqual(datos['tecnico']['forma_pago'], 'Efectivo')
+        self.assertEqual(datos['tecnicos'][0]['detalle'], 'Rodillo')
+        self.assertEqual(datos['tecnicos'][0]['costo_texto'], '$12,00')
+        self.assertEqual(datos['tecnicos'][0]['tecnico'], 'Victor')
+        self.assertEqual(datos['tecnicos'][0]['forma_pago'], 'Efectivo')
         # Al editar ese egreso no se lista a sí mismo.
         datos = self.client.get(url, {
             'sede': 'guayaquil', 'numero': self.ingreso.numero_equipo, 'excluir': egreso.pk,
@@ -547,3 +547,158 @@ class RepuestosCajaTests(TestCase):
         self.assertContains(respuesta, 'Ese egreso no es un repuesto del técnico')
         egreso.refresh_from_db()
         self.assertEqual(egreso.monto, Decimal('55.00'))
+
+    # ── Hasta 5 repuestos del técnico, cada uno con su valor y forma de pago ──
+    def tres_repuestos(self):
+        return dict(
+            uso_repuestos='si',
+            detalle_repuestos='Cabezal', costo_repuestos='40', forma_pago_repuestos='efectivo',
+            detalle_repuestos_2='Rodillo', costo_repuestos_2='12.50',
+            forma_pago_repuestos_2='transferencia', banco_repuestos_2='pichincha',
+            detalle_repuestos_3='Engranaje', costo_repuestos_3='7', forma_pago_repuestos_3='payphone',
+        )
+
+    def test_tecnico_declara_varios_repuestos_y_cada_uno_es_un_egreso(self):
+        respuesta = self.finalizar(**self.tres_repuestos())
+        self.assertEqual(respuesta.status_code, 302)
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+
+        # El primero en la finalización (como siempre); los demás, aparte.
+        self.assertEqual((salida.detalle_repuestos, salida.costo_repuestos, salida.forma_pago_repuestos),
+                         ('Cabezal', Decimal('40.00'), 'efectivo'))
+        self.assertEqual(
+            [(r.orden, r.detalle, r.costo, r.forma_pago_texto) for r in salida.repuestos_adicionales.all()],
+            [(2, 'Rodillo', Decimal('12.50'), 'Transferencia · Banco Pichincha'),
+             (3, 'Engranaje', Decimal('7.00'), 'Payphone')],
+        )
+        egresos = Egreso.objects.filter(salida_repuesto=salida).order_by('monto')
+        self.assertEqual(
+            [(e.concepto, e.monto, e.forma_pago_texto) for e in egresos],
+            [('Engranaje', Decimal('7.00'), 'Tarjeta · Payphone'),
+             ('Rodillo', Decimal('12.50'), 'Transferencia · Banco Pichincha'),
+             ('Cabezal', Decimal('40.00'), 'Efectivo')],
+        )
+        self.assertTrue(all(e.es_automatico for e in egresos))
+        # Restan todos del saldo de la semana.
+        self.assertEqual(saldo_semana(self.hoy)['total_egresos'], Decimal('59.50'))
+        lunes = inicio_semana(self.hoy)
+        datos = repuestos_semana(lunes, fin_semana(lunes))
+        self.assertEqual([f['repuesto'] for f in datos['filas']], ['Cabezal', 'Rodillo', 'Engranaje'])
+        self.assertEqual(datos['total_tecnico'], Decimal('59.50'))
+        # La asesora ve cada uno al buscar el equipo.
+        self.client.force_login(self.asesora)
+        datos = self.client.get(reverse('econotec:seguimiento_pago_equipo'),
+                                {'sede': 'guayaquil', 'numero': self.ingreso.numero_equipo}).json()
+        self.assertEqual([t['detalle'] for t in datos['tecnicos']], ['Cabezal', 'Rodillo', 'Engranaje'])
+
+    def test_admin_ve_cada_repuesto_del_tecnico_y_todo_cuadra(self):
+        self.finalizar(**self.tres_repuestos())
+
+        respuesta = self.ver_admin()
+
+        fila, = respuesta.context['filas']
+        self.assertEqual(fila['repuestos_tecnico'], Decimal('59.50'))
+        self.assertEqual(fila['avisos'], [])
+        totales = respuesta.context['totales']
+        self.assertEqual(
+            (totales['tecnico'], totales['tecnico_cantidad'], totales['tecnico_efectivo'],
+             totales['tecnico_transferencia'], totales['tecnico_payphone']),
+            (Decimal('59.50'), 3, Decimal('40.00'), Decimal('12.50'), Decimal('7.00')),
+        )
+        self.assertEqual(respuesta.context['cuadre']['advertencias'], 0)
+        self.assertContains(respuesta, 'Engranaje')
+        pdf = self.client.get(reverse('econotec:admin_repuestos_equipos_pdf'), {'periodo': 'mes'})
+        self.assertEqual(pdf.status_code, 200)
+
+    def test_editar_finalizacion_muestra_los_repuestos_y_quitar_uno_quita_su_egreso(self):
+        self.finalizar(**self.tres_repuestos())
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        url = reverse('econotec:salida_editar', kwargs={'pk': salida.pk})
+
+        pagina = self.client.get(url)
+        self.assertContains(pagina, 'value="Rodillo"')
+        self.assertContains(pagina, 'value="Engranaje"')
+        self.assertContains(pagina, 'Agregar otro repuesto')
+        self.assertContains(pagina, 'name="detalle_repuestos_5"')
+        self.assertNotContains(pagina, 'name="detalle_repuestos_6"')
+
+        # Se quita el Rodillo (repuesto 2): el Engranaje pasa a ser el 2 y queda un egreso por repuesto.
+        datos = self.tres_repuestos()
+        for campo in ('detalle_repuestos_2', 'costo_repuestos_2', 'forma_pago_repuestos_2', 'banco_repuestos_2'):
+            datos.pop(campo)
+        respuesta = self.client.post(url, self.datos_finalizar(**datos))
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(
+            [(r.orden, r.detalle) for r in salida.repuestos_adicionales.all()], [(2, 'Engranaje')],
+        )
+        self.assertEqual(sorted(Egreso.objects.values_list('concepto', flat=True)), ['Cabezal', 'Engranaje'])
+        self.assertEqual(Egreso.objects.get(concepto='Engranaje').forma_pago_texto, 'Tarjeta · Payphone')
+        self.assertEqual(saldo_semana(self.hoy)['total_egresos'], Decimal('47.00'))
+
+        # Con «No» se quitan todos los repuestos y sus egresos.
+        self.client.post(url, self.datos_finalizar(uso_repuestos='no'))
+        self.assertFalse(salida.repuestos_adicionales.exists())
+        self.assertFalse(Egreso.objects.exists())
+
+    def test_sin_huecos_el_primero_con_datos_va_en_la_finalizacion(self):
+        # Sin lista de caja: deja vacío el 1 y llena el 3.
+        respuesta = self.finalizar(uso_repuestos='si', detalle_repuestos_3='Rodillo', costo_repuestos_3='9',
+                                   forma_pago_repuestos_3='efectivo')
+        self.assertEqual(respuesta.status_code, 302)
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        self.assertEqual((salida.detalle_repuestos, salida.costo_repuestos), ('Rodillo', Decimal('9.00')))
+        self.assertFalse(salida.repuestos_adicionales.exists())
+        self.assertEqual(Egreso.objects.get().monto, Decimal('9.00'))
+
+    def test_cada_repuesto_adicional_pide_valor_y_banco(self):
+        respuesta = self.finalizar(
+            uso_repuestos='si', detalle_repuestos='Cabezal', costo_repuestos='40', forma_pago_repuestos='efectivo',
+            detalle_repuestos_2='Rodillo', forma_pago_repuestos_2='efectivo',
+            detalle_repuestos_3='Engranaje', costo_repuestos_3='5', forma_pago_repuestos_3='transferencia',
+            costo_repuestos_4='3',
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        errores = respuesta.context['form'].errors
+        self.assertEqual(errores['costo_repuestos_2'], ['Indica cuánto costó el repuesto (mayor a $0).'])
+        self.assertEqual(errores['banco_repuestos_3'], ['Elige de qué banco fue la transferencia del repuesto.'])
+        self.assertEqual(errores['detalle_repuestos_4'], ['Escribe el nombre de este repuesto (o quítalo).'])
+        self.assertEqual(errores['forma_pago_repuestos_4'],
+                         ['Indica si el repuesto se pagó en efectivo, por transferencia o con Payphone.'])
+        self.assertFalse(SalidaEquipo.objects.filter(ingreso=self.ingreso).exists())
+        # Los repuestos con error siguen a la vista para corregirlos.
+        bloques = {b['orden']: b['visible'] for b in respuesta.context['form'].bloques_repuestos_adicionales}
+        self.assertEqual(bloques, {2: True, 3: True, 4: True, 5: False})
+
+    def test_con_lista_de_caja_puede_sumar_varios_repuestos_propios(self):
+        self.egreso_caja()
+        self.finalizar(uso_repuestos='si', detalle_repuestos='Rodillo', costo_repuestos='12',
+                       forma_pago_repuestos='efectivo', detalle_repuestos_2='Engranaje', costo_repuestos_2='3',
+                       forma_pago_repuestos_2='efectivo')
+        lunes = inicio_semana(self.hoy)
+        datos = repuestos_semana(lunes, fin_semana(lunes))
+        self.assertEqual((datos['total_caja'], datos['total_tecnico'], datos['total']),
+                         (Decimal('55.00'), Decimal('15.00'), Decimal('70.00')))
+        self.client.force_login(self.tecnico)
+        pagina = self.client.get(reverse('econotec:salida_editar',
+                                         kwargs={'pk': SalidaEquipo.objects.get(ingreso=self.ingreso).pk}))
+        self.assertContains(pagina, 'Repuestos que caja ya registró')
+        self.assertContains(pagina, 'value="Engranaje"')
+
+    def test_admin_edita_un_repuesto_adicional_sin_tocar_los_demas(self):
+        self.finalizar(**self.tres_repuestos())
+        egreso = Egreso.objects.get(concepto='Rodillo')
+        self.client.force_login(self.admin)
+        pagina = self.client.get(reverse('econotec:seguimiento_pago'), {'semana': self.hoy.isoformat()})
+        self.assertContains(pagina, reverse('econotec:seguimiento_pago_egreso_tecnico', kwargs={'pk': egreso.pk}))
+        self.assertContains(pagina, 'data-monto="12.50"')
+
+        self.editar_tecnico(self.admin, egreso, costo_repuestos='15', forma_pago_repuestos='efectivo')
+
+        salida = SalidaEquipo.objects.get(ingreso=self.ingreso)
+        rodillo = salida.repuestos_adicionales.get(orden=2)
+        self.assertEqual((rodillo.costo, rodillo.forma_pago, rodillo.banco), (Decimal('15.00'), 'efectivo', ''))
+        egreso.refresh_from_db()
+        self.assertEqual((egreso.monto, egreso.forma_pago_texto), (Decimal('15.00'), 'Efectivo'))
+        self.assertEqual((salida.costo_repuestos, Egreso.objects.get(concepto='Cabezal').monto),
+                         (Decimal('40.00'), Decimal('40.00')))
+        self.assertEqual(saldo_semana(self.hoy)['total_egresos'], Decimal('62.00'))

@@ -635,13 +635,15 @@ def seguimiento_pago(request):
 def seguimiento_pago_egreso_tecnico(request, pk):
     """Solo el admin: corrige el monto y la forma de pago de un egreso «Del técnico».
 
-    El cambio se guarda en la finalización del equipo (lo que declaró el
-    técnico) y su egreso se actualiza solo, así el saldo de la semana y las
+    El cambio se guarda en el repuesto que declaró el técnico al finalizar el
+    equipo y su egreso se actualiza solo, así el saldo de la semana y las
     demás pantallas muestran lo mismo. Nada más del egreso cambia.
     """
     _hoy, _lunes, sede, tipo, forma_pago = _filtros_seguimiento(request)
     egreso = get_object_or_404(
-        Egreso.objects.select_related('salida_repuesto', 'categoria', 'asesora', 'ingreso_repuesto__cliente'),
+        Egreso.objects.select_related(
+            'salida_repuesto', 'repuesto_adicional', 'categoria', 'asesora', 'ingreso_repuesto__cliente',
+        ),
         pk=pk,
     )
     url = _url_hoja(egreso.fecha, tipo, sede, forma_pago)
@@ -652,7 +654,7 @@ def seguimiento_pago_egreso_tecnico(request, pk):
         messages.error(request, 'Ese egreso no es un repuesto del técnico: se edita con su botón Editar.')
         return redirect(f'{url}#egresos')
     antes = f'{dinero_signo(egreso.monto)}, {egreso.forma_pago_texto}'
-    form = RepuestoTecnicoPagoForm(request.POST, salida=egreso.salida_repuesto)
+    form = RepuestoTecnicoPagoForm(request.POST, egreso=egreso)
     if not form.is_valid():
         errores = ' '.join(e for lista in form.errors.values() for e in lista)
         messages.error(request, f'No se guardó el repuesto del técnico: {errores}')
@@ -821,10 +823,10 @@ def seguimiento_pago_equipo(request):
     """Equipo de ?sede=guayaquil|quito&numero=N, para confirmar el de un repuesto.
 
     Trae también los repuestos que ya tiene ese equipo: los registrados por
-    caja (sin el egreso ?excluir= que se está editando) y el que declaró el
+    caja (sin el egreso ?excluir= que se está editando) y los que declaró el
     técnico al finalizar, para que no se registre el mismo dos veces.
     """
-    from .repuestos_equipo import repuesto_tecnico, repuestos_caja
+    from .repuestos_equipo import repuestos_caja, repuestos_tecnico
 
     sede = (request.GET.get('sede') or '').strip()
     numero = (request.GET.get('numero') or '').strip()
@@ -839,7 +841,6 @@ def seguimiento_pago_equipo(request):
     excluir = (request.GET.get('excluir') or '').strip()
     caja = repuestos_caja(ingreso, excluir=int(excluir) if excluir.isdigit() else None)
     salida = SalidaEquipo.objects.filter(ingreso=ingreso).select_related('tecnico_reparo').first()
-    tecnico = repuesto_tecnico(salida)
 
     def nombre(user):
         return (user.get_full_name() or user.username) if user else '—'
@@ -859,13 +860,16 @@ def seguimiento_pago_equipo(request):
             }
             for e in caja
         ],
-        'tecnico': {
-            'detalle': tecnico['detalle'],
-            'costo_texto': _dinero(tecnico['costo']),
-            'tecnico': tecnico['tecnico'],
-            'fecha': f"{tecnico['fecha']:%d/%m/%Y}",
-            'forma_pago': tecnico['forma_pago'],
-        } if tecnico else None,
+        'tecnicos': [
+            {
+                'detalle': tecnico['detalle'],
+                'costo_texto': _dinero(tecnico['costo']),
+                'tecnico': tecnico['tecnico'],
+                'fecha': f"{tecnico['fecha']:%d/%m/%Y}",
+                'forma_pago': tecnico['forma_pago'],
+            }
+            for tecnico in repuestos_tecnico(salida)
+        ],
     })
 
 

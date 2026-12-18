@@ -285,8 +285,12 @@
                         {% else %}<span class="vacio-celda">—</span>{% endif %}
                     </td>
                     <td data-label="Técnico (al finalizar)">
-                        {% if f.repuestos_tecnico %}
-                        <span class="rep-origen">{{ f.detalle|default:"Repuesto" }} <b>{{ f.repuestos_tecnico|dinero_signo }}</b>{% if f.forma_pago_tecnico %}<span class="rep-muted">{% if f.salida.forma_pago_repuestos == 'efectivo' %}💵{% elif f.salida.forma_pago_repuestos == 'payphone' %}💳{% else %}🏦{% endif %} {{ f.forma_pago_tecnico }}{% if f.egreso_tecnico and f.egreso_tecnico.monto == f.repuestos_tecnico %} · ✅ en caja{% endif %}</span>{% endif %}</span>
+                        {% if f.tecnico_items %}
+                        <span class="rep-origenes">
+                            {% for i in f.tecnico_items %}{% with r=i.repuesto %}
+                            <span class="rep-origen">{{ r.detalle }} <b>{{ r.costo|dinero_signo }}</b>{% if r.forma_pago_texto %}<span class="rep-muted">{% if r.forma_pago == 'efectivo' %}💵{% elif r.forma_pago == 'payphone' %}💳{% else %}🏦{% endif %} {{ r.forma_pago_texto }}{% if i.egreso and i.egreso.monto == r.costo %} · ✅ en caja{% endif %}</span>{% endif %}</span>
+                            {% endwith %}{% endfor %}
+                        </span>
                         {% else %}<span class="vacio-celda">{% if f.salida.uso_repuestos == 'no' %}Marcó «No»{% else %}—{% endif %}</span>{% endif %}
                     </td>
                     <td data-label="Valor del equipo" class="num">{{ f.valor|dinero_signo }}</td>
@@ -404,16 +408,16 @@
             <tbody>
                 {% for g in por_tecnico %}
                 <tr class="rep-grupo"><td colspan="5" data-label="Técnico">{{ g.nombre }} · {{ g.items|length }} repuesto{{ g.items|length|pluralize }}</td><td class="num" data-label="Subtotal">{{ g.total|dinero_signo }}</td></tr>
-                {% for f in g.items %}
+                {% for i in g.items %}{% with f=i.fila r=i.repuesto %}
                 <tr>
                     <td data-label="Fecha">{{ f.salida.fecha_salida|date:"d/m/Y" }}</td>
                     <td data-label="Equipo"><a class="rep-codigo" href="{% url 'econotec:ingreso_detalle' f.ingreso.pk %}">{{ f.ingreso.codigo_equipo }}</a><span class="rep-muted">{{ f.ingreso.cliente.nombres }}</span></td>
-                    <td data-label="Repuesto">{{ f.detalle|default:"Repuesto" }}</td>
-                    <td data-label="Forma de pago">{{ f.forma_pago_tecnico|default:"—" }}</td>
-                    <td data-label="En caja">{% if f.egreso_tecnico and f.egreso_tecnico.monto == f.repuestos_tecnico %}<span class="rep-ok">✅ Sí</span>{% elif f.egreso_tecnico %}<span class="rep-aviso">⚠️ {{ f.egreso_tecnico.monto|dinero_signo }}</span>{% else %}<span class="rep-aviso">⚠️ No</span>{% endif %}</td>
-                    <td data-label="Monto" class="num gasto">{{ f.repuestos_tecnico|dinero_signo }}</td>
+                    <td data-label="Repuesto">{{ r.detalle }}</td>
+                    <td data-label="Forma de pago">{{ r.forma_pago_texto|default:"—" }}</td>
+                    <td data-label="En caja">{% if i.egreso and i.egreso.monto == r.costo %}<span class="rep-ok">✅ Sí</span>{% elif i.egreso %}<span class="rep-aviso">⚠️ {{ i.egreso.monto|dinero_signo }}</span>{% else %}<span class="rep-aviso">⚠️ No</span>{% endif %}</td>
+                    <td data-label="Monto" class="num gasto">{{ r.costo|dinero_signo }}</td>
                 </tr>
-                {% endfor %}
+                {% endwith %}{% endfor %}
                 {% endfor %}
             </tbody>
             <tfoot><tr><td colspan="5" data-label="Total">Total técnicos</td><td class="num gasto" data-label="Monto">{{ totales.tecnico|dinero_signo }}</td></tr></tfoot>

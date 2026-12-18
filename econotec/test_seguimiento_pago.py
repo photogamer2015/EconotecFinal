@@ -986,7 +986,7 @@ class EgresoSeguimientoTests(TestCase):
 
         self.assertEqual(datos, {
             'existe': True, 'codigo': self.equipo.codigo_equipo, 'cliente': 'María Loor', 'equipo': 'Laptop HP Pavilion',
-            'finalizado': False, 'caja': [], 'tecnico': None,
+            'finalizado': False, 'caja': [], 'tecnicos': [],
         })
         self.assertEqual(self.client.get(url, {'sede': 'quito', 'numero': '999999'}).json(), {'existe': False})
         self.assertEqual(self.client.get(url, {'sede': 'ventas', 'numero': '1'}).status_code, 400)

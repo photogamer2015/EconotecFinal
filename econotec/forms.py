@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from .models import (
     Cliente, IngresoEquipo, Abono, SalidaEquipo,
     CategoriaEgreso, Egreso, AvisoPanel, NotificacionAsesora, InventarioItem,
-    SEDE_PREFIJOS, TIPOS_EQUIPO,
+    RepuestoTecnicoAdicional, SEDE_PREFIJOS, TIPOS_EQUIPO,
 )
 from .permisos import GRUPOS_TECNICO, GRUPOS_ADMIN, GRUPOS_ASESOR_COMERCIAL
 
@@ -1534,21 +1534,23 @@ class BancoRepuestosMixin:
     """Banco de la transferencia del repuesto del técnico: obligatorio solo con
     transferencia, y con «Otro banco» se escribe su nombre."""
 
-    def _clean_banco_repuestos(self, cleaned):
-        if cleaned.get('forma_pago_repuestos') != 'transferencia':
-            cleaned['banco_repuestos'] = ''
-            cleaned['banco_otro_repuestos'] = ''
+    def _clean_banco_repuestos(self, cleaned, sufijo=''):
+        """`sufijo` es el del repuesto: '' el primero, '_2'… '_5' los demás."""
+        campo_banco, campo_otro = f'banco_repuestos{sufijo}', f'banco_otro_repuestos{sufijo}'
+        if cleaned.get(f'forma_pago_repuestos{sufijo}') != 'transferencia':
+            cleaned[campo_banco] = ''
+            cleaned[campo_otro] = ''
             return
-        banco = cleaned.get('banco_repuestos')
-        otro = (cleaned.get('banco_otro_repuestos') or '').strip()
-        if not banco and 'banco_repuestos' not in self.errors:
-            self.add_error('banco_repuestos', 'Elige de qué banco fue la transferencia del repuesto.')
+        banco = cleaned.get(campo_banco)
+        otro = (cleaned.get(campo_otro) or '').strip()
+        if not banco and campo_banco not in self.errors:
+            self.add_error(campo_banco, 'Elige de qué banco fue la transferencia del repuesto.')
         if banco == 'otro':
-            cleaned['banco_otro_repuestos'] = otro
-            if not otro and 'banco_otro_repuestos' not in self.errors:
-                self.add_error('banco_otro_repuestos', 'Escribe el nombre del banco.')
+            cleaned[campo_otro] = otro
+            if not otro and campo_otro not in self.errors:
+                self.add_error(campo_otro, 'Escribe el nombre del banco.')
         else:
-            cleaned['banco_otro_repuestos'] = ''
+            cleaned[campo_otro] = ''
 
 
 class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.ModelForm):
@@ -2209,7 +2211,7 @@ class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.Mod
         )
         costo = self.fields['costo_repuestos']
         costo.required = False
-        costo.label = 'Valor total gastado en repuestos (USD)'
+        costo.label = 'Valor de este repuesto (USD)'
         if self.instance.uso_repuestos != 'si' or not self.instance.costo_repuestos:
             self.initial['costo_repuestos'] = None
         # Cómo pagó el técnico ese repuesto: la asesora de caja lo ve en Seguimiento de pago.
@@ -2225,41 +2227,151 @@ class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.Mod
         banco.label = '¿De qué banco fue la transferencia?'
         self.fields['banco_otro_repuestos'].required = False
         self.fields['banco_otro_repuestos'].label = 'Nombre del banco'
+        self._agregar_repuestos_adicionales()
+
+    SUFIJOS_REPUESTOS = [''] + [f'_{n}' for n in range(2, RepuestoTecnicoAdicional.MAXIMO + 1)]
+
+    def _agregar_repuestos_adicionales(self):
+        """Campos de los repuestos 2 a 5 («+ Agregar otro repuesto»), con lo ya guardado.
+
+        Cada uno pide lo mismo que el primero: nombre, valor y forma de pago."""
+        guardados = {}
+        if self.instance.pk and self.instance.uso_repuestos == 'si':
+            guardados = {r.orden: r for r in self.instance.repuestos_adicionales.all()}
+        for sufijo in self.SUFIJOS_REPUESTOS[1:]:
+            orden = int(sufijo[1:])
+            self.fields[f'detalle_repuestos{sufijo}'] = forms.CharField(
+                required=False, max_length=200, label='Nombre del repuesto',
+                widget=forms.TextInput(attrs={
+                    'class': 'form-input', 'maxlength': '200', 'placeholder': 'Ej.: Rodillo de arrastre',
+                }),
+            )
+            self.fields[f'costo_repuestos{sufijo}'] = forms.DecimalField(
+                required=False, max_digits=10, decimal_places=2, label='Valor de este repuesto (USD)',
+                widget=forms.NumberInput(attrs={
+                    'class': 'form-input', 'step': '0.01', 'min': '0.01',
+                    'inputmode': 'decimal', 'placeholder': 'Ej.: 12.00',
+                }),
+            )
+            self.fields[f'forma_pago_repuestos{sufijo}'] = forms.ChoiceField(
+                required=False, label='¿Cómo se pagó el repuesto?',
+                choices=SalidaEquipo.FORMAS_PAGO_REPUESTOS, widget=forms.RadioSelect,
+            )
+            self.fields[f'banco_repuestos{sufijo}'] = forms.ChoiceField(
+                required=False, label='¿De qué banco fue la transferencia?',
+                choices=[('', 'Elige el banco')] + list(IngresoEquipo.BANCOS),
+                widget=forms.Select(attrs={'class': 'form-input'}),
+            )
+            self.fields[f'banco_otro_repuestos{sufijo}'] = forms.CharField(
+                required=False, max_length=100, label='Nombre del banco',
+                widget=forms.TextInput(attrs={
+                    'class': 'form-input', 'maxlength': '100', 'placeholder': 'Nombre del banco',
+                }),
+            )
+            guardado = guardados.get(orden)
+            if guardado is not None:
+                self.initial.update({
+                    f'detalle_repuestos{sufijo}': guardado.detalle,
+                    f'costo_repuestos{sufijo}': guardado.costo,
+                    f'forma_pago_repuestos{sufijo}': guardado.forma_pago,
+                    f'banco_repuestos{sufijo}': guardado.banco,
+                    f'banco_otro_repuestos{sufijo}': guardado.banco_otro,
+                })
+
+    @property
+    def bloques_repuestos_adicionales(self):
+        """Repuestos 2 a 5 para la plantilla; `visible` si ya tiene datos o errores."""
+        bloques = []
+        for sufijo in self.SUFIJOS_REPUESTOS[1:]:
+            campos = {
+                'detalle': self[f'detalle_repuestos{sufijo}'],
+                'costo': self[f'costo_repuestos{sufijo}'],
+                'forma_pago': self[f'forma_pago_repuestos{sufijo}'],
+                'banco': self[f'banco_repuestos{sufijo}'],
+                'banco_otro': self[f'banco_otro_repuestos{sufijo}'],
+            }
+            con_datos = any(
+                str(campos[c].value() or '').strip() for c in ('detalle', 'costo')
+            ) or any(campo.errors for campo in campos.values())
+            bloques.append({'orden': int(sufijo[1:]), 'visible': con_datos, **campos})
+        return bloques
+
+    def _vaciar_repuesto(self, cleaned, sufijo):
+        cleaned[f'costo_repuestos{sufijo}'] = Decimal('0.00') if not sufijo else None
+        cleaned[f'detalle_repuestos{sufijo}'] = ''
+        cleaned[f'forma_pago_repuestos{sufijo}'] = ''
+        cleaned[f'banco_repuestos{sufijo}'] = ''
+        cleaned[f'banco_otro_repuestos{sufijo}'] = ''
+
+    def _validar_repuesto(self, cleaned, sufijo):
+        """Un repuesto con datos: nombre, valor mayor a $0 y forma de pago (con su banco)."""
+        primero = not sufijo
+        campo_detalle, campo_costo = f'detalle_repuestos{sufijo}', f'costo_repuestos{sufijo}'
+        campo_forma = f'forma_pago_repuestos{sufijo}'
+        costo = cleaned.get(campo_costo)
+        if not cleaned.get(campo_detalle) and campo_detalle not in self.errors:
+            self.add_error(campo_detalle, (
+                'Escribe el nombre del otro repuesto que usaste (o deja los dos campos vacíos).'
+                if primero and self.repuestos_caja
+                else 'Escribe el nombre del repuesto que usaste.' if primero
+                else 'Escribe el nombre de este repuesto (o quítalo).'
+            ))
+        if (costo is None or costo <= 0) and campo_costo not in self.errors:
+            self.add_error(campo_costo, (
+                'Indica cuánto gastaste en ese otro repuesto (mayor a $0).'
+                if primero and self.repuestos_caja
+                else 'Indica cuánto costó el repuesto (mayor a $0).'
+            ))
+        if not cleaned.get(campo_forma) and campo_forma not in self.errors:
+            self.add_error(campo_forma, 'Indica si el repuesto se pagó en efectivo, por transferencia o con Payphone.')
+        self._clean_banco_repuestos(cleaned, sufijo)
 
     def _clean_repuestos(self, cleaned):
+        # Repuestos 2 a 5 ya limpios, para guardarlos con la finalización (ver save).
+        self.repuestos_adicionales = []
         if 'uso_repuestos' not in self.fields:
             return
         if cleaned.get('uso_repuestos') != 'si':
-            cleaned['costo_repuestos'] = Decimal('0.00')
-            cleaned['detalle_repuestos'] = ''
-            cleaned['forma_pago_repuestos'] = ''
-            cleaned['banco_repuestos'] = ''
-            cleaned['banco_otro_repuestos'] = ''
+            for sufijo in self.SUFIJOS_REPUESTOS:
+                self._vaciar_repuesto(cleaned, sufijo)
             return
-        detalle = (cleaned.get('detalle_repuestos') or '').strip()
-        cleaned['detalle_repuestos'] = detalle
-        costo = cleaned.get('costo_repuestos')
-        sin_costo = costo is None or costo <= 0
-        if self.repuestos_caja and not detalle and sin_costo and 'costo_repuestos' not in self.errors:
-            # Con la lista de caja basta: no usó otro repuesto.
-            cleaned['costo_repuestos'] = Decimal('0.00')
-            cleaned['forma_pago_repuestos'] = ''
-            cleaned['banco_repuestos'] = ''
-            cleaned['banco_otro_repuestos'] = ''
-            return
-        if not detalle and 'detalle_repuestos' not in self.errors:
-            self.add_error('detalle_repuestos', (
-                'Escribe el nombre del otro repuesto que usaste (o deja los dos campos vacíos).'
-                if self.repuestos_caja else 'Escribe el nombre del repuesto que usaste.'
-            ))
-        if sin_costo and 'costo_repuestos' not in self.errors:
-            self.add_error('costo_repuestos', (
-                'Indica cuánto gastaste en ese otro repuesto (mayor a $0).'
-                if self.repuestos_caja else 'Indica el valor total que gastaste en repuestos (mayor a $0).'
-            ))
-        if not cleaned.get('forma_pago_repuestos') and 'forma_pago_repuestos' not in self.errors:
-            self.add_error('forma_pago_repuestos', 'Indica si el repuesto se pagó en efectivo, por transferencia o con Payphone.')
-        self._clean_banco_repuestos(cleaned)
+        llenos = []
+        for sufijo in self.SUFIJOS_REPUESTOS:
+            detalle = (cleaned.get(f'detalle_repuestos{sufijo}') or '').strip()
+            cleaned[f'detalle_repuestos{sufijo}'] = detalle
+            costo = cleaned.get(f'costo_repuestos{sufijo}')
+            sin_costo = costo is None or costo <= 0
+            if detalle or not sin_costo or f'costo_repuestos{sufijo}' in self.errors:
+                llenos.append(sufijo)
+            else:
+                # Bloque vacío: no se usó (o se quitó).
+                self._vaciar_repuesto(cleaned, sufijo)
+        if not llenos and not self.repuestos_caja:
+            # Sin lista de caja, con «Sí» hay que declarar al menos un repuesto.
+            llenos = ['']
+        for sufijo in llenos:
+            self._validar_repuesto(cleaned, sufijo)
+        # Se guardan en orden, sin huecos: el primero con datos va en la finalización.
+        repuestos = [
+            {
+                'detalle': cleaned.get(f'detalle_repuestos{sufijo}'),
+                'costo': cleaned.get(f'costo_repuestos{sufijo}'),
+                'forma_pago': cleaned.get(f'forma_pago_repuestos{sufijo}'),
+                'banco': cleaned.get(f'banco_repuestos{sufijo}'),
+                'banco_otro': cleaned.get(f'banco_otro_repuestos{sufijo}'),
+            }
+            for sufijo in llenos
+        ]
+        if repuestos:
+            primero = repuestos[0]
+            cleaned['detalle_repuestos'] = primero['detalle']
+            cleaned['costo_repuestos'] = primero['costo']
+            cleaned['forma_pago_repuestos'] = primero['forma_pago']
+            cleaned['banco_repuestos'] = primero['banco']
+            cleaned['banco_otro_repuestos'] = primero['banco_otro']
+        else:
+            self._vaciar_repuesto(cleaned, '')
+        self.repuestos_adicionales = repuestos[1:]
 
     def _clean_asesora_factura(self, cleaned):
         if 'asesora_factura' not in self.fields:
@@ -2694,6 +2806,12 @@ class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.Mod
 
     def save(self, commit=True):
         salida = super().save(commit=False)
+        pendientes = getattr(self, 'repuestos_adicionales', None)
+        if 'uso_repuestos' in self.fields and pendientes is not None:
+            # Repuestos 2 a 5: los guarda la señal post_save de la finalización (con
+            # sus egresos), también cuando la vista guarda con commit=False y luego
+            # llama a salida.save().
+            salida._repuestos_adicionales = list(pendientes)
         valor_fallos_adicionales = None
         if salida.estado_reparacion == 'garantia_fallos_adicionales':
             valor_fallos_adicionales = self.cleaned_data.get('valor_final_cobrado') or Decimal('0.00')
@@ -3275,7 +3393,8 @@ class RepuestoTecnicoPagoForm(BancoRepuestosMixin, forms.Form):
     el valor y la forma de pago (con su banco) del repuesto que declaró el
     técnico al finalizar el equipo.
 
-    Se guarda en la finalización (SalidaEquipo) y su egreso se actualiza solo
+    Se guarda donde lo declaró el técnico (la finalización para el primero,
+    RepuestoTecnicoAdicional para los demás) y su egreso se actualiza solo
     (repuestos_equipo.sincronizar_egreso_tecnico), así se ve igual en todas las
     pantallas. El nombre del repuesto, la fecha y lo demás no cambian.
     """
@@ -3300,10 +3419,16 @@ class RepuestoTecnicoPagoForm(BancoRepuestosMixin, forms.Form):
 
     CAMPOS = ('costo_repuestos', 'forma_pago_repuestos', 'banco_repuestos', 'banco_otro_repuestos')
 
-    def __init__(self, *args, salida=None, **kwargs):
-        self.salida = salida
-        if salida is not None and 'initial' not in kwargs:
-            kwargs['initial'] = {campo: getattr(salida, campo) for campo in self.CAMPOS}
+    # Campo del formulario → campo de RepuestoTecnicoAdicional.
+    CAMPOS_ADICIONAL = {
+        'costo_repuestos': 'costo', 'forma_pago_repuestos': 'forma_pago',
+        'banco_repuestos': 'banco', 'banco_otro_repuestos': 'banco_otro',
+    }
+
+    def __init__(self, *args, egreso=None, **kwargs):
+        """`egreso` es el egreso «Del técnico» que se corrige."""
+        self.salida = egreso.salida_repuesto if egreso is not None else None
+        self.adicional = egreso.repuesto_adicional if egreso is not None else None
         super().__init__(*args, **kwargs)
 
     def clean_costo_repuestos(self):
@@ -3318,7 +3443,15 @@ class RepuestoTecnicoPagoForm(BancoRepuestosMixin, forms.Form):
         return cleaned
 
     def save(self):
-        """Guarda solo estos campos en la finalización; la señal post_save actualiza el egreso."""
+        """Guarda solo estos campos donde los declaró el técnico y actualiza su egreso."""
+        if self.adicional is not None:
+            for campo, destino in self.CAMPOS_ADICIONAL.items():
+                setattr(self.adicional, destino, self.cleaned_data[campo])
+            self.adicional.save(update_fields=list(self.CAMPOS_ADICIONAL.values()))
+            from .repuestos_equipo import sincronizar_egreso_tecnico
+            sincronizar_egreso_tecnico(self.salida)
+            return self.adicional
+        # El primero está en la finalización: su señal post_save actualiza el egreso.
         for campo in self.CAMPOS:
             setattr(self.salida, campo, self.cleaned_data[campo])
         self.salida.save(update_fields=list(self.CAMPOS))
