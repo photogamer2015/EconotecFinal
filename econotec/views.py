@@ -357,8 +357,9 @@ def fecha_ingreso_con_dias(fecha, hoy=None):
 # cuentan todos los equipos y deben cuadrar con lo que abren.
 ALCANCE_DOMICILIO = 'domicilio'
 ALCANCE_TODOS = 'todos'
-# Solo la lista de ingresos: equipos que no son a domicilio.
+# Solo la lista de ingresos: equipos que siguen en la oficina y los que ya salieron.
 ALCANCE_OFICINA = 'oficina'
+ALCANCE_FUERA = 'fuera'
 
 
 def alcance_domicilio(request):
@@ -467,6 +468,19 @@ def filtrar_equipos_en_oficina(qs):
     return (qs.filter(~Q(a_domicilio='si') | Q(salida__finalizado_a_domicilio=False))
             .exclude(salida__fecha_retiro_real__isnull=False)
             .exclude(estado='entregado', salida__isnull=True))
+
+
+def filtrar_equipos_fuera_de_oficina(qs):
+    """Equipos que ya salieron de la oficina.
+
+    Salida de la oficina confirmada (sin los finalizados en casa del cliente,
+    que nunca estuvieron en la oficina) o entregados antes de que existiera la
+    salida. Es la pestaña «Fuera de oficina» de la lista de equipos.
+    """
+    return qs.filter(
+        Q(salida__fecha_retiro_real__isnull=False, salida__finalizado_a_domicilio=False)
+        | (Q(estado='entregado', salida__isnull=True) & ~Q(a_domicilio='si'))
+    )
 
 
 DIAS_SEMANA = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
@@ -2891,16 +2905,19 @@ def ingreso_lista(request):
 
     # «Lista de equipos» muestra todos (los a domicilio llevan su etiqueta);
     # «En oficina» deja solo los que siguen físicamente en la oficina (ver
-    # filtrar_equipos_en_oficina). «A domicilio» deja solo esos.
+    # filtrar_equipos_en_oficina) y «Fuera de oficina», los que ya salieron.
+    # «A domicilio» deja solo esos.
     # El viejo ?alcance=todos de ranking, perfiles y panel es la lista completa.
     alcance = (request.GET.get('alcance') or '').strip()
-    if alcance not in (ALCANCE_DOMICILIO, ALCANCE_OFICINA):
+    if alcance not in (ALCANCE_DOMICILIO, ALCANCE_OFICINA, ALCANCE_FUERA):
         alcance = ''
     qs = ingresos_operativos_qs()
     if alcance == ALCANCE_DOMICILIO:
         qs = qs.filter(a_domicilio='si')
     elif alcance == ALCANCE_OFICINA:
         qs = filtrar_equipos_en_oficina(qs)
+    elif alcance == ALCANCE_FUERA:
+        qs = filtrar_equipos_fuera_de_oficina(qs)
     qs = (qs
           .select_related('cliente', 'registrado_por', 'salida')
           .prefetch_related('abonos'))

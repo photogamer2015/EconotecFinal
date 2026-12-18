@@ -335,9 +335,12 @@ class SalidaDomicilioTests(TestCase):
         domicilio_en_oficina = self.crear_ingreso()
         self.registrar(domicilio_en_oficina, 'pendiente_retiro', asesora_notificacion=str(self.asesora.pk))
         domicilio_ya_salio = self.crear_ingreso(valor=Decimal('0.00'))
-        self.registrar(domicilio_ya_salio, 'pendiente_retiro')
-        SalidaEquipo.objects.filter(ingreso=domicilio_ya_salio).update(
-            fecha_retiro_real=date.today(), estado_reparacion='retirado',
+        self.registrar(domicilio_ya_salio, 'pendiente_retiro', asesora_notificacion=str(self.asesora.pk))
+        self.assertEqual(
+            SalidaEquipo.objects.filter(ingreso=domicilio_ya_salio).update(
+                fecha_retiro_real=date.today(), estado_reparacion='retirado',
+            ),
+            1,
         )
         domicilio_en_casa = self.crear_ingreso()
         self.registrar(domicilio_en_casa, 'domicilio:reparado', pago_domicilio='despues')
@@ -350,6 +353,18 @@ class SalidaDomicilioTests(TestCase):
             set(oficina.context['ingresos']), {en_taller, por_retirar, domicilio_en_oficina},
         )
         self.assertEqual(oficina.context['total'], 3)
+
+        # «Fuera de oficina» es lo contrario: los que ya salieron. Los
+        # finalizados en casa del cliente nunca estuvieron en la oficina.
+        fuera = self.client.get(
+            reverse('econotec:ingreso_lista'), {'sede': 'todas', 'alcance': 'fuera'},
+        )
+        self.assertEqual(
+            set(fuera.context['ingresos']), {ya_salio, entregado_antiguo, domicilio_ya_salio},
+        )
+        self.assertContains(fuera, 'Equipos <span class="accent">fuera de la Oficina</span>', html=False)
+        self.assertContains(fuera, 'class="alcance-tab es-fuera activa"')
+        self.assertContains(fuera, '<input type="hidden" name="alcance" value="fuera">', html=True)
 
     def test_estado_en_la_lista_dice_a_domicilio_y_no_salio_de_la_oficina(self):
         casos = (
