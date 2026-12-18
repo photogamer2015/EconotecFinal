@@ -111,5 +111,10 @@ def _correo_en_reparacion(sender, instance, created, raw=False, **kwargs):
 def _egreso_repuesto_tecnico(sender, instance, raw=False, **kwargs):
     if raw:
         return
-    from .repuestos_equipo import sincronizar_egreso_tecnico
+    from .repuestos_equipo import guardar_repuestos_adicionales, sincronizar_egreso_tecnico
+    # El formulario de finalizar deja aquí los repuestos 2 a 5 (ver SalidaEquipoForm.save).
+    adicionales = getattr(instance, '_repuestos_adicionales', None)
+    if adicionales is not None:
+        guardar_repuestos_adicionales(instance, adicionales)
+        del instance._repuestos_adicionales
     sincronizar_egreso_tecnico(instance)

@@ -896,12 +896,12 @@
                         <span class="sp-egreso-auto" title="Se generó solo desde un Equipo a comprar: se cambia desde su ingreso.">Automático</span>
                         {% elif e.salida_repuesto_id and form_repuesto_tecnico %}
                         {# Solo el admin corrige el monto y la forma de pago (se guarda en la finalización). #}
-                        {% with r=e.salida_repuesto %}
+                        {% with r=e.pago_repuesto_tecnico %}
                         <span class="sp-egreso-auto" title="Lo declaró el técnico al finalizar el equipo.">Del técnico</span>
                         <button type="button" class="btn btn-sm btn-secondary" data-editar-tecnico
                                 data-action="{% url 'econotec:seguimiento_pago_egreso_tecnico' pk=e.pk %}?{{ filtros_qs }}"
-                                data-concepto="{{ e.concepto }}" data-monto="{{ r.costo_repuestos|stringformat:'s' }}"
-                                data-forma="{{ r.forma_pago_repuestos|default:'efectivo' }}" data-banco="{{ r.banco_repuestos }}" data-banco-otro="{{ r.banco_otro_repuestos }}"
+                                data-concepto="{{ e.concepto }}" data-monto="{{ r.monto|stringformat:'s' }}"
+                                data-forma="{{ r.forma }}" data-banco="{{ r.banco }}" data-banco-otro="{{ r.banco_otro }}"
                                 aria-label="Editar el monto y la forma de pago del repuesto {{ e.concepto }}">✏️ Editar</button>
                         {% endwith %}
                         {% elif e.salida_repuesto_id %}
@@ -1531,12 +1531,12 @@
         if (clase) el.className = clase;
         return el;
     };
-    // Repuestos que ya tiene el equipo: los de caja y el que declaró el técnico.
+    // Repuestos que ya tiene el equipo: los de caja y los que declaró el técnico.
     function mostrarPrevios(datos) {
         previos.replaceChildren();
         const caja = datos.caja || [];
-        const tecnico = datos.tecnico;
-        if (!caja.length && !tecnico) {
+        const tecnicos = datos.tecnicos || [];
+        if (!caja.length && !tecnicos.length) {
             previos.hidden = true;
             return;
         }
@@ -1545,14 +1545,12 @@
         caja.forEach(r => lista.append(elemento(
             'li', 'Caja: ' + r.concepto + ' — ' + r.monto_texto + ' (' + r.fecha + ', ' + r.asesora + ')',
         )));
-        if (tecnico) {
-            lista.append(elemento(
-                'li', 'Técnico: ' + tecnico.detalle + ' — ' + tecnico.costo_texto
-                    + ' (' + tecnico.tecnico + ', al finalizar el ' + tecnico.fecha
-                    + (tecnico.forma_pago ? '; pagó en ' + tecnico.forma_pago : '')
-                    + '; ya está en los egresos)',
-            ));
-        }
+        tecnicos.forEach(tecnico => lista.append(elemento(
+            'li', 'Técnico: ' + tecnico.detalle + ' — ' + tecnico.costo_texto
+                + ' (' + tecnico.tecnico + ', al finalizar el ' + tecnico.fecha
+                + (tecnico.forma_pago ? '; pagó en ' + tecnico.forma_pago : '')
+                + '; ya está en los egresos)',
+        )));
         previos.append(lista);
         previos.append(elemento(
             'span', 'Revisa que no sea el mismo repuesto para no registrarlo dos veces.', 'is-aviso',

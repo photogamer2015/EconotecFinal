@@ -1,7 +1,7 @@
 """Repuestos usados al finalizar el equipo y «Egresos de producto con equipo».
 
 - Finalizar / Editar finalización piden, obligatorio, si se usaron repuestos;
-  con «Sí» hay que poner el valor total gastado.
+  con «Sí» hay que poner el nombre y el valor de cada repuesto (hasta 5).
 - Solo el administrador ve esos valores: página con filtros, resultado por mes
   y un PDF interno. No salen en el PDF del cliente; el repuesto del técnico
   genera solo su egreso en caja (ver test_repuestos_caja).
@@ -85,7 +85,7 @@ class RepuestosEquipoTests(TestCase):
         self.assertContains(respuesta, '¿Has usado repuestos para reparar este equipo?')
         self.assertContains(respuesta, 'type="radio" name="uso_repuestos"', count=2)
         self.assertContains(respuesta, 'solo lo ve el administrador')
-        self.assertContains(respuesta, 'Nombre del repuesto o repuestos usados')
+        self.assertContains(respuesta, 'Nombre del repuesto *')
 
     def test_sin_responder_no_se_finaliza(self):
         ingreso = self.crear_ingreso()
@@ -98,7 +98,7 @@ class RepuestosEquipoTests(TestCase):
         ingreso = self.crear_ingreso()
         for valor in ('', '0'):
             respuesta = self.finalizar(ingreso, uso_repuestos='si', detalle_repuestos='Cabezal', costo_repuestos=valor)
-            self.assertContains(respuesta, 'Indica el valor total que gastaste en repuestos')
+            self.assertContains(respuesta, 'Indica cuánto costó el repuesto (mayor a $0)')
         self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
 
     def test_si_exige_el_nombre_del_repuesto(self):
