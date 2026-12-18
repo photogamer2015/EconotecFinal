@@ -87,6 +87,25 @@ def dinero_o_cero(valor):
     return f'${_formatear_es(_a_decimal(valor))}'
 
 
+@register.filter(name='whatsapp_fmt')
+def whatsapp_fmt(valor):
+    """Muestra un celular de Ecuador siempre igual: '0939 746 169'.
+
+    Acepta '0939746169', '593939746169', '+593 93 974 6169' o '939746169'.
+    Si el número no es un celular ecuatoriano de 10 dígitos, se muestra tal cual.
+    """
+    if not valor:
+        return ''
+    digitos = ''.join(c for c in str(valor) if c.isdigit())
+    if len(digitos) == 12 and digitos.startswith('5939'):
+        digitos = '0' + digitos[3:]
+    elif len(digitos) == 9 and digitos.startswith('9'):
+        digitos = '0' + digitos
+    if len(digitos) == 10 and digitos.startswith('09'):
+        return f'{digitos[:4]} {digitos[4:7]} {digitos[7:]}'
+    return str(valor).strip()
+
+
 @register.simple_tag
 def retencion_porcentajes():
     """Porcentajes de la retención en facturas (IVA, ret. IVA, ret. renta)."""

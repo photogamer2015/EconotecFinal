@@ -251,7 +251,7 @@
                 <th>Código</th>
                 <th>Fecha</th>
                 <th>Cliente</th>
-                <th>Cédula</th>
+                <th>WhatsApp</th>
                 <th>Equipo</th>
                 <th>Marca / Modelo</th>
                 <th>Técnico</th>
@@ -270,7 +270,7 @@
                 <td><strong style="color: var(--primary);">{{ i.codigo_equipo }}</strong>{% if not alcance and i.a_domicilio == 'si' %}<br><span class="domicilio-badge">🏠 A domicilio</span>{% endif %}</td>
                 <td>{% if i.fecha_con_dias_taller %}{{ i.fecha_con_dias_taller }}{% else %}{{ i.fecha_ingreso|date:"d/m/Y" }}{% endif %}</td>
                 <td>{{ i.cliente.nombres }}</td>
-                <td>{{ i.cliente.cedula }}</td>
+                <td style="white-space: nowrap;">{% if i.cliente.whatsapp %}📱 {{ i.cliente.whatsapp|whatsapp_fmt }}{% else %}<span style="color:#aaa;">Sin WhatsApp</span>{% endif %}</td>
                 <td>{{ i.tipo_equipo_display }}</td>
                 <td>{{ i.marca }}<br><small style="color:#888;">{{ i.modelo_serie_detalle|truncatechars:42 }}</small></td>
                 <td>
