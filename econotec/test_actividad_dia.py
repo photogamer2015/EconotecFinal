@@ -91,6 +91,16 @@ class AlertasInicioTodosLosRolesTests(ActividadEquiposDiaTests):
         usuario.groups.add(Group.objects.get_or_create(name=grupo)[0])
         return usuario
 
+    def test_todos_los_roles_ven_el_aviso_de_inventario_y_repuestos(self):
+        for nombre, grupo in (('tec', 'Tecnicos'), ('ase', 'Asesores'), ('caja', 'Asesora - Asistente de caja')):
+            with self.subTest(grupo=grupo):
+                self.client.force_login(self.crear_usuario(nombre, grupo))
+                inicio = self.client.get(reverse('econotec:bienvenida')).content.decode()
+                # Debajo del saludo y antes del buscador.
+                self.assertLess(inicio.index('id="saludo-tiempo"'), inicio.index('id="inv-rep-abrir"'))
+                self.assertLess(inicio.index('id="inv-rep-abrir"'), inicio.index('id="bg-form"'))
+                self.assertIn('id="inv-rep-dialogo"', inicio)
+
     def test_todos_los_roles_ven_las_alertas_y_hoy_ayer_con_boton_ocultar(self):
         from .permisos import GRUPO_ASISTENTE_CAJA
 

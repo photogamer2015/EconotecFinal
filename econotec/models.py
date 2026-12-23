@@ -1663,6 +1663,13 @@ class IngresoEquipo(RetencionFactura):
         return salida.cliente_ya_retiro or salida.estado_reparacion == 'retirado'
 
     @property
+    def chatarrizado(self):
+        """¿Su finalización es Chatarrización? La hoja lo dice así, en vez de
+        «retirado por el cliente». Donados y comprados conservan su estado."""
+        salida = self._salida_relacionada()
+        return salida is not None and salida.estado_reparacion == 'chatarrerizacion'
+
+    @property
     def es_ingreso_garantia(self):
         """¿Este ingreso es la garantía de otro equipo? Su salida reparada
         debe quedar como «Garantía finalizada», no como reparado."""

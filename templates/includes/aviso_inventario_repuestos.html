@@ -1,0 +1,90 @@
+{# Inicio, debajo del saludo: explica que Inventario (ventas) y Repuestos (equipos) son apartados distintos. #}
+<style>
+  .inv-rep-aviso {
+    display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 20px; padding: 14px 18px;
+    border: 2px solid #f97618; border-radius: 14px; background: rgba(249, 118, 24, .12);
+    color: var(--text-main); font: inherit; text-align: left; cursor: pointer;
+  }
+  .inv-rep-aviso:hover { background: rgba(249, 118, 24, .2); }
+  .inv-rep-aviso:focus-visible, .inv-rep-dialogo button:focus-visible { outline: 3px solid #f97618; outline-offset: 2px; }
+  .inv-rep-aviso-icono { font-size: 26px; line-height: 1; flex: none; }
+  .inv-rep-aviso-texto { flex: 1; min-width: 0; }
+  .inv-rep-aviso-texto strong { display: block; font-size: 16px; font-weight: 900; }
+  .inv-rep-aviso-texto small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-soft); }
+  .inv-rep-aviso-ver { flex: none; padding: 8px 16px; border-radius: 999px; background: #c2410c; color: #fff; font-size: 13px; font-weight: 800; }
+
+  .inv-rep-dialogo {
+    width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 32px); margin: auto; padding: 24px;
+    overflow-y: auto; border: 1px solid var(--border-color); border-radius: 18px;
+    background: var(--card-bg); color: var(--text-main); box-sizing: border-box;
+  }
+  .inv-rep-dialogo::backdrop { background: rgba(0, 0, 0, .6); }
+  .inv-rep-dialogo h3 { margin: 0 0 6px; font-size: 21px; font-weight: 900; }
+  .inv-rep-dialogo > p { margin: 0 0 16px; font-size: 14.5px; line-height: 1.5; color: var(--text-soft); }
+  .inv-rep-columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .inv-rep-tarjeta { padding: 16px; border: 1px solid var(--border-color); border-top: 5px solid #2563eb; border-radius: 12px; }
+  .inv-rep-tarjeta.repuestos { border-top-color: #f97618; }
+  .inv-rep-tarjeta h4 { margin: 0; font-size: 17px; font-weight: 900; }
+  .inv-rep-para { margin: 2px 0 10px; font-size: 14px; font-weight: 800; color: var(--text-soft); }
+  .inv-rep-tarjeta ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+  .inv-rep-tarjeta li + li { margin-top: 6px; }
+  .inv-rep-cerrar {
+    display: block; margin: 18px auto 0; padding: 11px 32px; border: 0; border-radius: 999px;
+    background: #c2410c; color: #fff; font: inherit; font-weight: 800; cursor: pointer;
+  }
+  @media (max-width: 620px) {
+    .inv-rep-aviso { flex-wrap: wrap; }
+    .inv-rep-aviso-ver { flex: 1 0 100%; text-align: center; box-sizing: border-box; }
+    .inv-rep-dialogo { padding: 18px; }
+    .inv-rep-columnas { grid-template-columns: 1fr; }
+  }
+</style>
+
+<button type="button" class="inv-rep-aviso" id="inv-rep-abrir" aria-haspopup="dialog">
+  <span class="inv-rep-aviso-icono" aria-hidden="true">📢</span>
+  <span class="inv-rep-aviso-texto">
+    <strong>Inventario y repuestos no son lo mismo</strong>
+    <small>Inventario es para vender productos. Repuestos es para reparar equipos.</small>
+  </span>
+  <span class="inv-rep-aviso-ver">Ver cómo funciona</span>
+</button>
+
+<dialog class="inv-rep-dialogo" id="inv-rep-dialogo" aria-labelledby="inv-rep-titulo">
+  <h3 id="inv-rep-titulo">¿Va en Inventario o en Repuestos?</h3>
+  <p>Son dos apartados diferentes. Si lo vas a vender, va en Inventario. Si lo usaste para reparar un equipo, va en Repuestos.</p>
+  <div class="inv-rep-columnas">
+    <section class="inv-rep-tarjeta">
+      <h4>📦 Inventario</h4>
+      <p class="inv-rep-para">Para venta de productos</p>
+      <ul>
+        <li>Agrega aquí los productos que se venden: tintas, cables HDMI, cables de poder, mandos.</li>
+        <li>Está conectado a <b>Venta de producto</b>.</li>
+        <li>No agregues aquí el repuesto que usaste para reparar un equipo.</li>
+      </ul>
+    </section>
+    <section class="inv-rep-tarjeta repuestos">
+      <h4>🔩 Repuestos</h4>
+      <p class="inv-rep-para">Para reparar un equipo</p>
+      <ul>
+        <li>Es lo que el técnico le puso a ese equipo para repararlo.</li>
+        <li>Se registra al <b>finalizar el equipo</b>, en «Repuestos usados».</li>
+        <li>Ahí marcas «Sí» y escribes el nombre del repuesto, su valor y cómo se pagó.</li>
+      </ul>
+    </section>
+  </div>
+  <button type="button" class="inv-rep-cerrar" id="inv-rep-cerrar">Entendido</button>
+</dialog>
+
+<script>
+  (function () {
+    var dialogo = document.getElementById('inv-rep-dialogo');
+    document.getElementById('inv-rep-abrir').addEventListener('click', function () { dialogo.showModal(); });
+    document.getElementById('inv-rep-cerrar').addEventListener('click', function () { dialogo.close(); });
+    // Tocar fuera de la ventana también la cierra.
+    dialogo.addEventListener('click', function (ev) {
+      if (ev.target !== dialogo) return;
+      var r = dialogo.getBoundingClientRect();
+      if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) dialogo.close();
+    });
+  })();
+</script>
