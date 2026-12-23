@@ -1747,6 +1747,9 @@
                     La finalización se registró{% if ing_form.salida_registrada.fecha_salida %} el {{ ing_form.salida_registrada.fecha_salida|date:"d/m/Y" }}{% endif %}.
                     El estado de este ingreso queda bloqueado; si necesitas cambiar el cierre, hazlo desde la finalización registrada.
                 </div>
+                {% if puede_chatarrizar %}
+                <button type="button" class="btn btn-danger" id="btn-chatarrizar" style="margin-top:12px;">♻️ Chatarrizar equipo</button>
+                {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -2000,6 +2003,65 @@
         </button>
     </div>
 </form>
+
+{% if puede_chatarrizar %}
+<form method="post" action="{% url 'econotec:ingreso_chatarrizar_directo' ingreso.pk %}" id="chatarrizar-form" hidden>{% csrf_token %}</form>
+<script>
+    // Chatarrizar directo, sin esperar el bodegaje. Con el equipo sin finalizar
+    // es una opción más de «Estado del equipo»; finalizado, un botón.
+    (function () {
+        var formulario = document.getElementById('chatarrizar-form');
+        var boton = document.getElementById('btn-chatarrizar');
+        var estado = document.querySelector('[name="ing-estado"]');
+        var CHATARRIZAR = 'chatarrizar';
+
+        function confirmar() {
+            var pregunta = '¿Estás seguro que deseas chatarrizar este equipo?';
+            var detalle = 'El equipo {{ ingreso.codigo_equipo|escapejs }} pasará a chatarrización sin esperar el bodegaje y su hoja quedará cerrada. '
+                + {% if ingreso.estado == 'donado' or ingreso.estado == 'equipo_a_comprar' %}''{% else %}'Lo que el cliente deba por la reparación quedará en $0. '{% endif %}
+                + 'Los cambios que no hayas guardado en esta página se perderán.';
+            if (!window.Swal) {
+                if (window.confirm(pregunta + '\n\n' + detalle)) formulario.submit();
+                return;
+            }
+            Swal.fire({
+                icon: 'warning',
+                title: pregunta,
+                text: detalle,
+                showCancelButton: true,
+                focusCancel: true,
+                confirmButtonText: 'Sí, chatarrizar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#888'
+            }).then(function (respuesta) {
+                if (respuesta.isConfirmed) formulario.submit();
+            });
+        }
+
+        if (boton) {
+            boton.addEventListener('click', confirmar);
+            return;
+        }
+        if (!estado) return;
+        estado.add(new Option('♻️ Chatarrizar', CHATARRIZAR));
+        var anterior = estado.value;
+        ['focus', 'pointerdown', 'keydown'].forEach(function (evento) {
+            estado.addEventListener(evento, function () {
+                if (estado.value !== CHATARRIZAR) anterior = estado.value;
+            });
+        });
+        // En captura desde el documento: corre antes que los demás controles del
+        // estado, que nunca llegan a ver «Chatarrizar» como un estado más.
+        document.addEventListener('change', function (evento) {
+            if (evento.target !== estado || estado.value !== CHATARRIZAR) return;
+            evento.stopImmediatePropagation();
+            estado.value = anterior;
+            confirmar();
+        }, true);
+    })();
+</script>
+{% endif %}
 
 {% if modo == 'editar' and pago_previo_confirmacion_total > 0 %}
 <div

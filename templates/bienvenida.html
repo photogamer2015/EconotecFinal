@@ -2831,6 +2831,44 @@
   .sem-nav-rango { font-size: 13px; font-weight: 900; color: var(--text-main); }
   .sem-nav-hoy { font-size: 11.5px; font-weight: 800; color: var(--primary-dark); text-decoration: none; }
   .sem-nav-hoy:hover { text-decoration: underline; }
+  .sem-nav.es-rango { justify-content: center; }
+  .sem-rango {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 10px;
+    padding: 8px 12px;
+    border: 1px dashed var(--border-color);
+    border-radius: 12px;
+    background: var(--surface-muted);
+  }
+  .sem-rango-lbl { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-soft); }
+  .sem-rango-campo { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--text-soft); }
+  .sem-rango-campo input {
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--card-bg);
+    color: var(--text-main);
+    font: inherit;
+    font-weight: 600;
+  }
+  .sem-rango-campo input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .sem-rango-ver {
+    padding: 7px 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    color: #fff;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .sem-rango-ver:hover { background: var(--primary-dark); }
+  .sem-rango-aviso { margin: 8px 0 0; text-align: center; font-size: 12px; font-weight: 700; color: var(--tint-amber-fg); }
   .sem-totales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 14px; }
   .sem-total {
     border-radius: 12px;
@@ -2883,6 +2921,9 @@
     .sem-nav { flex-wrap: wrap; }
     .sem-nav-centro { order: -1; flex: 1 0 100%; }
     .sem-nav-btn { flex: 1 1 0; text-align: center; padding: 8px 10px; }
+    .sem-rango-lbl { flex: 1 0 100%; text-align: center; }
+    .sem-rango-campo { flex: 1 1 130px; flex-direction: column; align-items: stretch; gap: 3px; }
+    .sem-rango-ver { flex: 1 0 100%; padding: 9px 18px; }
     .sem-dias { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .sem-largo { display: none; }
     .sem-corto { display: inline; }
@@ -3354,15 +3395,11 @@
     if (!seccion) return;
     iniciar(seccion);
 
-    // ← Semana anterior / Semana siguiente →: trae solo este apartado, sin
-    // recargar el inicio. Si algo falla, el enlace abre la página normal.
-    document.addEventListener('click', function (ev) {
-      var enlace = ev.target.closest && ev.target.closest('#semana-oficina [data-sem-semana]');
-      if (!enlace || !window.fetch) return;
-      ev.preventDefault();
+    // Trae solo este apartado con los parámetros pedidos, sin recargar el
+    // inicio. Si algo falla, abre la página normal (`respaldo`).
+    function cargar(params, respaldo) {
       var actual = document.getElementById('semana-oficina');
-      var semana = enlace.getAttribute('data-sem-semana');
-      var url = actual.getAttribute('data-sem-url') + (semana ? '?semana=' + encodeURIComponent(semana) : '');
+      var url = actual.getAttribute('data-sem-url') + (params.toString() ? '?' + params.toString() : '');
       actual.setAttribute('aria-busy', 'true');
       actual.classList.add('cargando');
       fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -3377,15 +3414,35 @@
           if (!nueva) throw new Error('semana');
           actual.replaceWith(nueva);
           iniciar(nueva);
-          // Recargar la página deja la misma semana a la vista.
+          // Recargar la página deja lo mismo a la vista.
           if (window.history && history.replaceState) {
             var dir = new URL(window.location.href);
-            if (semana) dir.searchParams.set('semana', semana); else dir.searchParams.delete('semana');
-            dir.hash = '';
+            ['semana', 'desde', 'hasta'].forEach(function (k) { dir.searchParams.delete(k); });
+            params.forEach(function (v, k) { dir.searchParams.set(k, v); });
             history.replaceState(null, '', dir.pathname + dir.search);
           }
         })
-        .catch(function () { window.location.href = enlace.href; });
+        .catch(function () { window.location.href = respaldo; });
+    }
+
+    // ← Semana anterior / Semana siguiente → / Volver a esta semana.
+    document.addEventListener('click', function (ev) {
+      var enlace = ev.target.closest && ev.target.closest('#semana-oficina [data-sem-semana]');
+      if (!enlace || !window.fetch) return;
+      ev.preventDefault();
+      var params = new URLSearchParams();
+      var semana = enlace.getAttribute('data-sem-semana');
+      if (semana) params.set('semana', semana);
+      cargar(params, enlace.href);
+    });
+
+    // Calendario Desde / Hasta.
+    document.addEventListener('submit', function (ev) {
+      var form = ev.target.closest && ev.target.closest('#semana-oficina [data-sem-rango]');
+      if (!form || !window.fetch) return;
+      ev.preventDefault();
+      var params = new URLSearchParams(new FormData(form));
+      cargar(params, form.getAttribute('action').split('#')[0] + '?' + params.toString() + '#semana-oficina');
     });
   })();
 </script>

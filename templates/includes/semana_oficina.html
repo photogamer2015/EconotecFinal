@@ -1,14 +1,14 @@
-{# «Equipos en oficina» de una semana (lunes a domingo). Recibe: semana_oficina y semana_abierta. #}
+{# «Equipos en oficina» de una semana (lunes a domingo) o de un rango del calendario. Recibe: semana_oficina y semana_abierta. #}
 {# Se usa en el inicio y en econotec:semana_oficina, que la devuelve sola al cambiar de semana. #}
-{% with s=semana_oficina %}
+{% with s=semana_oficina %}{% with cuando=s.es_actual|yesno:"esta semana,esa semana" %}{% with periodo=s.es_rango|yesno:"en esas fechas,"|default:cuando %}
 <section class="actividad-dia actividad-semana" id="semana-oficina" aria-label="Equipos en oficina por semana" data-sem-url="{% url 'econotec:semana_oficina' %}">
   <button type="button" class="actividad-dia-barra" id="semana-oficina-btn" aria-expanded="{% if semana_abierta %}true{% else %}false{% endif %}" aria-controls="semana-oficina-cuerpo">
     <span class="ad-icono" aria-hidden="true">🏢</span>
     <span class="ad-titulo">
-      <strong>Equipos en oficina {% if s.es_actual %}esta semana{% elif s.es_pasada %}· semana pasada{% else %}· semana del {{ s.lunes|date:"d/m" }}{% endif %}</strong>
-      <small>Lunes {{ s.lunes|date:"d/m" }} al domingo {{ s.domingo|date:"d/m/Y" }} · {% if s.sede == 'guayaquil' %}Guayaquil{% elif s.sede == 'quito' %}Quito{% else %}Guayaquil y Quito{% endif %}</small>
+      <strong>Equipos en oficina {% if s.es_rango %}· del {{ s.desde|date:"d/m" }} al {{ s.hasta|date:"d/m" }}{% elif s.es_actual %}esta semana{% elif s.es_pasada %}· semana pasada{% else %}· semana del {{ s.lunes|date:"d/m" }}{% endif %}</strong>
+      <small>{% if s.es_rango %}Del {{ s.desde|date:"d/m/Y" }} al {{ s.hasta|date:"d/m/Y" }} ({{ s.dias|length }} día{{ s.dias|length|pluralize }}){% else %}Lunes {{ s.lunes|date:"d/m" }} al domingo {{ s.domingo|date:"d/m/Y" }}{% endif %} · {% if s.sede == 'guayaquil' %}Guayaquil{% elif s.sede == 'quito' %}Quito{% else %}Guayaquil y Quito{% endif %}</small>
     </span>
-    <span class="ad-chips" title="Movimiento de {% if s.es_actual %}esta{% else %}esa{% endif %} semana">
+    <span class="ad-chips" title="Movimiento {% if s.es_rango %}de esas fechas{% else %}de {{ cuando }}{% endif %}">
       <span class="ad-chip s-entraron">Entraron <b>{{ s.entraron }}</b></span>
       <span class="ad-chip s-salieron">Salieron <b>{{ s.salieron }}</b></span>
       <span class="ad-chip s-oficina">En oficina{% if not s.es_actual %} hoy{% endif %} <b>{{ s.en_oficina }}</b></span>
@@ -16,28 +16,44 @@
     <span class="ad-flecha" aria-hidden="true">▼</span>
   </button>
   <div class="actividad-dia-cuerpo" id="semana-oficina-cuerpo"{% if not semana_abierta %} hidden{% endif %}>
-    <nav class="sem-nav" aria-label="Cambiar de semana">
+    <nav class="sem-nav{% if s.es_rango %} es-rango{% endif %}" aria-label="Cambiar de semana">
+      {% if not s.es_rango %}
       <a class="sem-nav-btn" href="{% url 'econotec:bienvenida' %}?semana={{ s.anterior|date:'Y-m-d' }}#semana-oficina" data-sem-semana="{{ s.anterior|date:'Y-m-d' }}">← <span class="sem-largo">Semana anterior</span><span class="sem-corto">Anterior</span></a>
+      {% endif %}
       <span class="sem-nav-centro">
-        <span class="sem-nav-rango">{% if s.es_actual %}Esta semana{% elif s.es_pasada %}Semana pasada{% else %}Semana del {{ s.lunes|date:"d/m/Y" }}{% endif %}</span>
+        <span class="sem-nav-rango">{% if s.es_rango %}Del {{ s.desde|date:"d/m/Y" }} al {{ s.hasta|date:"d/m/Y" }}{% elif s.es_actual %}Esta semana{% elif s.es_pasada %}Semana pasada{% else %}Semana del {{ s.lunes|date:"d/m/Y" }}{% endif %}</span>
         {% if not s.es_actual %}<a class="sem-nav-hoy" href="{% url 'econotec:bienvenida' %}#semana-oficina" data-sem-semana="">Volver a esta semana</a>{% endif %}
       </span>
-      {% if s.siguiente %}
+      {% if s.es_rango %}
+      {% elif s.siguiente %}
       <a class="sem-nav-btn" href="{% url 'econotec:bienvenida' %}?semana={{ s.siguiente|date:'Y-m-d' }}#semana-oficina" data-sem-semana="{{ s.siguiente|date:'Y-m-d' }}"><span class="sem-largo">Semana siguiente</span><span class="sem-corto">Siguiente</span> →</a>
       {% else %}
       <span class="sem-nav-btn deshabilitado" aria-disabled="true" title="Ya estás en la semana actual"><span class="sem-largo">Semana siguiente</span><span class="sem-corto">Siguiente</span> →</span>
       {% endif %}
     </nav>
+    <form class="sem-rango" method="get" action="{% url 'econotec:bienvenida' %}#semana-oficina" data-sem-rango>
+      <span class="sem-rango-lbl"><span aria-hidden="true">📅</span> Rango de fechas</span>
+      <label class="sem-rango-campo">Desde
+        <input type="date" name="desde" value="{{ s.desde|date:'Y-m-d' }}" max="{{ s.hoy|date:'Y-m-d' }}" required>
+      </label>
+      <label class="sem-rango-campo">Hasta
+        <input type="date" name="hasta" value="{{ s.hasta_calendario|date:'Y-m-d' }}" max="{{ s.hoy|date:'Y-m-d' }}" required>
+      </label>
+      <button type="submit" class="sem-rango-ver">Ver</button>
+    </form>
+    {% if s.recortado %}
+    <p class="sem-rango-aviso">El rango es muy largo: se muestran los últimos {{ s.max_dias_rango }} días.</p>
+    {% endif %}
     <div class="sem-totales">
       <div class="sem-total entraron">
         <span class="sem-lbl">Entraron</span>
         <span class="sem-num">{{ s.entraron }}</span>
-        <small>Ingresados {% if s.es_actual %}esta{% else %}esa{% endif %} semana (sin los a domicilio)</small>
+        <small>Ingresados {{ periodo }} (sin los a domicilio)</small>
       </div>
       <div class="sem-total salieron">
         <span class="sem-lbl">Salieron</span>
         <span class="sem-num">{{ s.salieron }}</span>
-        <small>Salida de la oficina confirmada {% if s.es_actual %}esta{% else %}esa{% endif %} semana</small>
+        <small>Salida de la oficina confirmada {{ periodo }}</small>
       </div>
       <div class="sem-total oficina">
         <span class="sem-lbl">Quedan en oficina</span>
@@ -96,9 +112,9 @@
     </div>
     {% endif %}
     <div class="sem-pie">
-      <span>↓ entraron · ↑ salieron. Toca un día para ver sus equipos. El contador vuelve a cero cada lunes; usa las flechas para ver semanas anteriores.</span>
+      <span>↓ entraron · ↑ salieron. Toca un día para ver sus equipos. El contador vuelve a cero cada lunes; usa las flechas o el calendario para ver días anteriores.</span>
       <a href="{% url 'econotec:ingreso_lista' %}?alcance=oficina{% if not s.sede %}&amp;sede=todas{% endif %}">Ver equipos en oficina →</a>
     </div>
   </div>
 </section>
-{% endwith %}
+{% endwith %}{% endwith %}{% endwith %}
