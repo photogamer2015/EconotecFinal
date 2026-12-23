@@ -89,7 +89,7 @@ def dinero_o_cero(valor):
 
 @register.filter(name='whatsapp_fmt')
 def whatsapp_fmt(valor):
-    """Muestra un celular de Ecuador siempre igual: '0939 746 169'.
+    """Muestra un celular de Ecuador siempre igual, todo unido: '0939746169'.
 
     Acepta '0939746169', '593939746169', '+593 93 974 6169' o '939746169'.
     Si el número no es un celular ecuatoriano de 10 dígitos, se muestra tal cual.
@@ -102,7 +102,7 @@ def whatsapp_fmt(valor):
     elif len(digitos) == 9 and digitos.startswith('9'):
         digitos = '0' + digitos
     if len(digitos) == 10 and digitos.startswith('09'):
-        return f'{digitos[:4]} {digitos[4:7]} {digitos[7:]}'
+        return digitos
     return str(valor).strip()
 
 
