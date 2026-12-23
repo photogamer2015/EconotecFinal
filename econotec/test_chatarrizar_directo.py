@@ -132,3 +132,22 @@ class ChatarrizarDirectoTests(TestCase):
         self.chatarrizar(ingreso)
         salida = SalidaEquipo.objects.get(ingreso=ingreso)
         self.assertEqual((salida.estado_reparacion, salida.fecha_retiro_real), ('retirado', ayer))
+
+    def test_la_hoja_dice_chatarrizado(self):
+        ingreso = self.ingreso()
+        self.chatarrizar(ingreso)
+        hoja = self.client.get(reverse('econotec:ingreso_detalle', args=[ingreso.pk]))
+        self.assertContains(hoja, '<strong>Equipo chatarrizado</strong>', html=True)
+        self.assertContains(hoja, '<div class="estado-equipo-valor">Chatarrizado</div>', html=True)
+        self.assertNotContains(hoja, 'retirado por el cliente')
+        self.assertNotContains(hoja, 'Salió de la oficina')
+        editar = self.client.get(reverse('econotec:ingreso_editar', args=[ingreso.pk]), follow=True)
+        self.assertContains(editar, 'Este equipo fue chatarrizado. La hoja de ingreso')
+
+        # El que sí retiró el cliente sigue igual.
+        retirado = self.ingreso()
+        self.finalizar(retirado, 'retirado', fecha_retiro_real=date.today())
+        hoja = self.client.get(reverse('econotec:ingreso_detalle', args=[retirado.pk]))
+        self.assertContains(hoja, '<strong>Equipo retirado por el cliente</strong>', html=True)
+        self.assertContains(hoja, 'Salió de la oficina')
+        self.assertNotContains(hoja, 'hatarrizado')

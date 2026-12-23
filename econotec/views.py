@@ -2696,7 +2696,8 @@ def ingreso_editar(request, pk):
     if ingreso.retirado_por_cliente:
         messages.warning(
             request,
-            f'Ya este equipo fue retirado por el cliente. '
+            ('Este equipo fue chatarrizado. ' if ingreso.chatarrizado
+             else 'Ya este equipo fue retirado por el cliente. ') +
             f'La hoja de ingreso {ingreso.codigo_equipo} queda cerrada y no se puede editar.'
         )
         return redirect('econotec:ingreso_detalle', pk=ingreso.pk)

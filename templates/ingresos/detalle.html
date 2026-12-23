@@ -811,7 +811,7 @@
         {% endif %}
         <a href="{% url 'econotec:ingreso_pdf' pk=ingreso.pk %}" class="btn btn-primary" target="_blank">📄 Descargar PDF</a>
         {% if ingreso.retirado_por_cliente %}
-        <button type="button" class="btn btn-secondary ingreso-edit-bloqueado" disabled title="Ya este equipo fue retirado por el cliente">
+        <button type="button" class="btn btn-secondary ingreso-edit-bloqueado" disabled title="{% if ingreso.chatarrizado %}Este equipo fue chatarrizado{% else %}Ya este equipo fue retirado por el cliente{% endif %}">
             🔒 Editar
         </button>
         {% else %}
@@ -829,8 +829,14 @@
 <div class="ingreso-retirado-alert">
     <span>🔒</span>
     <div>
+        {% if ingreso.chatarrizado %}
+        <strong>Equipo chatarrizado</strong>
+        Este equipo fue enviado a chatarrización.
+        {% else %}
         <strong>Equipo retirado por el cliente</strong>
-        Ya este equipo fue retirado por el cliente. La hoja de ingreso está cerrada y no se puede editar.
+        Ya este equipo fue retirado por el cliente.
+        {% endif %}
+        La hoja de ingreso está cerrada y no se puede editar.
     </div>
 </div>
 {% endif %}
@@ -964,8 +970,10 @@
             <div class="field-row"><span class="label">Fecha de ingreso</span><span class="value">{{ ingreso.fecha_ingreso|date:"d/m/Y" }}</span></div>
             <div class="field-row"><span class="label">Factura N°</span><span class="value">{{ ingreso.numero_factura|default:"—" }}</span></div>
             <div class="field-row"><span class="label">Estado</span><span class="value">
-                <span class="badge badge-{{ ingreso.estado_visual_key }}">{{ ingreso.estado_visual_display }}</span>
-                {% if ingreso.subestado_visual_display %}
+                <span class="badge badge-{{ ingreso.estado_visual_key }}">{% if ingreso.chatarrizado %}Chatarrizado{% else %}{{ ingreso.estado_visual_display }}{% endif %}</span>
+                {% if ingreso.chatarrizado %}
+                    <br><small class="estado-subestado-inline estado-subestado-{{ ingreso.estado_visual_key }}">↳ Enviado a chatarrización{% if salida.fecha_retiro_real %} el {{ salida.fecha_retiro_real|date:"d/m/Y" }}{% endif %}</small>
+                {% elif ingreso.subestado_visual_display %}
                     <br><small class="estado-subestado-inline estado-subestado-{{ ingreso.estado_visual_key }}">↳ {{ ingreso.subestado_visual_display }}</small>
                 {% endif %}
             </span></div>
@@ -1047,8 +1055,10 @@
             <h3>🔄 Estado del equipo</h3>
             <div class="estado-equipo-panel estado-{{ ingreso.estado_visual_key }}">
                 <div class="estado-equipo-label">Estado actual</div>
-                <div class="estado-equipo-valor">{{ ingreso.estado_visual_display }}</div>
-                {% if ingreso.subestado_visual_display %}
+                <div class="estado-equipo-valor">{% if ingreso.chatarrizado %}Chatarrizado{% else %}{{ ingreso.estado_visual_display }}{% endif %}</div>
+                {% if ingreso.chatarrizado %}
+                    <div class="estado-equipo-subestado">↳ Enviado a chatarrización{% if salida.fecha_retiro_real %} el {{ salida.fecha_retiro_real|date:"d/m/Y" }}{% endif %}</div>
+                {% elif ingreso.subestado_visual_display %}
                     <div class="estado-equipo-subestado">↳ {{ ingreso.subestado_visual_display }}</div>
                 {% endif %}
                 {% if ingreso.estado == 'garantia' and ingreso.equipo_garantia_referencia %}
@@ -1078,7 +1088,7 @@
                 </button>
                 {% endif %}
                 {% if ingreso.retirado_por_cliente %}
-                <button type="button" class="btn btn-secondary ingreso-edit-bloqueado" disabled title="Ya este equipo fue retirado por el cliente">
+                <button type="button" class="btn btn-secondary ingreso-edit-bloqueado" disabled title="{% if ingreso.chatarrizado %}Este equipo fue chatarrizado{% else %}Ya este equipo fue retirado por el cliente{% endif %}">
                     🔒 Hoja de ingreso cerrada
                 </button>
                 {% else %}
@@ -1445,7 +1455,7 @@
         <div class="info-card" style="margin-top:18px; border-left:4px solid var(--success);">
             <h3>✅ Equipo finalizado</h3>
             <div class="field-row"><span class="label">Fecha de finalización</span><span class="value">{{ salida.fecha_salida|date:"d/m/Y" }}</span></div>
-            <div class="field-row"><span class="label">Estado</span><span class="value"><span class="badge badge-{{ salida.estado_operativo_key }}">{{ salida.estado_operativo_display }}</span></span></div>
+            <div class="field-row"><span class="label">Estado</span><span class="value"><span class="badge badge-{{ salida.estado_operativo_key }}">{% if ingreso.chatarrizado %}Chatarrizado{% else %}{{ salida.estado_operativo_display }}{% endif %}</span></span></div>
             {% if salida.estado_reparacion == 'revision' %}
             <div class="field-row">
                 <span class="label">Subcategoría de revisión</span>
