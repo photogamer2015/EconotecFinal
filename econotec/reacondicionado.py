@@ -8,17 +8,21 @@ Reacondicionamiento de equipos y chatarrización de Donados / Compras.
 - Un donado o comprado también se puede chatarrizar. Eso solo guarda la fecha
   en `fecha_chatarrizacion`: el estado (Donado / Equipo a comprar), el valor
   pagado y su egreso no se tocan.
+- Desde Editar equipo también se chatarriza directo, sin esperar el bodegaje
+  (ver `chatarrizar_directo`): lo que el cliente debía por la reparación queda
+  en $0.
 - En la ventana «Reacondicionar» se elige el técnico responsable de repararlo.
   Queda en `IngresoEquipo.tecnico_reacondicionado` y ese técnico recibe
   gamificacion.PUNTOS_EQUIPO_REACONDICIONADO (Ranking y Mi perfil).
 """
 from datetime import date
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .gamificacion import PUNTOS_EQUIPO_REACONDICIONADO
-from .models import IngresoEquipo, InventarioItem, SalidaEquipo
+from .models import SEDES_EQUIPOS, IngresoEquipo, InventarioItem, SalidaEquipo
 
 
 ESTADOS_ADMINISTRATIVOS = ('donado', 'equipo_a_comprar')
@@ -265,4 +269,74 @@ def chatarrizar_administrativo(ingreso_pk):
         actualizado=timezone.now(),
     )
     ingreso.fecha_chatarrizacion = hoy
+    return ingreso
+
+
+def puede_chatarrizarse_directo(ingreso):
+    """¿Se puede chatarrizar desde Editar? El equipo sigue en la oficina, sin
+    chatarrizar ni reacondicionar. Las ventas de producto no aplican."""
+    return (
+        ingreso.sede in SEDES_EQUIPOS
+        and not ingreso.retirado_por_cliente
+        and not ingreso.fecha_chatarrizacion
+        and not ingreso.inventario_reacondicionado
+        and not _chatarrizado_en_bodegaje(ingreso)
+    )
+
+
+def _servicio_al_chatarrizar(ingreso, salida):
+    """Lo que se sigue cobrando por la reparación al chatarrizar directo.
+
+    $0, salvo que el equipo ya estuviera finalizado y esa reparación pagada:
+    ese cobro es correcto y no se convierte en saldo a favor.
+    """
+    if salida is None:
+        return Decimal('0.00')
+    servicio = ingreso.valor_servicio_a_cobrar
+    pagado = ingreso.total_abonado - ingreso.bodegaje_cobrado_en_abonos
+    return servicio if pagado >= servicio else Decimal('0.00')
+
+
+@transaction.atomic
+def chatarrizar_directo(ingreso_pk, user):
+    """Chatarriza un equipo desde Editar, esté o no finalizado, sin bodegaje.
+
+    Los donados y comprados conservan su estado y su egreso. En los demás, la
+    finalización queda como Chatarrización con salida de hoy.
+    """
+    ingreso = IngresoEquipo.objects.select_for_update().filter(pk=ingreso_pk).first()
+    if ingreso is None:
+        raise ReacondicionarError('El equipo ya no existe.')
+    if ingreso.estado in ESTADOS_ADMINISTRATIVOS:
+        return chatarrizar_administrativo(ingreso_pk)
+    if not puede_chatarrizarse_directo(ingreso):
+        raise ReacondicionarError(
+            f'{ingreso.codigo_equipo} ya salió de la oficina o ya está en chatarrización.'
+        )
+
+    hoy = timezone.localdate()
+    salida = SalidaEquipo.objects.filter(ingreso=ingreso).first()
+    servicio = _servicio_al_chatarrizar(ingreso, salida)
+    if salida is None:
+        salida = SalidaEquipo(
+            fecha_salida=hoy,
+            tecnico_reparo=ingreso.tecnico_encargado,
+            metodo_pago_final='sin_pago',
+            cliente_recibe_conforme='no',
+            registrado_por=user,
+        )
+    # Chatarrización cobra valor acordado + adicional: se reparte ahí lo que
+    # se sigue cobrando.
+    adicional = salida.valor_acordado_adicional if salida.tiene_valor_acordado_adicional else Decimal('0.00')
+    if adicional > servicio:
+        salida.aplica_valor_acordado_adicional = 'no'
+        salida.valor_acordado_adicional = adicional = Decimal('0.00')
+    ingreso.valor_acordado = servicio - adicional
+    # Una cortesía obliga a que su salida también lo sea: aquí deja de serlo.
+    ingreso.estado = 'entregado'
+    ingreso.subestado_reparacion = ''
+    salida.ingreso = ingreso
+    salida.estado_reparacion = 'chatarrerizacion'
+    salida.fecha_retiro_real = hoy  # Detiene el bodegaje.
+    salida.save()  # También guarda el ingreso.
     return ingreso

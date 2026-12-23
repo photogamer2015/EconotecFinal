@@ -12,6 +12,8 @@ ROLES DEL SISTEMA:
 |                  | Ranking de Técnicos sin valores económicos         |
 | Asesora -        | Todo lo de la Asesora, y además: Seguimiento de    |
 | Asistente de caja| pago (con registrar egresos)                       |
+| Admin, Técnico y | Chatarrizar directo desde Editar equipo, sin       |
+| Asist. de caja   | esperar el bodegaje                                |
 ─────────────────────────────────────────────────────────────────────────
 | Todos los roles  | Bodegaje / Chatarrización (enviar a chatarrización |
 |                  | y reacondicionar), Donados / Equipos a comprar e   |
@@ -136,6 +138,12 @@ def puede_confirmar_salida_fisica(user):
     """Puede confirmar la salida de la oficina (salida de retiro) de un equipo.
     → Admin o Asesora (incluida la Asistente de caja). El técnico ya no."""
     return es_admin(user) or es_asesor(user)
+
+
+def puede_chatarrizar_directo(user):
+    """Puede chatarrizar un equipo desde Editar, sin esperar el bodegaje.
+    → Admin, Técnico o Asesora - Asistente de caja. La asesora normal no."""
+    return es_admin(user) or es_tecnico(user) or es_asistente_caja(user)
 
 
 def puede_ver_valores_ranking(user):

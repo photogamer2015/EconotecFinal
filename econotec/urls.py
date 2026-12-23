@@ -119,6 +119,8 @@ urlpatterns = [
          name='equipos_administrativos_general'),
     path('ingresos/<int:pk>/reacondicionar/',
          views_admin.equipo_reacondicionar, name='equipo_reacondicionar'),
+    path('ingresos/<int:pk>/chatarrizar-directo/',
+         views.ingreso_chatarrizar_directo, name='ingreso_chatarrizar_directo'),
     path('ingresos/<int:pk>/chatarrizar/',
          views_admin.equipo_administrativo_chatarrizar,
          name='equipo_administrativo_chatarrizar'),

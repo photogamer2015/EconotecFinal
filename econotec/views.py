@@ -58,11 +58,13 @@ from .emails import (
     enviar_correo_salida_fisica_seguro,
 )
 from .pagination import paginar_resultados
+from . import reacondicionado
 from . import salida_asesora
 from . import aviso_factura
 from .sonidos import programar_sonido
 from .permisos import (
     admin_requerido, tecnico_requerido, es_admin, es_asesor, es_tecnico,
+    es_asistente_caja, puede_chatarrizar_directo,
     puede_confirmar_salida_fisica, puede_gestionar_inventario,
     puede_ver_reparacion_demorada,
 )
@@ -501,11 +503,38 @@ def lunes_de_semana(hoy, texto):
     return min(dia - timedelta(days=dia.weekday()), actual)
 
 
-def movimiento_semana_oficina(hoy, sedes, lunes=None):
+# Un rango del calendario muestra como máximo estos días (dos meses).
+MAX_DIAS_RANGO_OFICINA = 62
+
+
+def rango_de_fechas(hoy, desde_txt, hasta_txt):
+    """Rango del calendario Desde / Hasta (?desde=AAAA-MM-DD&hasta=AAAA-MM-DD).
+
+    Devuelve (desde, hasta, recortado), o None si falta una fecha o no se
+    entiende. Si vienen al revés se ordenan; «hasta» no pasa de hoy, y un rango
+    de más de MAX_DIAS_RANGO_OFICINA días se recorta a los últimos.
+    """
+    try:
+        desde = date.fromisoformat((desde_txt or '').strip())
+        hasta = date.fromisoformat((hasta_txt or '').strip())
+    except ValueError:
+        return None
+    if desde > hasta:
+        desde, hasta = hasta, desde
+    hasta = min(hasta, hoy)
+    desde = min(desde, hasta)
+    recortado = (hasta - desde).days + 1 > MAX_DIAS_RANGO_OFICINA
+    if recortado:
+        desde = hasta - timedelta(days=MAX_DIAS_RANGO_OFICINA - 1)
+    return desde, hasta, recortado
+
+
+def movimiento_semana_oficina(hoy, sedes, lunes=None, rango=None):
     """Contador semanal del inicio: de lunes a domingo, se reinicia cada lunes.
 
     Sin `lunes` es la semana actual; con él, esa semana (para ver semanas
-    anteriores). «En oficina» siempre es el de hoy.
+    anteriores). Con `rango` (de rango_de_fechas) son los días de ese rango
+    del calendario. «En oficina» siempre es el de hoy.
 
     - Entraron: equipos ingresados en la semana, sin los a domicilio (esos no
       llegan a la oficina).
@@ -518,13 +547,18 @@ def movimiento_semana_oficina(hoy, sedes, lunes=None):
     número del día es el largo de esa misma lista, así siempre cuadran.
     """
     lunes_actual = hoy - timedelta(days=hoy.weekday())
-    lunes = lunes or lunes_actual
+    if rango:
+        desde, hasta, recortado = rango
+        lunes = desde - timedelta(days=desde.weekday())
+    else:
+        lunes = lunes or lunes_actual
+        desde, hasta, recortado = lunes, lunes + timedelta(days=6), False
     domingo = lunes + timedelta(days=6)
     ingresos = ingresos_operativos_qs().filter(sede__in=sedes)
     entradas = defaultdict(list)
     for ingreso in (
         ingresos.exclude(a_domicilio='si')
-        .filter(fecha_ingreso__range=(lunes, domingo))
+        .filter(fecha_ingreso__range=(desde, hasta))
         .select_related('cliente')
         .order_by('creado', 'pk')
     ):
@@ -535,15 +569,16 @@ def movimiento_semana_oficina(hoy, sedes, lunes=None):
         .filter(
             ingreso__sede__in=sedes,
             finalizado_a_domicilio=False,
-            fecha_retiro_real__range=(lunes, domingo),
+            fecha_retiro_real__range=(desde, hasta),
         )
         .select_related('ingreso__cliente')
         .order_by('actualizado', 'pk')
     ):
         salidas[salida.fecha_retiro_real].append(salida.ingreso)
     dias = []
-    for i, nombre in enumerate(DIAS_SEMANA):
-        fecha = lunes + timedelta(days=i)
+    for i in range((hasta - desde).days + 1):
+        fecha = desde + timedelta(days=i)
+        nombre = DIAS_SEMANA[fecha.weekday()]
         lista_entraron = entradas.get(fecha, [])
         lista_salieron = salidas.get(fecha, [])
         dias.append({
@@ -562,8 +597,17 @@ def movimiento_semana_oficina(hoy, sedes, lunes=None):
     return {
         'lunes': lunes,
         'domingo': domingo,
-        'es_actual': lunes == lunes_actual,
-        'es_pasada': lunes == lunes_actual - timedelta(days=7),
+        # Días que se cuentan: la semana, o el rango del calendario.
+        'desde': desde,
+        'hasta': hasta,
+        'es_rango': bool(rango),
+        # Lo que trae el calendario: nunca un día después de hoy.
+        'hasta_calendario': min(hasta, hoy),
+        'hoy': hoy,
+        'recortado': recortado,
+        'max_dias_rango': MAX_DIAS_RANGO_OFICINA,
+        'es_actual': not rango and lunes == lunes_actual,
+        'es_pasada': not rango and lunes == lunes_actual - timedelta(days=7),
         'anterior': lunes - timedelta(days=7),
         # No hay «siguiente» desde la semana actual.
         'siguiente': lunes + timedelta(days=7) if lunes < lunes_actual else None,
@@ -574,36 +618,47 @@ def movimiento_semana_oficina(hoy, sedes, lunes=None):
     }
 
 
-def contador_semana_oficina(request, hoy, lunes=None):
+def contador_semana_oficina(request, hoy, lunes=None, rango=None):
     """Contador semanal según quién lo ve.
 
-    El administrador ve Guayaquil y Quito juntos, con el detalle de cada sede;
-    los demás, solo la sede de su sesión. `lunes` elige la semana.
+    El administrador y la asistente de caja ven Guayaquil y Quito juntos, con el
+    detalle de cada sede; los demás, solo la sede de su sesión. `lunes` elige la semana y `rango`,
+    el rango del calendario.
     """
-    if es_admin(request.user):
-        contador = movimiento_semana_oficina(hoy, SEDES_EQUIPOS, lunes)
+    if es_admin(request.user) or es_asistente_caja(request.user):
+        contador = movimiento_semana_oficina(hoy, SEDES_EQUIPOS, lunes, rango)
         contador['sede'] = ''
         contador['por_sede'] = [
-            {'nombre': nombre, **movimiento_semana_oficina(hoy, (sede,), lunes)}
+            {'nombre': nombre, **movimiento_semana_oficina(hoy, (sede,), lunes, rango)}
             for sede, nombre in (('guayaquil', 'Guayaquil'), ('quito', 'Quito'))
         ]
         return contador
     sede = (request.session.get('sede_actual') or '').strip().lower()
     sedes = (sede,) if sede in SEDES_EQUIPOS else SEDES_EQUIPOS
-    contador = movimiento_semana_oficina(hoy, sedes, lunes)
+    contador = movimiento_semana_oficina(hoy, sedes, lunes, rango)
     contador['sede'] = sede if sede in SEDES_EQUIPOS else ''
     contador['por_sede'] = []
     return contador
 
 
+def contador_oficina_pedido(request, hoy):
+    """Contador del inicio según la URL: ?desde=&hasta= (calendario) o
+    ?semana= (flechas). Devuelve (contador, se_pidio_algo)."""
+    rango = rango_de_fechas(hoy, request.GET.get('desde'), request.GET.get('hasta'))
+    semana = request.GET.get('semana')
+    contador = contador_semana_oficina(
+        request, hoy, None if rango else lunes_de_semana(hoy, semana), rango,
+    )
+    return contador, bool(rango or semana)
+
+
 @login_required
 def semana_oficina(request):
-    """Solo el apartado «Equipos en oficina» de una semana, para cambiar de
-    semana en el inicio sin recargar toda la página."""
-    hoy = date.today()
-    lunes = lunes_de_semana(hoy, request.GET.get('semana'))
+    """Solo el apartado «Equipos en oficina» de una semana o de un rango, para
+    cambiarlo en el inicio sin recargar toda la página."""
+    contador, _ = contador_oficina_pedido(request, date.today())
     return render(request, 'includes/semana_oficina.html', {
-        'semana_oficina': contador_semana_oficina(request, hoy, lunes),
+        'semana_oficina': contador,
         'semana_abierta': True,
     })
 
@@ -849,12 +904,9 @@ def bienvenida(request):
         'actividad_ayer': actividad_equipos_del_dia(hoy - timedelta(days=1)),
         'ventas_hoy': actividad_ventas_del_dia(hoy),
         'ventas_ayer': actividad_ventas_del_dia(hoy - timedelta(days=1)),
-        'semana_oficina': contador_semana_oficina(
-            request, hoy, lunes_de_semana(hoy, request.GET.get('semana')),
-        ),
-        # Al llegar con ?semana= (enlace de otra semana) el apartado ya va abierto.
-        'semana_abierta': bool(request.GET.get('semana')),
     }
+    # Al llegar con ?semana= o ?desde=&hasta= el apartado ya va abierto.
+    ctx['semana_oficina'], ctx['semana_abierta'] = contador_oficina_pedido(request, hoy)
     return render(request, 'bienvenida.html', ctx)
 
 @login_required
@@ -2693,6 +2745,10 @@ def ingreso_editar(request, pk):
             'siguiente_numero': ingreso.numero_equipo,
             'siguiente_codigo': ingreso.codigo_equipo,
             'ingreso': ingreso,
+            'puede_chatarrizar': (
+                puede_chatarrizar_directo(request.user)
+                and reacondicionado.puede_chatarrizarse_directo(ingreso)
+            ),
             'equipo_repetido_opcion': equipo_repetido_opcion,
             'pago_previo_confirmacion_anticipo': pago_previo_anticipo,
             'pago_previo_confirmacion_anticipo_texto': f'{pago_previo_anticipo:.2f}',
@@ -2929,6 +2985,44 @@ def ingreso_editar(request, pk):
         )
 
     return render_edicion(cli_form, ing_form, salida_form)
+
+
+@tecnico_requerido
+@require_POST
+def ingreso_chatarrizar_directo(request, pk):
+    """Editar equipo → Chatarrizar: sin esperar el bodegaje.
+    Solo administrador, técnicos y la asistente de caja."""
+    get_object_or_404(IngresoEquipo, pk=pk)
+    if not puede_chatarrizar_directo(request.user):
+        messages.error(
+            request,
+            'No tienes permiso para chatarrizar equipos. Lo hacen los técnicos, '
+            'la asistente de caja o un administrador.',
+        )
+        return redirect('econotec:ingreso_detalle', pk=pk)
+    try:
+        ingreso = reacondicionado.chatarrizar_directo(pk, request.user)
+    except reacondicionado.ReacondicionarError as error:
+        messages.error(request, str(error))
+        return redirect('econotec:ingreso_detalle', pk=pk)
+    if ingreso.estado in reacondicionado.ESTADOS_ADMINISTRATIVOS:
+        # Un comprado avisa al administrador, igual que desde Donados / Compras.
+        from .views_admin import _avisar_cambio_estado_compra
+        _avisar_cambio_estado_compra(request, ingreso, 'Envió a chatarrización')
+    else:
+        registrar_bitacora(
+            request.user,
+            'salida',
+            f'{_equipo_bitacora(ingreso)} #{ingreso.codigo_equipo} enviado a chatarrización desde Editar.',
+            ingreso=ingreso,
+            salida=ingreso.salida,
+        )
+    messages.success(
+        request,
+        f'{ingreso.codigo_equipo} pasó a chatarrización. Ya aparece en '
+        f'«Equipos en Chatarrización» de Bodegaje.',
+    )
+    return redirect('econotec:ingreso_detalle', pk=pk)
 
 
 @tecnico_requerido

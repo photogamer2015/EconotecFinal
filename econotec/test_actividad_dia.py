@@ -322,6 +322,23 @@ class EquiposEnOficinaSemanaTests(ActividadEquiposDiaTests):
         self.assertNotContains(inicio, 'Guayaquil y Quito')
         self.assertNotContains(inicio, '<strong>Quito:</strong>')
 
+    def test_asistente_de_caja_ve_ambas_sedes(self):
+        from .permisos import GRUPO_ASISTENTE_CAJA
+
+        self.crear_semana()
+        caja = AlertasInicioTodosLosRolesTests.crear_usuario(self, 'caja', GRUPO_ASISTENTE_CAJA)
+        self.client.force_login(caja)
+        sesion = self.client.session
+        sesion['sede_actual'] = 'quito'
+        sesion.save()
+        for ruta in ('econotec:bienvenida', 'econotec:semana_oficina'):
+            with self.subTest(ruta=ruta):
+                pagina = self.client.get(reverse(ruta))
+                self.assertContains(pagina, 'Guayaquil y Quito')
+                self.assertContains(pagina, 'Entraron <b>2</b>')
+                self.assertContains(pagina, '<strong>Guayaquil:</strong>')
+                self.assertContains(pagina, '<strong>Quito:</strong>')
+
     def test_cada_dia_trae_la_lista_que_cuadra_con_su_numero(self):
         from .views import movimiento_semana_oficina
 
@@ -439,3 +456,70 @@ class EquiposEnOficinaSemanaTests(ActividadEquiposDiaTests):
         self.client.logout()
         respuesta = self.client.get(reverse('econotec:semana_oficina'))
         self.assertEqual(respuesta.status_code, 302)
+
+    def test_rango_de_fechas_ordena_y_recorta(self):
+        from .views import MAX_DIAS_RANGO_OFICINA, rango_de_fechas
+
+        hoy = self.hoy
+        self.assertIsNone(rango_de_fechas(hoy, '', hoy.isoformat()))
+        self.assertIsNone(rango_de_fechas(hoy, 'basura', hoy.isoformat()))
+        diez = hoy - timedelta(days=10)
+        self.assertEqual(rango_de_fechas(hoy, diez.isoformat(), hoy.isoformat()), (diez, hoy, False))
+        # Al revés se ordena; el futuro no pasa de hoy.
+        self.assertEqual(rango_de_fechas(hoy, hoy.isoformat(), diez.isoformat()), (diez, hoy, False))
+        manana = hoy + timedelta(days=5)
+        self.assertEqual(rango_de_fechas(hoy, diez.isoformat(), manana.isoformat()), (diez, hoy, False))
+        # Un rango muy largo se queda con los últimos días.
+        lejos = hoy - timedelta(days=400)
+        desde, hasta, recortado = rango_de_fechas(hoy, lejos.isoformat(), hoy.isoformat())
+        self.assertTrue(recortado)
+        self.assertEqual(hasta, hoy)
+        self.assertEqual((hasta - desde).days + 1, MAX_DIAS_RANGO_OFICINA)
+
+    def test_rango_cuenta_todos_sus_dias(self):
+        from .views import movimiento_semana_oficina
+
+        self.crear_semana()
+        # De hace 10 días hasta hoy: incluye la semana pasada y esta.
+        desde = self.hoy - timedelta(days=10)
+        rango = movimiento_semana_oficina(self.hoy, ('guayaquil',), rango=(desde, self.hoy, False))
+        self.assertTrue(rango['es_rango'])
+        self.assertFalse(rango['es_actual'])
+        self.assertEqual(len(rango['dias']), 11)
+        self.assertEqual(rango['dias'][0]['fecha'], desde)
+        self.assertEqual(rango['dias'][-1]['fecha'], self.hoy)
+        # Esta semana (1 entró, 1 salió) más la semana pasada dentro del rango.
+        pasada = movimiento_semana_oficina(self.hoy, ('guayaquil',), self.lunes - timedelta(days=7))
+        actual = movimiento_semana_oficina(self.hoy, ('guayaquil',))
+        esperado_entraron = sum(
+            d['entraron'] for d in pasada['dias'] + actual['dias'] if desde <= d['fecha'] <= self.hoy
+        )
+        self.assertEqual(rango['entraron'], esperado_entraron)
+        self.assertEqual(rango['entraron'], sum(d['entraron'] for d in rango['dias']))
+        self.assertEqual(rango['en_oficina'], actual['en_oficina'])
+
+    def test_calendario_en_el_inicio_y_en_la_vista_parcial(self):
+        self.crear_semana()
+        inicio = self.client.get(reverse('econotec:bienvenida'))
+        self.assertContains(inicio, 'data-sem-rango')
+        self.assertContains(inicio, f'name="hasta" value="{self.hoy.isoformat()}" max="{self.hoy.isoformat()}"')
+
+        desde = self.hoy - timedelta(days=10)
+        parcial = self.client.get(
+            reverse('econotec:semana_oficina'),
+            {'desde': desde.isoformat(), 'hasta': self.hoy.isoformat()},
+        )
+        self.assertEqual(parcial.status_code, 200)
+        self.assertContains(parcial, f'Equipos en oficina · del {desde:%d/%m} al {self.hoy:%d/%m}')
+        self.assertContains(parcial, '(11 días)')
+        self.assertContains(parcial, 'Ingresados en esas fechas')
+        self.assertContains(parcial, 'Volver a esta semana')
+        self.assertNotContains(parcial, 'Semana anterior')
+        self.assertContains(parcial, f'name="desde" value="{desde.isoformat()}"')
+
+        # Sin JavaScript, el formulario abre el inicio con el rango.
+        inicio = self.client.get(
+            reverse('econotec:bienvenida'), {'desde': desde.isoformat(), 'hasta': self.hoy.isoformat()},
+        )
+        self.assertTrue(inicio.context['semana_oficina']['es_rango'])
+        self.assertContains(inicio, 'id="semana-oficina-cuerpo">')
