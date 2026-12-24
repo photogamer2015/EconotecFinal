@@ -3,78 +3,94 @@
 {% block title %}Clientes — Econotec{% endblock %}
 
 {% block content %}
+{% include 'includes/iconos_inicio.html' %}
+{% include 'includes/estilo_apartados.html' %}
 <div class="crumb">
     <a href="{% url 'econotec:bienvenida' %}">Inicio</a> / Clientes
 </div>
 
-<h2 class="page-title">Directorio de <span class="accent">Clientes</span></h2>
-<p class="page-subtitle">{{ total }} clientes registrados.</p>
-
-<div class="toolbar" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
-    <form method="get" style="display: flex; gap: 8px; flex-wrap: wrap;">
-        <input type="text" name="q" value="{{ q }}" placeholder="Buscar por cédula, nombre, WhatsApp…" class="form-input" style="min-width: 280px;">
-        <select name="sede" class="form-input" style="width: auto;">
-            <option value="">Todas las sedes</option>
-            <option value="guayaquil" {% if sede_filtro == 'guayaquil' %}selected{% endif %}>Guayaquil (G)</option>
-            <option value="quito" {% if sede_filtro == 'quito' %}selected{% endif %}>Quito (U)</option>
-        </select>
-        <button type="submit" class="btn btn-primary">Filtrar</button>
-    </form>
-    <div style="display: flex; gap: 8px;">
-        <button onclick="window.print()" class="btn btn-secondary">🖨️ Imprimir</button>
-        <a href="{% url 'econotec:cliente_export' %}" class="btn btn-success">📊 Exportar Excel</a>
+<section class="ec-card" aria-label="Directorio de clientes">
+    <div class="ec-card-head">
+        <div class="ec-card-titulo">
+            <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-personas"/></svg>
+            <h2>Directorio de Clientes
+                <small>{{ total }} {% if q or sede_filtro %}resultado{{ total|pluralize }}{% else %}cliente{{ total|pluralize }} registrado{{ total|pluralize }}{% endif %}</small>
+            </h2>
+        </div>
+        <nav class="ec-switch no-print" aria-label="Filtrar por sede">
+            <a href="?q={{ q|urlencode }}"{% if sede_filtro != 'guayaquil' and sede_filtro != 'quito' %} aria-current="true"{% endif %}>Todas</a>
+            <a href="?q={{ q|urlencode }}&amp;sede=guayaquil"{% if sede_filtro == 'guayaquil' %} aria-current="true"{% endif %}>Guayaquil</a>
+            <a href="?q={{ q|urlencode }}&amp;sede=quito"{% if sede_filtro == 'quito' %} aria-current="true"{% endif %}>Quito</a>
+        </nav>
     </div>
-</div>
 
-{% if clientes %}
-<div class="table-wrap">
-    <table>
-        <thead>
-            <tr>
-                <th>Cédula / RUC</th>
-                <th>Nombres</th>
-                <th>WhatsApp</th>
-                <th>Correo</th>
-                <th>Sector</th>
-                <th>Equipos</th>
-                <th>Acciones</th>
-            </tr>
-        </thead>
-        <tbody>
-        {% for c in clientes %}
-            <tr>
-                <td><strong>{{ c.cedula }}</strong></td>
-                <td>{{ c.nombres }}</td>
-                <td>{{ c.whatsapp|default:"—" }}</td>
-                <td>{{ c.correo|default:"—" }}</td>
-                <td>{{ c.sector_display }}</td>
-                <td>
-                    {% if c.ingresos.count > 4 %}
-                        <div style="font-size: 13px; font-weight: bold; color: var(--primary);">
-                            {{ c.ingresos.count }} equipos
-                        </div>
-                    {% elif c.ingresos.all %}
-                        <div style="font-size: 13px; max-width: 150px; line-height: 1.4;">
-                        {% for eq in c.ingresos.all %}
-                            <strong>{{ eq.codigo_equipo }}</strong>{% if not forloop.last %}, {% endif %}
-                        {% endfor %}
-                        </div>
-                    {% else %}
-                        <span class="stat-pill">0</span>
-                    {% endif %}
-                </td>
-                <td><a href="{% url 'econotec:cliente_detalle' pk=c.pk %}" class="btn btn-sm btn-primary">Ver</a></td>
-            </tr>
-        {% endfor %}
-        </tbody>
-	    </table>
-	</div>
-	{% else %}
-	<div class="empty-state">
-    <div class="icon">👥</div>
-    <h3>No hay clientes</h3>
-	    <p>Los clientes se crean automáticamente cuando registras un ingreso de equipo.</p>
-	</div>
-	{% endif %}
-    {% include 'includes/paginacion.html' with page_obj=page_obj querystring=querystring page_param='pagina' aria_label='Paginación de clientes' %}
-	{% endblock %}
+    <div class="ec-card-body">
+        <div class="ec-barra no-print">
+            <form method="get" role="search">
+                {% if sede_filtro %}<input type="hidden" name="sede" value="{{ sede_filtro }}">{% endif %}
+                <div class="ec-buscar">
+                    <svg class="ec-i" aria-hidden="true"><use href="#ic-buscar"/></svg>
+                    <input type="text" name="q" value="{{ q }}" placeholder="Buscar por cédula, nombre, WhatsApp…" aria-label="Buscar cliente" class="form-input">
+                </div>
+                <button type="submit" class="btn btn-primary">Buscar</button>
+            </form>
+            <button type="button" onclick="window.print()" class="btn btn-secondary"><svg class="ec-i" aria-hidden="true"><use href="#ic-imprimir"/></svg> Imprimir</button>
+            <a href="{% url 'econotec:cliente_export' %}" class="btn btn-secondary"><svg class="ec-i" aria-hidden="true"><use href="#ic-descargar"/></svg> Exportar Excel</a>
+        </div>
+
+        {% if clientes %}
+        <div class="table-wrap ec-tabla" data-table-navigation="off">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Cédula / RUC</th>
+                        <th>Nombres</th>
+                        <th>WhatsApp</th>
+                        <th>Correo</th>
+                        <th>Sector</th>
+                        <th>Equipos</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for c in clientes %}
+                    <tr>
+                        <td data-label="Cédula" class="ec-fijo"><strong>{{ c.cedula }}</strong></td>
+                        <td data-label="Nombres">{{ c.nombres }}</td>
+                        <td data-label="WhatsApp" class="ec-fijo">{{ c.whatsapp|default:"—" }}</td>
+                        <td data-label="Correo" class="ec-largo">{{ c.correo|default:"—" }}</td>
+                        <td data-label="Sector">{{ c.sector_display }}</td>
+                        <td data-label="Equipos" class="ec-codigos">
+                            {% with equipos=c.ingresos.all %}
+                            {% if equipos|length > 4 %}
+                            <span class="ec-pill es-varios">{{ equipos|length }} equipos</span>
+                            {% elif equipos %}
+                            <div class="ec-pills">{% for eq in equipos %}<span class="ec-pill">{{ eq.codigo_equipo }}</span> {% endfor %}</div>
+                            {% else %}
+                            <span class="ec-pill es-cero">0</span>
+                            {% endif %}
+                            {% endwith %}
+                        </td>
+                        <td><a href="{% url 'econotec:cliente_detalle' pk=c.pk %}" class="btn btn-sm btn-secondary" aria-label="Ver a {{ c.nombres }}">Ver</a></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif q or sede_filtro %}
+        <div class="ec-vacio">
+            <svg class="ec-i" aria-hidden="true"><use href="#ic-buscar"/></svg>
+            <h3>No hay clientes con ese filtro</h3>
+            <p>Prueba con otro dato o <a href="{% url 'econotec:cliente_lista' %}">mira todos los clientes</a>.</p>
+        </div>
+        {% else %}
+        <div class="ec-vacio">
+            <svg class="ec-i" aria-hidden="true"><use href="#ic-personas"/></svg>
+            <h3>No hay clientes</h3>
+            <p>Los clientes se crean automáticamente cuando registras un ingreso de equipo.</p>
+        </div>
+        {% endif %}
+        {% include 'includes/paginacion.html' with page_obj=page_obj querystring=querystring page_param='pagina' aria_label='Paginación de clientes' %}
+    </div>
+</section>
+{% endblock %}

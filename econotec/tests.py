@@ -4624,6 +4624,23 @@ class VentasTests(TestCase):
         self.assertContains(response, 'Yandri Guevará')
         self.assertNotContains(response, 'Randy Rodriguez')
 
+    def test_lista_clientes_filtra_por_sede_y_conserva_la_busqueda(self):
+        self.cliente_existente.nombres = 'Yandri Guevará'
+        self.cliente_existente.save(update_fields=['nombres'])
+        ingreso = self.crear_ingreso_reparacion(sede='guayaquil')
+        url = reverse('econotec:cliente_lista')
+
+        response = self.client.get(url, {'q': 'guevara', 'sede': 'guayaquil'})
+        self.assertContains(response, 'Yandri Guevará')
+        self.assertContains(response, ingreso.codigo_equipo)
+        self.assertContains(response, 'href="?q=guevara&amp;sede=quito"')
+        self.assertContains(response, 'href="?q=guevara&amp;sede=guayaquil" aria-current="true"')
+        self.assertContains(response, '<input type="hidden" name="sede" value="guayaquil">', html=True)
+        self.assertContains(response, reverse('econotec:cliente_export'))
+
+        response = self.client.get(url, {'q': 'guevara', 'sede': 'quito'})
+        self.assertContains(response, 'No hay clientes con ese filtro')
+
     def test_busqueda_lista_equipos_ignora_tildes_y_mayusculas(self):
         self.cliente_existente.nombres = 'Yandri Guevará'
         self.cliente_existente.save(update_fields=['nombres'])
