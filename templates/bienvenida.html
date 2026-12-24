@@ -2368,12 +2368,6 @@
       0 0 0 5px var(--border-color),
       0 14px 32px -12px rgba(0, 0, 0, 0.8);
   }
-  [data-theme="dark"] .avisos-panel-inicio > div {
-    background:
-      linear-gradient(180deg, rgba(64, 35, 12, 0.98), rgba(34, 22, 12, 0.96)) !important;
-    border-color: rgba(250, 204, 21, 0.38) !important;
-    color: #ffe9b2 !important;
-  }
   [data-theme="dark"] .stat-card .value.alt,
   [data-theme="dark"] .stat-card .value.warn,
   [data-theme="dark"] .card-number {
@@ -3119,6 +3113,7 @@
   })();
 </script>
 
+{% include "includes/iconos_inicio.html" %}
 {% include "includes/aviso_inventario_repuestos.html" %}
 <style>
   /* Panel de actividad */
@@ -3161,6 +3156,58 @@
   .ec-row b,.ec-row strong{justify-self:start;background:var(--wash);color:var(--ink);padding:4px 8px;border-radius:7px;font-size:13px}
   .ec-row:focus-visible,.ec-head button:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
   .ec-row small{display:none}
+  /* Mismo lenguaje en el resto del inicio */
+  .ec-i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .ec-o{--ink:var(--tint-orange-fg);--wash:var(--tint-orange-bg)}
+  .ec-red{--ink:var(--tint-red-fg);--wash:var(--tint-red-bg)}
+  .ec-head .ad-chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+  .ec-head:has(.ec-title[aria-expanded=true]) .ad-chips{display:none}
+  .actividad-dia.actividad-ventas,.actividad-dia.actividad-semana{margin-top:0}
+
+  .avisos-inicio{display:grid;gap:10px;margin:0 0 16px}
+  .aviso-inicio{display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid var(--wash);border-radius:14px;background:color-mix(in srgb,var(--wash) 65%,var(--card-bg));color:var(--text-main)}
+  .aviso-inicio .ec-i{color:var(--ink)}
+  .aviso-inicio strong{color:var(--ink);font-size:15px}
+  .aviso-inicio p{margin:2px 0 0;font-size:14px;white-space:pre-line;overflow-wrap:anywhere}
+
+  .container :is(.alerta-block.alerta-block,.silenciados-control-panel,.movement-summary){border:1px solid var(--border-color);border-left:4px solid var(--primary);border-radius:16px;margin:0 0 16px;box-shadow:0 3px 12px #162e2910}
+  .container .alerta-block:is(.demora,.reparacion-admin).alerta-block{border-left-color:var(--danger)}
+  .container .alerta-block.reparacion:not(.reparacion-admin){border-left-color:var(--info)}
+  .alerta-cabecera,.panel-header,.movement-summary-head{padding:12px 16px}
+  .alerta-cabecera .icono.icono,.panel-header .bell-icon{width:auto;height:auto;flex:none;padding:0;background:none;color:var(--primary)}
+  .alerta-cabecera:is(.rojo,.rojo-suave) .icono.icono{color:var(--tint-red-fg)}
+  .alerta-cabecera.azul .icono.icono{color:var(--tint-blue-fg)}
+  .alerta-cabecera .titulo h3,.panel-header .text h4,.movement-summary-head h3{font-size:16px;font-weight:750}
+  .alerta-cabecera .alerta-toggle-btn.alerta-toggle-btn{color:var(--primary-dark)}
+  [id^=alerta-][id$=-body]{margin:0 16px 16px;border:1px solid var(--border-color);border-radius:10px;overflow:hidden}
+  .alerta-item{padding:10px 14px}
+  .alerta-item:first-child{border-top:0}
+  .alerta-item .codigo,.silenciado-row .cod{padding:4px 8px;border-radius:7px;font-size:13px}
+  :is(.btn-wa,.silenciar-btn,.reactivar-bell-btn,.btn-ver-mini) .ec-i{width:15px;height:15px}
+
+  .container .silenciado-row{background:transparent}
+  .stats-row{gap:12px}
+  .container .stats-row .stat-card.stat-clickable{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-content:center;align-items:center;min-height:0;padding:12px;border-color:var(--wash);border-radius:12px;background:color-mix(in srgb,var(--wash) 65%,var(--card-bg));box-shadow:none}
+  .stat-card .ec-i{grid-row:1/3;color:var(--ink);background:var(--wash);padding:9px;box-sizing:content-box;border-radius:10px}
+  .stat-card .label{color:var(--text-main);font-size:14px;font-weight:700;letter-spacing:0;text-transform:none}
+  .container .stat-card .value.value{color:var(--ink);letter-spacing:0;font-size:26px;font-weight:750;line-height:1.2;margin:0}
+  .container .stats-row .stat-card.stat-clickable:hover{border-color:var(--ink)}
+
+  .movement-summary-head{gap:12px}
+  .movement-summary-head .ad-icono,.movement-panel-title span{display:flex;color:var(--primary)}
+  .movement-summary-titulo{margin-right:auto}
+  .movement-mini-total.movement-mini-total{background:var(--wash);color:var(--ink);font-weight:700}
+  .movement-panel-title{font-size:14px;letter-spacing:0;text-transform:none;color:var(--text-main)}
+  .movement-panel-title .ec-i{width:20px;height:20px}
+
+  .card-box{min-height:0;padding:16px}
+  .card-header{flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:12px;margin-bottom:10px}
+  .card-title{font-size:15px;font-weight:750}
+  .card-box .card-icon.card-icon{width:42px;height:42px;border-radius:10px}
+  .card-box .card-icon.card-icon[class*=ec-]{background:var(--wash);color:var(--ink);border-color:transparent}
+  .card-desc{margin-bottom:12px}
+  .card-footer{padding-top:10px}
+
   .ec-empty{padding:14px;text-align:center;color:var(--text-soft);background:var(--surface-muted);border-radius:10px;margin:0}
   @media(max-width:900px){
     .ec-counts{grid-template-columns:1fr 1fr;gap:7px}
@@ -3175,6 +3222,16 @@
   @media(max-width:500px){
     .ec-switch{width:100%}.ec-switch button{flex:1;padding:8px 4px}
     .ec-metric svg{display:none}
+    .container .stats-row .stat-card.stat-clickable{grid-template-columns:1fr;padding:9px}
+    .stat-card>.ec-i{display:none}
+    .stat-card .label{font-size:12px}
+    .container .stat-card .value.value{font-size:21px}
+    .ec-head .ad-chips{margin-left:0}
+    .alerta-cabecera .titulo{flex:1;min-width:0}
+    .alerta-header-actions{width:100%}
+    .movement-summary-head{display:grid;grid-template-columns:auto 1fr}
+    .movement-summary-actions{grid-column:1/-1;flex-flow:row wrap;align-items:center}
+    [id^=alerta-][id$=-body]{margin:0 10px 10px}
     #actividad-dia-cuerpo{padding:2px 10px 10px}
     .ec-head{padding:10px}
   }
@@ -3316,37 +3373,12 @@
 {% endif %}
 
 {% if avisos_vigentes %}
-<div class="avisos-panel-inicio" style="max-width: 980px; margin: 0 auto 26px;">
+<div class="avisos-inicio">
   {% for aviso in avisos_vigentes %}
-    {% if aviso.tipo == 'urgente' %}
-      {% with bg='#fde8e8' bd='#f0b4b4' fg='#a01f1f' ic='🚨' %}
-      <div style="background:{{ bg }}; border:1px solid {{ bd }}; color:{{ fg }}; border-radius:12px; padding:14px 18px; margin-bottom:12px;">
-        <div style="font-weight:800; margin-bottom:4px;">{{ ic }} {{ aviso.titulo }}</div>
-        <div style="font-size:14px; white-space:pre-line;">{{ aviso.mensaje }}</div>
-      </div>
-      {% endwith %}
-    {% elif aviso.tipo == 'alerta' %}
-      {% with bg='#fff3cd' bd='#ffe08a' fg='#7a5b12' ic='⚠️' %}
-      <div style="background:{{ bg }}; border:1px solid {{ bd }}; color:{{ fg }}; border-radius:12px; padding:14px 18px; margin-bottom:12px;">
-        <div style="font-weight:800; margin-bottom:4px;">{{ ic }} {{ aviso.titulo }}</div>
-        <div style="font-size:14px; white-space:pre-line;">{{ aviso.mensaje }}</div>
-      </div>
-      {% endwith %}
-    {% elif aviso.tipo == 'exito' %}
-      {% with bg='#e6f4ea' bd='#a9d8bb' fg='#1b6f38' ic='✅' %}
-      <div style="background:{{ bg }}; border:1px solid {{ bd }}; color:{{ fg }}; border-radius:12px; padding:14px 18px; margin-bottom:12px;">
-        <div style="font-weight:800; margin-bottom:4px;">{{ ic }} {{ aviso.titulo }}</div>
-        <div style="font-size:14px; white-space:pre-line;">{{ aviso.mensaje }}</div>
-      </div>
-      {% endwith %}
-    {% else %}
-      {% with bg='#e7f0fb' bd='#b6d0ef' fg='#1c4e8a' ic='📢' %}
-      <div style="background:{{ bg }}; border:1px solid {{ bd }}; color:{{ fg }}; border-radius:12px; padding:14px 18px; margin-bottom:12px;">
-        <div style="font-weight:800; margin-bottom:4px;">{{ ic }} {{ aviso.titulo }}</div>
-        <div style="font-size:14px; white-space:pre-line;">{{ aviso.mensaje }}</div>
-      </div>
-      {% endwith %}
-    {% endif %}
+  <div class="aviso-inicio {% if aviso.tipo == 'urgente' %}ec-red{% elif aviso.tipo == 'alerta' %}ec-change{% elif aviso.tipo == 'exito' %}ec-done{% else %}ec-in{% endif %}">
+    <svg class="ec-i" aria-hidden="true"><use href="#ic-{% if aviso.tipo == 'urgente' or aviso.tipo == 'alerta' %}alerta{% elif aviso.tipo == 'exito' %}listo{% else %}megafono{% endif %}"/></svg>
+    <div><strong>{{ aviso.titulo }}</strong><p>{{ aviso.mensaje }}</p></div>
+  </div>
   {% endfor %}
 </div>
 {% endif %}
@@ -3364,10 +3396,32 @@
     {% include 'includes/actividad_equipos_dia.html' with dia=actividad_ayer etiqueta='Ayer' %}
   </div>
 </section>
+
+{# ──────── Ventas de producto hoy y ayer (plegado por defecto) ──────── #}
+<section class="actividad-dia actividad-ventas" aria-label="Ventas de producto hoy y ayer">
+  <div class="ec-head">
+    <button class="ec-title" type="button" id="ventas-dia-btn" aria-expanded="false" aria-controls="ventas-dia-cuerpo"><svg class="ec-i" aria-hidden="true"><use href="#ic-carrito"/></svg>Ventas de producto</button>
+    <span class="ad-chips" title="Ventas de hoy">
+      <span class="ad-chip v-ventas">Ventas hoy <b>{{ ventas_hoy.total }} · {{ ventas_hoy.valor_total|dinero_signo }}</b></span>
+      <span class="ad-chip v-completas">Pago completo <b>{{ ventas_hoy.completas|length }}</b></span>
+      <span class="ad-chip v-parciales">Pago parcial <b>{{ ventas_hoy.parciales|length }}</b></span>
+      <span class="ad-chip v-domicilio">A domicilio <b>{{ ventas_hoy.a_domicilio|length }}</b></span>
+    </span>
+    <div class="ec-switch" role="group" aria-label="Día de ventas">
+      <button type="button" aria-pressed="true" aria-controls="ec-ventas-hoy">Hoy <b>{{ ventas_hoy.total }}</b></button>
+      <button type="button" aria-pressed="false" aria-controls="ec-ventas-ayer">Ayer <b>{{ ventas_ayer.total }}</b></button>
+    </div>
+  </div>
+  <div class="actividad-dia-cuerpo" id="ventas-dia-cuerpo" hidden>
+    {% include 'includes/actividad_ventas_dia.html' with dia=ventas_hoy etiqueta='Hoy' %}
+    {% include 'includes/actividad_ventas_dia.html' with dia=ventas_ayer etiqueta='Ayer' %}
+  </div>
+</section>
+
 <script>
-(() => {
-  const toggle = document.getElementById('actividad-dia-btn');
-  const body = document.getElementById('actividad-dia-cuerpo');
+['actividad-dia', 'ventas-dia'].forEach(nombre => {
+  const toggle = document.getElementById(nombre + '-btn');
+  const body = document.getElementById(nombre + '-cuerpo');
   const days = toggle.parentElement.querySelectorAll('.ec-switch button');
   function expand(open) {
     toggle.setAttribute('aria-expanded', String(open));
@@ -3381,41 +3435,7 @@
     });
     expand(true);
   }));
-})();
-</script>
-
-{# ──────── Ventas de producto hoy y ayer (plegado por defecto) ──────── #}
-<section class="actividad-dia actividad-ventas" aria-label="Ventas de producto hoy y ayer">
-  <button type="button" class="actividad-dia-barra" id="ventas-dia-btn" aria-expanded="false" aria-controls="ventas-dia-cuerpo">
-    <span class="ad-icono" aria-hidden="true"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h3l3 12h11l3-9H6M9 20h1M18 20h1"/></svg></span>
-    <span class="ad-titulo">
-      <strong>Ventas de producto</strong>
-      <small>Hoy {{ ventas_hoy.fecha|date:"d/m/Y" }} · Ayer {{ ventas_ayer.fecha|date:"d/m/Y" }}</small>
-    </span>
-    <span class="ad-chips" title="Ventas de hoy">
-      <span class="ad-chip v-ventas">Ventas hoy <b>{{ ventas_hoy.total }} · {{ ventas_hoy.valor_total|dinero_signo }}</b></span>
-      <span class="ad-chip v-completas">Pago completo <b>{{ ventas_hoy.completas|length }}</b></span>
-      <span class="ad-chip v-parciales">Pago parcial <b>{{ ventas_hoy.parciales|length }}</b></span>
-      <span class="ad-chip v-domicilio">A domicilio <b>{{ ventas_hoy.a_domicilio|length }}</b></span>
-    </span>
-    <span class="ad-flecha" aria-hidden="true">▼</span>
-  </button>
-  <div class="actividad-dia-cuerpo" id="ventas-dia-cuerpo" hidden>
-    {% include 'includes/actividad_ventas_dia.html' with dia=ventas_hoy etiqueta='Hoy' %}
-    {% include 'includes/actividad_ventas_dia.html' with dia=ventas_ayer etiqueta='Ayer' %}
-  </div>
-</section>
-<script>
-  (function () {
-    var btn = document.getElementById('ventas-dia-btn');
-    var cuerpo = document.getElementById('ventas-dia-cuerpo');
-    if (!btn || !cuerpo) return;
-    btn.addEventListener('click', function () {
-      var abrir = btn.getAttribute('aria-expanded') !== 'true';
-      btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
-      cuerpo.hidden = !abrir;
-    });
-  })();
+});
 </script>
 
 {# ──────── Equipos en oficina esta semana (se reinicia cada lunes) ──────── #}
@@ -3510,7 +3530,7 @@
 {# ──────── Sección de Equipos Silenciados (Centro de control "No Molestar") ──────── #} {% if total_silenciados > 0 %}
 <div class="silenciados-control-panel animate__animated animate__fadeIn">
   <div class="panel-header" onclick="toggleDashboardSilenciados(event)">
-    <span class="bell-icon">🔔</span>
+    <span class="bell-icon"><svg class="ec-i" aria-hidden="true"><use href="#ic-silencio"/></svg></span>
     <div class="text">
       <h4>Alertas en modo "No molestar"</h4>
       <p>
@@ -3529,7 +3549,7 @@
   <div class="panel-body" id="panel-silenciados-body" style="display: none">
     {% if demorados_silenciados %}
     <div class="grupo-silenciados">
-      <h5>⚠️ Demoras de Diagnóstico Silenciadas</h5>
+      <h5>Demoras de Diagnóstico Silenciadas</h5>
       <div class="silenciados-list">
         {% for d in demorados_silenciados %}
         <div class="silenciado-row">
@@ -3556,7 +3576,7 @@
               title="{% if not es_admin %}Solo admins pueden reactivar{% else %}Reactivar alerta (quitar no molestar){% endif %}"
               {% if not es_admin %}disabled{% endif %}
             >
-              🔔 Reactivar
+              <svg class="ec-i" aria-hidden="true"><use href="#ic-campana"/></svg> Reactivar
             </button>
           </form>
         </div>
@@ -3565,7 +3585,7 @@
     </div>
     {% endif %} {% if bodegajes_silenciados %}
     <div class="grupo-silenciados" style="margin-top: 14px">
-      <h5>📦 Bodegajes Ocultos Silenciados</h5>
+      <h5>Bodegajes Ocultos Silenciados</h5>
       <div class="silenciados-list">
         {% for b in bodegajes_silenciados %}
         <div class="silenciado-row">
@@ -3592,7 +3612,7 @@
               title="{% if not es_admin %}Solo admins pueden reactivar{% else %}Reactivar alerta (quitar no molestar){% endif %}"
               {% if not es_admin %}disabled{% endif %}
             >
-              🔔 Reactivar
+              <svg class="ec-i" aria-hidden="true"><use href="#ic-campana"/></svg> Reactivar
             </button>
           </form>
         </div>
@@ -3606,7 +3626,7 @@
 {# ════════════════════════════════════════════════════════════════ #} {% if demorados_total > 0 %}
 <div class="alerta-block demora">
   <div class="alerta-cabecera rojo">
-    <div class="icono">⚠️</div>
+    <div class="icono"><svg class="ec-i" aria-hidden="true"><use href="#ic-alerta"/></svg></div>
     <div class="titulo">
       <h3>
         {% if umbral_diagnostico > 0 %} {{ demorados_total }} equipo{{ demorados_total|pluralize }} sin diagnosticar hace más de {{ umbral_diagnostico }} día{{ umbral_diagnostico|pluralize }} {% else %}
@@ -3620,7 +3640,7 @@
     <div class="alerta-header-actions">
       <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-demora-body" onclick="toggleAlertaBloque(event, this)">
         <span class="toggle-label">Ver equipos</span>
-        <span class="arrow">▼</span>
+        <span class="arrow" aria-hidden="true">▼</span>
       </button>
       <a href="{% url 'econotec:alertas_demora' %}" class="ver-todos"
         >Ver todos &rarr;</a
@@ -3646,10 +3666,10 @@
     <div class="acciones">
       {% if d.wa_link %}
       <a class="btn-wa" href="{{ d.wa_link }}" target="_blank" rel="noopener"
-        >💬 WhatsApp</a
+        ><svg class="ec-i" aria-hidden="true"><use href="#ic-mensaje"/></svg> WhatsApp</a
       >
       {% else %}
-      <span class="btn-wa disabled">💬 N/A</span>
+      <span class="btn-wa disabled"><svg class="ec-i" aria-hidden="true"><use href="#ic-mensaje"/></svg> N/A</span>
       {% endif %}
       <a
         class="btn-ver-mini"
@@ -3676,7 +3696,7 @@
           title="{% if not es_admin %}Solo admins pueden silenciar{% else %}No molestar: ocultar este equipo de la alerta{% endif %}"
           {% if not es_admin %}disabled{% endif %}
         >
-          🔕 No molestar
+          <svg class="ec-i" aria-hidden="true"><use href="#ic-silencio"/></svg> No molestar
         </button>
       </form>
     </div>
@@ -3689,7 +3709,7 @@
 {% if reparacion_tecnico_total > 0 %}
 <div class="alerta-block reparacion">
   <div class="alerta-cabecera azul">
-    <div class="icono">🔧</div>
+    <div class="icono"><svg class="ec-i" aria-hidden="true"><use href="#ic-herramienta"/></svg></div>
     <div class="titulo">
       <h3>
         {{ reparacion_tecnico_total }} equipo{{ reparacion_tecnico_total|pluralize }} lleva{{ reparacion_tecnico_total|pluralize:"n" }} {{ umbral_reparacion_tecnico }} días o más en reparación
@@ -3701,7 +3721,7 @@
     <div class="alerta-header-actions">
       <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-reparacion-tecnico-body" onclick="toggleAlertaBloque(event, this)">
         <span class="toggle-label">Ver equipos</span>
-        <span class="arrow">▼</span>
+        <span class="arrow" aria-hidden="true">▼</span>
       </button>
     </div>
   </div>
@@ -3729,7 +3749,7 @@
 {% if reparacion_admin_total > 0 %}
 <div class="alerta-block reparacion reparacion-admin">
   <div class="alerta-cabecera rojo-suave">
-    <div class="icono">🛠️</div>
+    <div class="icono"><svg class="ec-i" aria-hidden="true"><use href="#ic-reloj"/></svg></div>
     <div class="titulo">
       <h3>
         {{ reparacion_admin_total }} equipo{{ reparacion_admin_total|pluralize }} supera{{ reparacion_admin_total|pluralize:"n" }} 10 días en reparación
@@ -3741,7 +3761,7 @@
     <div class="alerta-header-actions">
       <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-reparacion-admin-body" onclick="toggleAlertaBloque(event, this)">
         <span class="toggle-label">Ver equipos</span>
-        <span class="arrow">▼</span>
+        <span class="arrow" aria-hidden="true">▼</span>
       </button>
     </div>
   </div>
@@ -3771,7 +3791,7 @@
       <button type="button" class="btn-ver-mini btn-ver-observaciones"
               data-obs-admin-url="{% url 'econotec:ingreso_observaciones' pk=item.ingreso.pk %}"
               data-obs-admin-detalle="{% url 'econotec:ingreso_detalle' item.ingreso.pk %}">
-        📝 Observaciones{% if total_obs %}<span class="obs-count">{{ total_obs }}</span>{% endif %}
+        <svg class="ec-i" aria-hidden="true"><use href="#ic-lista"/></svg> Observaciones{% if total_obs %}<span class="obs-count">{{ total_obs }}</span>{% endif %}
       </button>
       {% endwith %}
       {% endif %}
@@ -3787,7 +3807,7 @@
 {% if equipos_prueba_admin %}
 <div class="alerta-block reparacion reparacion-admin">
   <div class="alerta-cabecera rojo-suave">
-    <div class="icono">🧪</div>
+    <div class="icono"><svg class="ec-i" aria-hidden="true"><use href="#ic-matraz"/></svg></div>
     <div class="titulo">
       <h3>
         {{ equipos_prueba_admin|length }} equipo{{ equipos_prueba_admin|length|pluralize }} de prueba lleva{{ equipos_prueba_admin|length|pluralize:"n" }} {{ dias_alerta_equipo_prueba }} días o más en Revisión
@@ -3799,7 +3819,7 @@
     <div class="alerta-header-actions">
       <button type="button" class="alerta-toggle-btn" aria-expanded="false" aria-controls="alerta-equipos-prueba-body" onclick="toggleAlertaBloque(event, this)">
         <span class="toggle-label">Ver equipos</span>
-        <span class="arrow">▼</span>
+        <span class="arrow" aria-hidden="true">▼</span>
       </button>
     </div>
   </div>
@@ -3820,7 +3840,7 @@
       <button type="button" class="btn-ver-mini btn-ver-observaciones"
               data-obs-admin-url="{% url 'econotec:ingreso_observaciones' pk=item.ingreso.pk %}"
               data-obs-admin-detalle="{% url 'econotec:ingreso_detalle' item.ingreso.pk %}">
-        📝 Observaciones{% if total_obs %}<span class="obs-count">{{ total_obs }}</span>{% endif %}
+        <svg class="ec-i" aria-hidden="true"><use href="#ic-lista"/></svg> Observaciones{% if total_obs %}<span class="obs-count">{{ total_obs }}</span>{% endif %}
       </button>
       {% endwith %}
       <a class="btn-ver-mini" href="{% url 'econotec:ingreso_detalle' item.ingreso.pk %}">Ver</a>
@@ -3840,7 +3860,7 @@
 {% if bodegajes_total > 0 %}
 <div class="alerta-block bodegaje">
   <div class="alerta-cabecera naranja">
-    <div class="icono">📦</div>
+    <div class="icono"><svg class="ec-i" aria-hidden="true"><use href="#ic-caja"/></svg></div>
     <div class="titulo">
       <h3>
         {{ bodegajes_total }} equipo{{ bodegajes_total|pluralize }} listo{{ bodegajes_total|pluralize:"s" }} sin retirar (cobrando bodegaje)
@@ -3859,7 +3879,7 @@
         onclick="toggleDashboardBodegaje(event)"
       >
         <span class="toggle-label">Ver equipos</span>
-        <span class="arrow">▼</span>
+        <span class="arrow" aria-hidden="true">▼</span>
       </button>
       <a href="{% url 'econotec:alertas_bodegaje' %}" class="ver-todos"
         >Ver todos &rarr;</a
@@ -3884,10 +3904,10 @@
     <div class="acciones">
       {% if b.wa_link %}
       <a class="btn-wa" href="{{ b.wa_link }}" target="_blank" rel="noopener"
-        >💬 WhatsApp</a
+        ><svg class="ec-i" aria-hidden="true"><use href="#ic-mensaje"/></svg> WhatsApp</a
       >
       {% else %}
-      <span class="btn-wa disabled">💬 N/A</span>
+      <span class="btn-wa disabled"><svg class="ec-i" aria-hidden="true"><use href="#ic-mensaje"/></svg> N/A</span>
       {% endif %}
       <a
         class="btn-ver-mini"
@@ -3914,7 +3934,7 @@
           title="{% if not es_admin %}Solo admins pueden silenciar{% else %}No molestar: ocultar este equipo de la alerta{% endif %}"
           {% if not es_admin %}disabled{% endif %}
         >
-          🔕 No molestar
+          <svg class="ec-i" aria-hidden="true"><use href="#ic-silencio"/></svg> No molestar
         </button>
       </form>
       {# La salida de la oficina la confirma la asesora o el administrador; el técnico ya no. #}
@@ -3951,23 +3971,28 @@
 
 <!-- Stats rápidas -->
 <div class="stats-row">
-  <div class="stat-card stat-clickable" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('equipos_total')" onkeydown="activarModalDashboardConTeclado(event, 'equipos_total')">
+  <div class="stat-card stat-clickable ec-in" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('equipos_total')" onkeydown="activarModalDashboardConTeclado(event, 'equipos_total')">
+    <svg class="ec-i" aria-hidden="true"><use href="#ic-equipo"/></svg>
     <div class="label">Equipos Total</div>
     <div class="value">{{ stats.total_ingresos }}</div>
   </div>
-  <div class="stat-card stat-clickable" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('ingresos_mes')" onkeydown="activarModalDashboardConTeclado(event, 'ingresos_mes')">
+  <div class="stat-card stat-clickable ec-o" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('ingresos_mes')" onkeydown="activarModalDashboardConTeclado(event, 'ingresos_mes')">
+    <svg class="ec-i" aria-hidden="true"><use href="#ic-entrada"/></svg>
     <div class="label">Ingresos del Mes</div>
     <div class="value alt">{{ stats.ingresos_mes }}</div>
   </div>
-  <div class="stat-card stat-clickable" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('pendientes')" onkeydown="activarModalDashboardConTeclado(event, 'pendientes')">
+  <div class="stat-card stat-clickable ec-change" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('pendientes')" onkeydown="activarModalDashboardConTeclado(event, 'pendientes')">
+    <svg class="ec-i" aria-hidden="true"><use href="#ic-herramienta"/></svg>
     <div class="label">Pendientes en Taller</div>
     <div class="value warn">{{ stats.pendientes_retiro }}</div>
   </div>
-  <div class="stat-card stat-clickable" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('salidas_mes')" onkeydown="activarModalDashboardConTeclado(event, 'salidas_mes')">
+  <div class="stat-card stat-clickable ec-done" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('salidas_mes')" onkeydown="activarModalDashboardConTeclado(event, 'salidas_mes')">
+    <svg class="ec-i" aria-hidden="true"><use href="#ic-listo"/></svg>
     <div class="label">Finalizados del Mes</div>
     <div class="value">{{ stats.salidas_mes }}</div>
   </div>
-  <div class="stat-card stat-clickable" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('clientes')" onkeydown="activarModalDashboardConTeclado(event, 'clientes')">
+  <div class="stat-card stat-clickable ec-out" role="button" tabindex="0" aria-haspopup="dialog" onclick="abrirModalDashboard('clientes')" onkeydown="activarModalDashboardConTeclado(event, 'clientes')">
+    <svg class="ec-i" aria-hidden="true"><use href="#ic-personas"/></svg>
     <div class="label">Clientes</div>
     <div class="value">{{ stats.total_clientes }}</div>
   </div>
@@ -3975,13 +4000,14 @@
 
 <details class="movement-summary" aria-label="Totales de ingresos y equipos finalizados por sede">
   <summary class="movement-summary-head">
-    <div>
+    <span class="ad-icono" aria-hidden="true"><svg class="ec-i" aria-hidden="true"><use href="#ic-barras"/></svg></span>
+    <div class="movement-summary-titulo">
       <h3>Total de ingresos y equipos finalizados</h3>
       <p>Resumen general dividido por sede: G Guayaquil y U Quito.</p>
     </div>
     <div class="movement-summary-actions">
-      <span class="movement-mini-total">Ingresos {{ resumen_movimientos.ingresos.total }}</span>
-      <span class="movement-mini-total">Finalizados {{ resumen_movimientos.salidas.total }}</span>
+      <span class="movement-mini-total ec-in">Ingresos {{ resumen_movimientos.ingresos.total }}</span>
+      <span class="movement-mini-total ec-done">Finalizados {{ resumen_movimientos.salidas.total }}</span>
       <span class="movement-scope">Sedes G / U</span>
       <span class="movement-summary-chevron">⌄</span>
     </div>
@@ -3991,7 +4017,7 @@
       <div class="movement-panel">
         <div class="movement-panel-title">
           Ingresos de equipo
-          <span>📥</span>
+          <span><svg class="ec-i" aria-hidden="true"><use href="#ic-entrada"/></svg></span>
         </div>
         <button type="button" class="movement-site-row" onclick="abrirModalDashboard('ingresos_sede_guayaquil')">
           <span class="movement-site-label"><span class="movement-code">G</span> Guayaquil</span>
@@ -4011,7 +4037,7 @@
       <div class="movement-panel">
         <div class="movement-panel-title">
           Equipos finalizados
-          <span>📤</span>
+          <span><svg class="ec-i" aria-hidden="true"><use href="#ic-listo"/></svg></span>
         </div>
         <button type="button" class="movement-site-row" onclick="abrirModalDashboard('salidas_sede_guayaquil')">
           <span class="movement-site-label"><span class="movement-code">G</span> Guayaquil</span>
@@ -4045,7 +4071,7 @@
   <a href="{% url 'econotec:ingreso_menu' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Ingreso de Equipo / Cliente</div>
-      <div class="card-icon">📥</div>
+      <div class="card-icon ec-in"><svg class="ec-i" aria-hidden="true"><use href="#ic-entrada"/></svg></div>
     </div>
     <div class="card-desc">
       Registra equipos entrantes, llena la Solicitud de Ingreso y la imprime o
@@ -4060,7 +4086,7 @@
   <a href="{% url 'econotec:venta_menu' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Venta de Producto / Equipo</div>
-      <div class="card-icon">🛒</div>
+      <div class="card-icon ec-o"><svg class="ec-i" aria-hidden="true"><use href="#ic-carrito"/></svg></div>
     </div>
     <div class="card-desc">
       Registra una venta directa de productos (repuestos, tintas, etc.) o de un equipo reacondicionado y genera su comprobante.
@@ -4074,7 +4100,7 @@
   <a href="{% url 'econotec:salida_menu' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Equipo listo / finalizado</div>
-      <div class="card-icon">✅</div>
+      <div class="card-icon ec-done"><svg class="ec-i" aria-hidden="true"><use href="#ic-listo"/></svg></div>
     </div>
     <div class="card-desc">
       Registra el resultado final del trabajo (reparado, no reparable, etc.).
@@ -4091,7 +4117,7 @@
   <a href="{% url 'econotec:salida_retiros_lista' %}" class="card-box card-box-salidas-fisicas">
     <div class="card-header">
       <div class="card-title">Salidas físicas confirmadas</div>
-      <div class="card-icon">🚚</div>
+      <div class="card-icon ec-out"><svg class="ec-i" aria-hidden="true"><use href="#ic-camion"/></svg></div>
     </div>
     <div class="card-desc">
       Consulta únicamente los equipos cuya salida física de la oficina ya fue confirmada.
@@ -4106,7 +4132,7 @@
   <a href="{% url 'econotec:cliente_lista' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Clientes</div>
-      <div class="card-icon">👥</div>
+      <div class="card-icon ec-in"><svg class="ec-i" aria-hidden="true"><use href="#ic-personas"/></svg></div>
     </div>
     <div class="card-desc">
       Directorio de clientes con historial de equipos entregados y exportación a
@@ -4121,7 +4147,7 @@
   <a href="{% url 'econotec:pagos_lista' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Pagos</div>
-      <div class="card-icon">💳</div>
+      <div class="card-icon ec-done"><svg class="ec-i" aria-hidden="true"><use href="#ic-tarjeta"/></svg></div>
     </div>
     <div class="card-desc">
       Control de abonos de los clientes por la reparación de su equipo.
@@ -4137,7 +4163,7 @@
   <a href="{% url 'econotec:seguimiento_pago' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Seguimiento de pago</div>
-      <div class="card-icon">💵</div>
+      <div class="card-icon ec-done"><svg class="ec-i" aria-hidden="true"><use href="#ic-billete"/></svg></div>
     </div>
     <div class="card-desc">
       Hoja semanal de pagos de equipos y ventas de producto, y registro de
@@ -4153,7 +4179,7 @@
   <a href="{% url 'econotec:admin_activos_bodegaje' %}" class="card-box card-box-bodegaje">
     <div class="card-header">
       <div class="card-title">Bodegaje / Chatarrización</div>
-      <div class="card-icon">📦</div>
+      <div class="card-icon ec-change"><svg class="ec-i" aria-hidden="true"><use href="#ic-caja"/></svg></div>
     </div>
     <div class="card-desc">
       Revisa equipos pendientes de retiro y envía avisos profesionales por WhatsApp o correo con saldo, bodegaje y acta PDF.
@@ -4167,7 +4193,7 @@
   <a href="{% if es_admin %}{% url 'econotec:admin_equipos_administrativos' %}{% else %}{% url 'econotec:equipos_administrativos_general' %}{% endif %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Donados / Equipos a comprar</div>
-      <div class="card-icon">🎁</div>
+      <div class="card-icon ec-out"><svg class="ec-i" aria-hidden="true"><use href="#ic-regalo"/></svg></div>
     </div>
     <div class="card-desc">
       Revisa los ingresos marcados como Donado o Equipo a comprar y cámbialos a chatarrización o reacondicionado{% if es_admin %}, con sus egresos automáticos{% endif %}.
@@ -4183,7 +4209,7 @@
   <a href="{% url 'econotec:salida_totales' %}" class="card-box card-box-ranking">
     <div class="card-header">
       <div class="card-title">Ranking de Técnicos</div>
-      <div class="card-icon">🏆</div>
+      <div class="card-icon ec-change"><svg class="ec-i" aria-hidden="true"><use href="#ic-trofeo"/></svg></div>
     </div>
     <div class="card-desc">
       {% if puede_ver_valores_ranking %}
@@ -4206,7 +4232,7 @@
   <a href="{% url 'econotec:admin_dashboard' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Registro Administrativo</div>
-      <div class="card-icon">📊</div>
+      <div class="card-icon ec-in"><svg class="ec-i" aria-hidden="true"><use href="#ic-barras"/></svg></div>
     </div>
     <div class="card-desc">
       Control financiero mensual: ingresos por reparaciones vs. egresos del
@@ -4220,7 +4246,7 @@
   <a href="{% url 'econotec:seguimiento_pago' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Seguimiento de pago</div>
-      <div class="card-icon">💵</div>
+      <div class="card-icon ec-done"><svg class="ec-i" aria-hidden="true"><use href="#ic-billete"/></svg></div>
     </div>
     <div class="card-desc">
       Hoja semanal de pagos de equipos y ventas de producto: transferencia,
@@ -4235,7 +4261,7 @@
   <a href="{% url 'econotec:admin_ventas_inventario' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Administración de Ventas e Inventario</div>
-      <div class="card-icon">🧾</div>
+      <div class="card-icon ec-o"><svg class="ec-i" aria-hidden="true"><use href="#ic-recibo"/></svg></div>
     </div>
     <div class="card-desc">
       Panel general para auditar ventas de producto, pagos, movimientos y
@@ -4249,7 +4275,7 @@
   <a href="{% url 'econotec:admin_retenciones_lista' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Retenciones en Facturas</div>
-      <div class="card-icon">🏛️</div>
+      <div class="card-icon ec-out"><svg class="ec-i" aria-hidden="true"><use href="#ic-porcentaje"/></svg></div>
     </div>
     <div class="card-desc">
       Control exclusivo de comprobantes con retención (IVA y Renta): cliente, desglose de retención y valor final recibido.
@@ -4262,7 +4288,7 @@
   <a href="{% url 'econotec:avisos_lista' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Avisos del panel</div>
-      <div class="card-icon">📣</div>
+      <div class="card-icon ec-o"><svg class="ec-i" aria-hidden="true"><use href="#ic-megafono"/></svg></div>
     </div>
     <div class="card-desc">
       Publica mensajes con fecha de inicio y fin que verán todos los
@@ -4276,7 +4302,7 @@
   <a href="{% url 'econotec:control_registro' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Control de Registro</div>
-      <div class="card-icon">📋</div>
+      <div class="card-icon ec-in"><svg class="ec-i" aria-hidden="true"><use href="#ic-lista"/></svg></div>
     </div>
     <div class="card-desc">
       Auditoría de los últimos equipos y pagos registrados: fecha, hora,
@@ -4290,7 +4316,7 @@
   <a href="{% url 'econotec:notificaciones_asesora' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Notificaciones asesoras</div>
-      <div class="card-icon">🔔</div>
+      <div class="card-icon ec-change"><svg class="ec-i" aria-hidden="true"><use href="#ic-campana"/></svg></div>
     </div>
     <div class="card-desc">
       Revisa la bandeja global de todas las asesoras y gestiona respuestas o pagos pendientes.
@@ -4304,7 +4330,7 @@
   <a href="{% url 'econotec:historial_lista' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Top Equipos Ingresados</div>
-      <div class="card-icon">📊</div>
+      <div class="card-icon ec-in"><svg class="ec-i" aria-hidden="true"><use href="#ic-equipo"/></svg></div>
     </div>
     <div class="card-desc" style="flex: 1">
       {% if equipos_top %}
@@ -4328,7 +4354,7 @@
   <a href="{% url 'econotec:cliente_top_recurrentes' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Top Clientes Recurrentes</div>
-      <div class="card-icon">⭐</div>
+      <div class="card-icon ec-change"><svg class="ec-i" aria-hidden="true"><use href="#ic-estrella"/></svg></div>
     </div>
     <div class="card-desc" style="flex-grow: 1;">
       {% if clientes_top %}
@@ -4372,7 +4398,7 @@
   <a href="{% url 'econotec:ayuda' %}" class="card-box">
     <div class="card-header">
       <div class="card-title">Ayuda</div>
-      <div class="card-icon">❓</div>
+      <div class="card-icon ec-out"><svg class="ec-i" aria-hidden="true"><use href="#ic-ayuda"/></svg></div>
     </div>
     <div class="card-desc">Manual de uso del sistema y soporte técnico.</div>
     <div class="card-footer">

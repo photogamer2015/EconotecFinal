@@ -78,7 +78,7 @@ class ActividadEquiposDiaTests(TestCase):
         # Se ve Hoy; Ayer aparece con su botón.
         self.assertContains(respuesta, 'id="ec-hoy">')
         self.assertContains(respuesta, 'id="ec-ayer" hidden')
-        self.assertContains(respuesta, self.ayer.strftime('%d/%m/%Y'))
+        self.assertContains(respuesta, f'datetime="{self.ayer.isoformat()}"')
         self.assertContains(respuesta, ingreso.codigo_equipo)
         contenido = respuesta.content.decode()
         # El saludo y el buscador van primero; el apartado, después.
@@ -238,6 +238,9 @@ class VentasProductoDiaTests(ActividadEquiposDiaTests):
                 self.assertContains(inicio, 'Ventas de producto hoy y ayer')
                 self.assertContains(inicio, 'id="ventas-dia-cuerpo" hidden')
                 self.assertContains(inicio, venta.codigo_equipo)
+                self.assertContains(inicio, 'id="ec-ventas-hoy">')
+                self.assertContains(inicio, 'id="ec-ventas-ayer" hidden')
+                self.assertContains(inicio, 'Total vendido<b>$30,00</b>')
                 self.assertContains(inicio, '1 x Cargador')
                 self.assertContains(inicio, 'Ventas hoy <b>1 · $30,00</b>')
                 self.assertContains(inicio, 'A domicilio <b>1</b>')
