@@ -14,6 +14,7 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
+from .forms import SalidaEquipoForm
 from .models import Cliente, Egreso, IngresoEquipo, SalidaEquipo
 
 
@@ -77,6 +78,36 @@ class RepuestosEquipoTests(TestCase):
         return self.client.post(
             reverse('econotec:salida_registrar', kwargs={'ingreso_pk': ingreso.pk}), self.datos(**extra),
         )
+
+    # ── Reporte del técnico obligatorio ──────────────────────────────
+    def test_pantalla_lo_marca_obligatorio(self):
+        ingreso = self.crear_ingreso()
+        r = self.client.get(reverse('econotec:salida_registrar', kwargs={'ingreso_pk': ingreso.pk}))
+        self.assertTrue(r.context['form'].fields['reporte_tecnico'].required)
+        self.assertRegex(r.content.decode(), r'<textarea[^>]*name="reporte_tecnico"[^>]*\srequired')
+
+    def test_sin_texto_no_se_finaliza(self):
+        ingreso = self.crear_ingreso()
+        for reporte in ('', '  \n ', '.', '---', '123'):
+            r = self.finalizar(ingreso, uso_repuestos='no', reporte_tecnico=reporte)
+            self.assertContains(r, SalidaEquipoForm.MENSAJE_REPORTE)
+        self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
+
+    def test_con_texto_libre_se_finaliza_y_guarda(self):
+        ingreso = self.crear_ingreso()
+        self.finalizar(ingreso, uso_repuestos='no', reporte_tecnico='Limpieza')
+        self.assertTrue(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
+        ingreso.refresh_from_db()
+        self.assertEqual(ingreso.reporte_tecnico, 'Limpieza')
+
+    def test_editar_no_permite_borrarlo(self):
+        ingreso = self.crear_ingreso()
+        self.finalizar(ingreso, uso_repuestos='no', reporte_tecnico='Limpieza')
+        url = reverse('econotec:salida_editar', kwargs={'pk': ingreso.salida.pk})
+        r = self.client.post(url, self.datos(uso_repuestos='no', reporte_tecnico=' '))
+        self.assertContains(r, SalidaEquipoForm.MENSAJE_REPORTE)
+        ingreso.refresh_from_db()
+        self.assertEqual(ingreso.reporte_tecnico, 'Limpieza')
 
     # ── Formulario del técnico ───────────────────────────────────────
     def test_formulario_pregunta_por_los_repuestos(self):

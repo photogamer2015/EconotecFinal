@@ -300,6 +300,30 @@ class EconoBotTests(TestCase):
         self.assertEqual(ingreso.reporte_tecnico, 'Cambio de pantalla')
         self.assertTrue(SalidaEquipo.objects.filter(ingreso=ingreso, estado_reparacion='pendiente_retiro').exists())
 
+    def test_finalizar_sin_reporte_no_deja_omitirlo(self):
+        ingreso = self.crear_ingreso(reporte_tecnico='')
+        self.chat(f'finalizar {ingreso.codigo_equipo}')
+        self.chat('1')
+        for intento in ('omitir', '...'):
+            datos = self.chat(intento)
+            self.assertIn('reporte del técnico', datos['reply'].lower())
+        datos = self.conversar('Cambio de batería', 'no', 'no', 'Kimberly', 'sí')
+        self.assertIn('quedó finalizado', datos['reply'])
+        ingreso.refresh_from_db()
+        self.assertEqual(ingreso.reporte_tecnico, 'Cambio de batería')
+
+    def test_finalizar_no_reparable_sin_reporte_no_deja_omitirlo(self):
+        ingreso = self.crear_ingreso(reporte_tecnico='')
+        self.chat(f'finalizar {ingreso.codigo_equipo}')
+        self.chat('no se pudo reparar')
+        for intento in ('omitir', '...'):
+            datos = self.chat(intento)
+            self.assertIn('reporte del técnico', datos['reply'].lower())
+        datos = self.conversar('Placa quemada', 'no', 'sí')
+        self.assertIn('quedó finalizado', datos['reply'])
+        ingreso.refresh_from_db()
+        self.assertEqual(ingreso.reporte_tecnico, 'Placa quemada')
+
     def test_finalizar_muestra_los_repuestos_de_caja(self):
         from .models import CategoriaEgreso, Egreso
         ingreso = self.crear_ingreso()
