@@ -5,14 +5,26 @@
 
 {% block content %}
 <style>{% include 'includes/ranking_estilos.html' %}</style>
+{% if mostrar_valores_monetarios %}{% include 'includes/ranking_admin_estilos.html' %}{% endif %}
+{% include 'includes/iconos_inicio.html' %}
+{% include 'includes/estilo_apartados.html' %}
+{% include 'includes/estilo_ranking_tecnicos.html' %}
 
 <div class="crumb">
     <a href="{% url 'econotec:bienvenida' %}">Inicio</a> / Ranking de Técnicos
 </div>
 
-<h2 class="page-title">🏆 Ranking de <span class="accent">Técnicos</span></h2>
-<p class="page-subtitle">Ingresos asignados, equipos finalizados y salidas físicas, separados según la responsabilidad registrada en cada etapa.</p>
-
+<div class="rk-tecnicos">
+<section class="ec-card" aria-label="Período del ranking">
+<div class="ec-card-head">
+    <div class="ec-card-titulo">
+        <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-trofeo"/></svg>
+        <h2>Ranking de Técnicos
+            <small>Ingresos asignados, equipos finalizados y salidas físicas, separados según la responsabilidad registrada en cada etapa.</small>
+        </h2>
+    </div>
+</div>
+<div class="ec-card-body">
 <form method="get" class="filter-bar filtro-ranking" id="filtro-ranking">
     <fieldset class="modo-periodo">
         <legend class="form-label">Ver resultados por</legend>
@@ -105,12 +117,17 @@
         </div>
     </div>
 </form>
+</div>
+</section>
 
 <!-- Totales generales: suman a todos los técnicos del ranking (los ingresados, por fecha de ingreso). -->
-<div class="totales-head">
-    <div>
-        <h3 class="totales-titulo">Totales de todos los técnicos</h3>
-        <span class="totales-sub">{{ periodo_filtro.etiqueta|capfirst }}</span>
+<section class="ec-card" aria-label="Totales de todos los técnicos">
+<div class="ec-card-head totales-head">
+    <div class="ec-card-titulo">
+        <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-barras"/></svg>
+        <h2>Totales de todos los técnicos
+            <small>{{ periodo_filtro.etiqueta|capfirst }}</small>
+        </h2>
     </div>
     <div class="totales-acciones">
         <button type="button" class="chip-cuadre {% if todo_cuadra %}ok{% else %}mal{% endif %}" data-guia="guia-totales" data-titulo="📖 Guía de los totales" data-paso="ultimo" aria-controls="guia-totales">
@@ -126,6 +143,7 @@
     </div>
 </div>
 
+<div class="ec-card-body">
 <div id="guia-totales" class="guia-contenido" hidden>
     <section>
         <h4>Qué son estos totales</h4>
@@ -179,13 +197,13 @@
 </div>
 
 <div class="stats-row">
-    <div class="stat-card alt">
+    <div class="stat-card alt es-azul">
         <div class="label">Equipos ingresados</div>
         <div class="value">{{ total_equipos }}</div>
     </div>
-    <div class="stat-card success">
+    <div class="stat-card success es-verde">
         <div class="label">Equipos finalizados positivos</div>
-        <div class="value">{{ total_positivas_global }} <small style="font-size:14px; color:#888;">/ {{ total_salidas_global }}</small></div>
+        <div class="value">{{ total_positivas_global }} <small>/ {{ total_salidas_global }}</small></div>
     </div>
     <div class="stat-card">
         <div class="label">
@@ -195,59 +213,58 @@
         <div class="value">{% if efectividad_global is None %}—{% else %}{{ efectividad_global|floatformat:1 }}%{% endif %}</div>
         {% include 'includes/guia_efectividad.html' with guia_id='guia-efectividad-total' nombre='todos los técnicos' resumen=resumen_salidas %}
     </div>
-    <div class="stat-card">
+    <div class="stat-card es-morado">
         <div class="label" title="Promedio de días desde que entró cada equipo hasta que se finalizó, en el período elegido.">⏱️ Días promedio hasta finalizar</div>
         <div class="value">{% if dias_promedio_global is None %}—{% else %}{{ dias_promedio_global|floatformat:1 }}{% endif %}</div>
     </div>
 </div>
 {% if mostrar_valores_monetarios %}
-{% include 'includes/ranking_admin_estilos.html' %}
-<div class="stats-row">
-    <div class="stat-card">
+<div class="stats-row rk-dinero">
+    <div class="stat-card es-azul">
         <div class="label">Total acordado</div>
         <div class="value">{{ total_acordado_global|dinero_signo }}</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card es-gris">
         <div class="label">Domicilio</div>
         <div class="value">{{ resumen_salidas.total_domicilio|dinero_signo }}</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card es-morado">
         <div class="label">Total a cobrar</div>
         <div class="value">{{ resumen_salidas.total_a_cobrar|dinero_signo }}</div>
         <div class="nota">Acordado + Domicilio</div>
     </div>
-    <div class="stat-card success">
+    <div class="stat-card success es-verde">
         <div class="label">Total recaudado</div>
         <div class="value">{{ total_recaudado_global|dinero_signo }}</div>
     </div>
-    <div class="stat-card" style="border-left-color: #e65100;">
+    <div class="stat-card">
         <div class="label">Por cobrar</div>
-        <div class="value" style="color: #e65100;">{{ total_por_cobrar_global|dinero_signo }}</div>
+        <div class="value">{{ total_por_cobrar_global|dinero_signo }}</div>
     </div>
-    <div class="stat-card" style="border-left-color: var(--warning);">
-        <div class="label" style="font-size: 10px;">Diagnóstico (No reparados)</div>
-        <div class="value" style="color: var(--warning);">{{ total_diag_no_reparado|dinero_signo }}</div>
+    <div class="stat-card es-ambar">
+        <div class="label">Diagnóstico (No reparados)</div>
+        <div class="value">{{ total_diag_no_reparado|dinero_signo }}</div>
     </div>
 </div>
 <p class="fila-titulo">Bodegaje de estos equipos · es un plus, no cambia los valores de arriba</p>
 <div class="stats-row">
-    <div class="stat-card bodegaje">
+    <div class="stat-card bodegaje es-morado">
         <div class="label">Bodegaje cobrado</div>
         <div class="value">{{ resumen_salidas.total_bodegaje_cobrado|dinero_signo }}</div>
         <div class="nota">Ya entró en Pagos y en la Caja</div>
     </div>
-    <div class="stat-card bodegaje sin-cobrar">
+    <div class="stat-card bodegaje sin-cobrar es-ambar">
         <div class="label">Bodegaje sin cobrar</div>
         <div class="value">{{ resumen_salidas.total_bodegaje_pendiente|dinero_signo }}</div>
         <div class="nota">Acumulado a hoy, sin decidir</div>
     </div>
-    <div class="stat-card bodegaje perdonado">
+    <div class="stat-card bodegaje perdonado es-gris">
         <div class="label">Bodegaje perdonado</div>
         <div class="value">{{ resumen_salidas.total_bodegaje_perdonado|dinero_signo }}</div>
         <div class="nota">No se cobró al retirar</div>
     </div>
     {% if resumen_salidas.total_a_favor %}
-    <div class="stat-card success">
+    <div class="stat-card success es-verde">
         <div class="label">Saldo a favor de clientes</div>
         <div class="value">{{ resumen_salidas.total_a_favor|dinero_signo }}</div>
         <div class="nota">Pagaron de más</div>
@@ -255,12 +272,17 @@
     {% endif %}
 </div>
 {% endif %}
+</div>
+</section>
 
 {% if meses_resumen %}
 <!-- Varios meses: el total del período y cada mes por separado -->
 <section class="rank-card" aria-labelledby="titulo-mes-a-mes">
     <div class="rank-head">
-        <h3 id="titulo-mes-a-mes">Mes a mes · todos los técnicos</h3>
+        <div class="ec-card-titulo">
+            <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-reloj"/></svg>
+            <h3 id="titulo-mes-a-mes">Mes a mes · todos los técnicos</h3>
+        </div>
     </div>
     <div class="meses-grid">
         {% for mes in meses_resumen %}
@@ -274,7 +296,7 @@
 <!-- Ranking principal de salidas -->
 <section class="rank-card" aria-labelledby="titulo-ranking-salidas">
     <div class="rank-head">
-        <h3 id="titulo-ranking-salidas">Ranking de Técnicos por Salidas Reparadas</h3>
+        <h3 id="titulo-ranking-salidas"><svg class="ec-i no-print" aria-hidden="true"><use href="#ic-trofeo"/></svg>Ranking de Técnicos por Salidas Reparadas</h3>
         <button type="button" class="btn-guia" id="btn-guia-ranking" data-guia="guia-ranking" data-titulo="📖 Guía del ranking" aria-controls="guia-ranking">📖 Guía del ranking</button>
     </div>
 
@@ -419,8 +441,8 @@
     {% endfor %}
     </ol>
     {% else %}
-    <div class="empty-state">
-        <div class="icon">👥</div>
+    <div class="ec-vacio">
+        <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-personas"/></svg>
         <h3>No hay datos para mostrar</h3>
         <p>Aún no se han registrado equipos en el período seleccionado.</p>
     </div>
@@ -429,88 +451,81 @@
 
 <!-- Top tipos de equipo -->
 {% if por_tipo %}
-<div class="rank-card">
-    <h3>📊 Tipos de Equipo más Atendidos</h3>
+<section class="rank-card" aria-labelledby="titulo-tipos-equipo">
+    <div class="rank-head">
+        <h3 id="titulo-tipos-equipo"><svg class="ec-i no-print" aria-hidden="true"><use href="#ic-equipo"/></svg>Tipos de Equipo más Atendidos</h3>
+    </div>
     <p class="rank-section-note">Según los equipos ingresados en el período.</p>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+    <div class="rk-tipos">
         {% for t in por_tipo %}
-        <div style="background: var(--primary-light); padding: 14px; border-radius: 10px; text-align: center;">
-            <div style="font-size: 11px; color: var(--primary-dark); text-transform: uppercase; font-weight: 700;">{{ t.tipo }}</div>
-            <div style="font-size: 26px; color: var(--primary); font-weight: 800; margin: 4px 0;">{{ t.num }}</div>
+        <div class="ec-cifra es-azul">
+            <span>{{ t.tipo }}</span>
+            <strong>{{ t.num }}</strong>
             {% if mostrar_valores_monetarios %}
-                <div style="font-size: 12px; color: #666;">{{ t.suma|dinero_signo }} acordados</div>
+                <small>{{ t.suma|dinero_signo }} acordados</small>
             {% endif %}
         </div>
         {% endfor %}
     </div>
-</div>
+</section>
 {% endif %}
 
 <!-- Ranking de ingresos por técnico encargado (al final y cerrado) -->
 <details class="rank-card ingress-rank">
-    <summary><h3>Ranking de Ingresos por Técnico Asignado</h3></summary>
+    <summary><h3><svg class="ec-i no-print" aria-hidden="true"><use href="#ic-entrada"/></svg>Ranking de Ingresos por Técnico Asignado</h3></summary>
+    <div class="ingress-cuerpo">
     <p class="rank-section-note">
         Cuenta el <strong>técnico encargado registrado al ingresar el equipo</strong>.
         No representa quién hizo o terminó la reparación.
     </p>
 
     {% if ranking_ingresos %}
-    <div style="overflow-x:auto;">
-        <table class="ranking-table ingress-table" style="width:100%; min-width: {% if mostrar_valores_monetarios %}900{% else %}700{% endif %}px; border-collapse: collapse; font-size: 13px;">
+    <div class="table-wrap ec-tabla" data-table-navigation="off">
+        <table>
             <thead>
-                <tr style="background: #0f766e; color: white;">
-                    <th style="padding: 12px; text-align: center;">Pos.</th>
-                    <th style="padding: 12px; text-align: left;">Técnico asignado al ingreso</th>
-                    <th style="padding: 12px; text-align: center;">Ingresos</th>
-                    <th style="padding: 12px; text-align: center;">Sin salida registrada</th>
-                    <th style="padding: 12px; text-align: center;">Con salida registrada</th>
-                    <th style="padding: 12px; text-align: left;">Participación</th>
+                <tr>
+                    <th>Pos.</th>
+                    <th>Técnico asignado al ingreso</th>
+                    <th>Ingresos</th>
+                    <th>Sin salida registrada</th>
+                    <th>Con salida registrada</th>
+                    <th>Participación</th>
                     {% if mostrar_valores_monetarios %}
-                        <th style="padding: 12px; text-align: right;">Acordado</th>
-                        <th style="padding: 12px; text-align: right;">Anticipos</th>
+                        <th>Acordado</th>
+                        <th>Anticipos</th>
                     {% endif %}
-                    <th style="padding: 12px; text-align: center;">Acción</th>
+                    <th>Acción</th>
                 </tr>
             </thead>
             <tbody>
             {% for r in ranking_ingresos %}
                 {% widthratio r.num_ingresos total_equipos 100 as participacion_barra %}
-                <tr class="pos-{{ forloop.counter }}" style="border-bottom: 1px solid #f0f0f0;">
-                    <td style="padding: 12px; text-align: center;">
-                        {% if forloop.counter == 1 %}
-                            <span class="medal gold">1</span>
-                        {% elif forloop.counter == 2 %}
-                            <span class="medal silver">2</span>
-                        {% elif forloop.counter == 3 %}
-                            <span class="medal bronze">3</span>
-                        {% else %}
-                            <span class="medal normal">{{ forloop.counter }}</span>
-                        {% endif %}
-                    </td>
-                    <td style="padding: 12px;">
+                <tr>
+                    <td data-label="Pos."><span class="medal {% if forloop.counter == 1 %}gold{% elif forloop.counter == 2 %}silver{% elif forloop.counter == 3 %}bronze{% else %}normal{% endif %}">{{ forloop.counter }}</span></td>
+                    <td data-label="Técnico">
                         {% if r.sin_asignar %}
-                            <strong style="color: #888; font-style: italic;">— Sin asignar —</strong>
-                            <br><small style="color:#bbb; font-size:10px;">Ingreso sin técnico encargado</small>
+                            <span><em>— Sin asignar —</em>
+                            <small>Ingreso sin técnico encargado</small></span>
                         {% else %}
-                            <strong style="color: var(--secondary);">{{ r.nombre }}</strong>
+                            <strong>{{ r.nombre }}</strong>
                         {% endif %}
                     </td>
-                    <td style="padding: 12px; text-align: center; font-weight: 800; color: #0f766e; font-size: 16px;">{{ r.num_ingresos }}</td>
-                    <td style="padding: 12px; text-align: center; font-weight: 700;">{{ r.sin_salida }}</td>
-                    <td style="padding: 12px; text-align: center; color: var(--success); font-weight: 700;">{{ r.con_salida }}</td>
-                    <td style="padding: 12px;">
+                    <td data-label="Ingresos"><span class="ec-pill">{{ r.num_ingresos }}</span></td>
+                    <td data-label="Sin salida">{{ r.sin_salida }}</td>
+                    <td data-label="Con salida">{{ r.con_salida }}</td>
+                    <td data-label="Participación">
                         <div class="efectividad-bar">
                             <div class="bar"><div class="fill" style="width: {{ participacion_barra }}%;"></div></div>
                             <span class="num">{{ r.participacion|floatformat:1 }}%</span>
                         </div>
                     </td>
                     {% if mostrar_valores_monetarios %}
-                        <td style="padding: 12px; text-align: right; font-weight: 700;">{{ r.total_acordado|dinero_signo }}</td>
-                        <td style="padding: 12px; text-align: right; color: var(--success); font-weight: 800;">{{ r.total_anticipo|dinero_signo }}</td>
+                        <td data-label="Acordado" class="ec-fijo">{{ r.total_acordado|dinero_signo }}</td>
+                        <td data-label="Anticipos" class="ec-fijo">{{ r.total_anticipo|dinero_signo }}</td>
                     {% endif %}
-                    <td style="padding: 12px; text-align: center;">
+                    <td>
                         {% if not r.sin_asignar %}
-                            <a href="{% url 'econotec:ingreso_lista' %}?sede=todas&tecnico={{ r.tecnico_id }}{% if filtros.desde %}&fecha_desde={{ filtros.desde }}{% endif %}{% if filtros.hasta %}&fecha_hasta={{ filtros.hasta }}{% endif %}&alcance=todos" class="btn btn-secondary" style="padding: 6px 12px; font-size: 11px;">Ver ingresos</a>
+                            <a href="{% url 'econotec:ingreso_lista' %}?sede=todas&tecnico={{ r.tecnico_id }}{% if filtros.desde %}&fecha_desde={{ filtros.desde }}{% endif %}{% if filtros.hasta %}&fecha_hasta={{ filtros.hasta }}{% endif %}&alcance=todos" class="btn btn-sm btn-secondary">Ver ingresos</a>
                         {% endif %}
                     </td>
                 </tr>
@@ -519,12 +534,15 @@
         </table>
     </div>
     {% else %}
-    <div class="empty-state">
+    <div class="ec-vacio">
+        <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-entrada"/></svg>
         <h3>No hay ingresos de equipos para mostrar</h3>
         <p>No existen ingresos de reparación en el período seleccionado.</p>
     </div>
     {% endif %}
+    </div>
 </details>
+</div>
 {% endblock %}
 
 {% block extra_js %}
