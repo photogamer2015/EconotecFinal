@@ -34,6 +34,17 @@
   .ec-pill.es-varios{background:var(--tint-amber-bg);color:var(--tint-amber-fg)}
   .ec-pill.es-cero{background:var(--surface-muted);color:var(--text-muted)}
   .ec-pills{display:flex;flex:1;flex-wrap:wrap;gap:5px;min-width:128px}
+  .ec-cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .ec-cifra{padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--wash) 65%,var(--card-bg))}
+  .ec-cifra span{display:block;font-size:13px;font-weight:600;color:var(--text-soft)}
+  .ec-cifra strong{display:block;margin-top:3px;font-size:24px;font-weight:800;line-height:1.2;color:var(--ink);overflow-wrap:anywhere}
+  .ec-cifra.es-azul{--ink:var(--tint-blue-fg);--wash:var(--tint-blue-bg)}
+  .ec-cifra.es-verde{--ink:var(--tint-green-fg);--wash:var(--tint-green-bg)}
+  .ec-cifra.es-morado{--ink:var(--tint-purple-fg);--wash:var(--tint-purple-bg)}
+  .ec-datos{display:grid;grid-template-columns:repeat(4,auto);gap:10px 20px;margin:14px 0 0;padding:12px 14px;border:1px solid var(--border-color);border-radius:10px}
+  .ec-datos dt{font-size:12.5px;color:var(--text-muted)}
+  .ec-datos dd{margin:2px 0 0;font-size:14px;font-weight:650;color:var(--text-main);overflow-wrap:anywhere}
+  .ec-tabla .badge{padding:5px 9px;border-radius:7px;font-size:12px;white-space:normal}
   .ec-vacio{padding:26px 14px;border-radius:10px;background:var(--surface-muted);text-align:center;color:var(--text-soft)}
   .ec-vacio .ec-i{width:32px;height:32px;color:var(--primary)}
   .ec-vacio h3{margin:8px 0 4px;font-size:16px;color:var(--text-main)}
@@ -46,6 +57,13 @@
   .ec-switch a{flex:1;padding:9px 4px}
   .ec-barra>*{flex:1 1 auto}
   .ec-barra form{flex-basis:100%}
+  .ec-cifras{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ec-cifra:last-child:nth-child(odd){grid-column:1/-1}
+  .ec-cifra strong{font-size:21px}
+  .ec-datos{grid-template-columns:minmax(0,1fr);gap:7px}
+  .ec-datos>div{display:flex;gap:10px}
+  .ec-datos dt{flex:0 0 88px}
+  .ec-datos dd{margin:0;min-width:0}
   .ec-tabla.ec-tabla table{display:block}
   .ec-tabla.ec-tabla table>thead{display:none}
   .ec-tabla.ec-tabla table>tbody{display:block}
@@ -56,6 +74,12 @@
   .ec-tabla.ec-tabla td>.btn{flex:1;justify-content:center;min-height:42px;margin-top:5px}
 }
 @media print {
+  .ec-card{margin-bottom:18px}
+  .ec-cifras,.ec-datos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin:0 0 10px;font-size:10pt;color:#000}
+  .ec-datos{grid-template-columns:repeat(4,auto)}
+  .ec-cifra strong,.ec-cifra span{display:block}
+  .ec-datos dt{color:#555}
+  .ec-datos dd{margin:0;font-weight:700;overflow-wrap:anywhere}
   .ec-card-titulo h2 small{display:block;margin:2px 0 10px;font-size:11pt;font-weight:400}
   .ec-tabla.table-wrap.table-wrap{overflow:visible !important;border:0;border-radius:0;box-shadow:none}
   .ec-tabla.ec-tabla table{width:100% !important;min-width:0 !important}
