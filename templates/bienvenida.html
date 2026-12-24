@@ -7,7 +7,7 @@
 {% block content %}
 <style>
   @media screen {
-    html:not([data-theme="dark"]) body { background-color: #bac0bc; }
+    html:not([data-theme="dark"]) body { background-color: #e4ebe8; }
 
     html:not([data-theme="dark"]) .dashboard-grid a.card-box {
       background-color: #fff;
@@ -3120,6 +3120,65 @@
 </script>
 
 {% include "includes/aviso_inventario_repuestos.html" %}
+<style>
+  /* Panel de actividad */
+  .actividad-dia {border-radius:16px;margin:0 0 16px;box-shadow:0 3px 12px #162e2910}
+  .actividad-dia .actividad-dia-barra:not(:hover){background:var(--card-bg)}
+  .actividad-dia .ad-titulo strong{font-size:16px}
+  .actividad-dia .ad-icono,.ec-head svg{color:var(--primary);display:flex}
+  .actividad-dia .ad-flecha{background:transparent;color:var(--text-soft);margin-left:auto}
+  .actividad-dia-barra[aria-expanded="true"] .ad-chips{display:none}
+  .actividad-semana .ad-icono{font-size:0}
+  .actividad-semana .ad-icono:before{content:'';width:19px;height:18px;border:2px solid;border-radius:4px;background:linear-gradient(transparent 4px,currentColor 4px 6px,transparent 6px)}
+  button.inv-rep-aviso{border-width:1px;background:linear-gradient(90deg,var(--primary-light),transparent),var(--card-bg);padding:10px 16px;margin-bottom:14px}
+  .inv-rep-aviso .inv-rep-aviso-ver{background:transparent;color:var(--primary-dark)}
+  .bg-buscador{margin-bottom:18px}
+  .ec-head,.ec-switch,.ec-metric,.ec-title{display:flex;align-items:center;gap:10px}
+  .ec-head{padding:12px 16px;flex-wrap:wrap;justify-content:space-between}
+  .ec-title,.ec-switch button{background:transparent;border:none;font:inherit;color:var(--text-main);font-weight:750;cursor:pointer;padding:6px}
+  .ec-title{font-size:18px}
+  .ec-title:after{content:'⌄';font-size:16px;color:var(--text-muted)}
+  .ec-title[aria-expanded=true]:after{transform:rotate(180deg)}
+  .ec-switch{background:var(--surface-muted);padding:3px;border-radius:11px;gap:2px}
+  .ec-switch button{border-radius:9px;padding:7px 20px;font-size:14px}
+  .ec-switch b{margin-left:8px}
+  .ec-switch [aria-pressed=true]{background:var(--card-bg);color:var(--primary-dark);box-shadow:inset 0 0 0 1px var(--primary)}
+  .ec-panel{padding-top:12px}
+  .ec-panel time{font-size:14px;color:var(--text-soft);font-weight:600}
+  .ec-counts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
+  .ec-in{--ink:var(--tint-blue-fg);--wash:var(--tint-blue-bg)}
+  .ec-change{--ink:var(--tint-amber-fg);--wash:var(--tint-amber-bg)}
+  .ec-done{--ink:var(--tint-green-fg);--wash:var(--tint-green-bg)}
+  .ec-out{--ink:var(--tint-purple-fg);--wash:var(--tint-purple-bg)}
+  .ec-metric{background:color-mix(in srgb,var(--wash) 65%,var(--card-bg));border:1px solid var(--wash);border-radius:12px;padding:12px;font-size:14px;font-weight:700;color:var(--text-main)}
+  .ec-metric svg{color:var(--ink);background:var(--wash);padding:9px;box-sizing:content-box;border-radius:10px}
+  .ec-metric b{display:block;color:var(--ink);font-size:26px;line-height:1.2}
+  .ec-list{border:1px solid var(--border-color);border-radius:10px;overflow:hidden}
+  .ec-row{display:grid;grid-template-columns:1fr 2fr 2fr 1.65fr 2.5fr 12px;align-items:center;gap:12px;padding:10px 14px;font-size:14px;text-decoration:none;color:var(--text-main);overflow-wrap:anywhere}
+  .ec-row:first-child{background:var(--surface-muted);color:var(--text-soft);font-weight:700}
+  a.ec-row{border-top:1px solid var(--border-color)}
+  a.ec-row:hover{background:var(--hover-bg);color:var(--text-main)}
+  .ec-row b,.ec-row strong{justify-self:start;background:var(--wash);color:var(--ink);padding:4px 8px;border-radius:7px;font-size:13px}
+  .ec-row:focus-visible,.ec-head button:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+  .ec-row small{display:none}
+  .ec-empty{padding:14px;text-align:center;color:var(--text-soft);background:var(--surface-muted);border-radius:10px;margin:0}
+  @media(max-width:900px){
+    .ec-counts{grid-template-columns:1fr 1fr;gap:7px}
+    .ec-metric{padding:9px;font-size:12px;gap:6px}
+    .ec-metric svg{width:18px;height:18px;padding:4px}
+    .ec-metric b{font-size:21px}
+    .ec-row:first-child,.ec-row i{display:none}
+    .ec-row{grid-template-columns:auto 1fr;gap:5px 10px;padding:11px;font-size:13px}
+    .ec-row span,.ec-row strong{grid-column:2}
+    .ec-row small{display:inline;color:var(--text-soft)}
+  }
+  @media(max-width:500px){
+    .ec-switch{width:100%}.ec-switch button{flex:1;padding:8px 4px}
+    .ec-metric svg{display:none}
+    #actividad-dia-cuerpo{padding:2px 10px 10px}
+    .ec-head{padding:10px}
+  }
+</style>
 
 {# ──────── Buscador global: cédula, nombre, teléfono o código de equipo ──────── #}
 {% if puede_gestionar_equipos %}
@@ -3292,50 +3351,49 @@
 </div>
 {% endif %}
 
-{# ──────── Equipos trabajados hoy y ayer (plegado por defecto) ──────── #}
 <section class="actividad-dia" aria-label="Equipos trabajados hoy y ayer">
-  <button type="button" class="actividad-dia-barra" id="actividad-dia-btn" aria-expanded="false" aria-controls="actividad-dia-cuerpo">
-    <span class="ad-icono" aria-hidden="true">📋</span>
-    <span class="ad-titulo">
-      <strong>Equipos trabajados hoy y ayer</strong>
-      <small>Hoy {{ actividad_hoy.fecha|date:"d/m/Y" }} · Ayer {{ actividad_ayer.fecha|date:"d/m/Y" }}</small>
-    </span>
-    <span class="ad-chips" title="Movimientos de hoy">
-      <span class="ad-chip ingresados">Ingresados hoy <b>{{ actividad_hoy.ingresados|length }}</b></span>
-      <span class="ad-chip actualizados">Actualizados <b>{{ actividad_hoy.actualizados|length }}</b></span>
-      <span class="ad-chip finalizados">Finalizados <b>{{ actividad_hoy.finalizados|length }}</b></span>
-      <span class="ad-chip fuera">Fuera de oficina <b>{{ actividad_hoy.fuera_oficina|length }}</b></span>
-    </span>
-    <span class="ad-flecha" aria-hidden="true">▼</span>
-  </button>
-  <div class="actividad-dia-cuerpo" id="actividad-dia-cuerpo" hidden>
+  <div class="ec-head">
+    <button class="ec-title" type="button" id="actividad-dia-btn" aria-expanded="true" aria-controls="actividad-dia-cuerpo"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM9 12h6M9 16h4"/></svg>Equipos trabajados</button>
+    <div class="ec-switch" role="group" aria-label="Día de actividad">
+      <button type="button" aria-pressed="true" aria-controls="ec-hoy">Hoy <b>{{ actividad_hoy.total }}</b></button>
+      <button type="button" aria-pressed="false" aria-controls="ec-ayer">Ayer <b>{{ actividad_ayer.total }}</b></button>
+    </div>
+  </div>
+  <div class="actividad-dia-cuerpo" id="actividad-dia-cuerpo">
     {% include 'includes/actividad_equipos_dia.html' with dia=actividad_hoy etiqueta='Hoy' %}
     {% include 'includes/actividad_equipos_dia.html' with dia=actividad_ayer etiqueta='Ayer' %}
   </div>
 </section>
 <script>
-  (function () {
-    var btn = document.getElementById('actividad-dia-btn');
-    var cuerpo = document.getElementById('actividad-dia-cuerpo');
-    if (!btn || !cuerpo) return;
-    btn.addEventListener('click', function () {
-      var abrir = btn.getAttribute('aria-expanded') !== 'true';
-      btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
-      cuerpo.hidden = !abrir;
+(() => {
+  const toggle = document.getElementById('actividad-dia-btn');
+  const body = document.getElementById('actividad-dia-cuerpo');
+  const days = toggle.parentElement.querySelectorAll('.ec-switch button');
+  function expand(open) {
+    toggle.setAttribute('aria-expanded', String(open));
+    body.hidden = !open;
+  }
+  toggle.addEventListener('click', () => expand(body.hidden));
+  days.forEach(day => day.addEventListener('click', () => {
+    days.forEach(item => {
+      item.setAttribute('aria-pressed', String(item === day));
+      document.getElementById(item.getAttribute('aria-controls')).hidden = item !== day;
     });
-  })();
+    expand(true);
+  }));
+})();
 </script>
 
 {# ──────── Ventas de producto hoy y ayer (plegado por defecto) ──────── #}
 <section class="actividad-dia actividad-ventas" aria-label="Ventas de producto hoy y ayer">
   <button type="button" class="actividad-dia-barra" id="ventas-dia-btn" aria-expanded="false" aria-controls="ventas-dia-cuerpo">
-    <span class="ad-icono" aria-hidden="true">🛒</span>
+    <span class="ad-icono" aria-hidden="true"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h3l3 12h11l3-9H6M9 20h1M18 20h1"/></svg></span>
     <span class="ad-titulo">
-      <strong>Ventas de producto hoy y ayer</strong>
+      <strong>Ventas de producto</strong>
       <small>Hoy {{ ventas_hoy.fecha|date:"d/m/Y" }} · Ayer {{ ventas_ayer.fecha|date:"d/m/Y" }}</small>
     </span>
     <span class="ad-chips" title="Ventas de hoy">
-      <span class="ad-chip v-ventas">Ventas hoy <b>{{ ventas_hoy.total }}</b></span>
+      <span class="ad-chip v-ventas">Ventas hoy <b>{{ ventas_hoy.total }} · {{ ventas_hoy.valor_total|dinero_signo }}</b></span>
       <span class="ad-chip v-completas">Pago completo <b>{{ ventas_hoy.completas|length }}</b></span>
       <span class="ad-chip v-parciales">Pago parcial <b>{{ ventas_hoy.parciales|length }}</b></span>
       <span class="ad-chip v-domicilio">A domicilio <b>{{ ventas_hoy.a_domicilio|length }}</b></span>
@@ -3361,7 +3419,7 @@
 </script>
 
 {# ──────── Equipos en oficina esta semana (se reinicia cada lunes) ──────── #}
-{% include "includes/semana_oficina.html" %}
+{% include "includes/semana_oficina.html" with semana_abierta=True %}
 <script>
   (function () {
     // Abre y cierra el apartado y la lista de cada día. Se vuelve a llamar

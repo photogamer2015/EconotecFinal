@@ -1,74 +1,44 @@
-{# Un día del apartado «Equipos trabajados hoy y ayer» del inicio. Recibe: dia, etiqueta. #}
-<div class="ad-dia">
-  <div class="ad-dia-cabecera">
-    <span class="ad-dia-nombre">{{ etiqueta }}</span>
-    <span class="ad-dia-fecha">{{ dia.fecha|date:"l"|capfirst }} {{ dia.fecha|date:"d/m/Y" }}</span>
-    <span class="ad-dia-total">{{ dia.total }} movimiento{{ dia.total|pluralize }}</span>
+<div class="ec-panel" id="ec-{{ etiqueta|lower }}"{% if etiqueta == 'Ayer' %} hidden{% endif %}>
+  <time datetime="{{ dia.fecha|date:'Y-m-d' }}">{{ dia.fecha|date:"l, j \d\e F \d\e Y"|capfirst }}</time>
+  <div class="ec-counts">
+    <div class="ec-metric ec-in"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v12m-5-5 5 5 5-5M4 13v8h16v-8"/></svg><span>Ingresados<b>{{ dia.ingresados|length }}</b></span></div>
+    <div class="ec-metric ec-change"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3a6 6 0 0 0-6 8L2 17l4 4 6-6a6 6 0 0 0 8-7l-4 4-4-4 4-5z"/></svg><span>Actualizados<b>{{ dia.actualizados|length }}</b></span></div>
+    <div class="ec-metric ec-done"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7"/></svg><span>Finalizados<b>{{ dia.finalizados|length }}</b></span></div>
+    <div class="ec-metric ec-out"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H3v18h9M9 12h13m-5-5 5 5-5 5"/></svg><span>Fuera de oficina<b>{{ dia.fuera_oficina|length }}</b></span></div>
   </div>
-
-  <div class="ad-grupos">
-    <div class="ad-grupo ad-ingresados">
-      <h5><span aria-hidden="true">📥</span> Equipos ingresados <small>(en diagnóstico)</small> <b>{{ dia.ingresados|length }}</b></h5>
-      {% for ing in dia.ingresados %}
-      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=ing.pk %}">
-        <span class="ad-cod">{{ ing.codigo_equipo }}</span>
-        <span class="ad-info">
-          <span class="ad-cli">{{ ing.cliente.nombres }}</span>
-          <span class="ad-det">{{ ing.tipo_equipo_display }} {{ ing.marca }}{% if ing.tecnico_encargado %} · Téc.: {{ ing.tecnico_encargado_nombre }}{% endif %}</span>
-        </span>
-        <span class="ad-estado">{{ ing.subestado_visual_display|default:ing.estado_visual_display }}</span>
-      </a>
-      {% empty %}
-      <p class="ad-vacio">Sin equipos ingresados.</p>
-      {% endfor %}
-    </div>
-
-    <div class="ad-grupo ad-actualizados">
-      <h5><span aria-hidden="true">🔧</span> Actualización de estado <small>(reparación · repuesto · cliente)</small> <b>{{ dia.actualizados|length }}</b></h5>
-      {% for ing in dia.actualizados %}
-      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=ing.pk %}">
-        <span class="ad-cod">{{ ing.codigo_equipo }}</span>
-        <span class="ad-info">
-          <span class="ad-cli">{{ ing.cliente.nombres }}</span>
-          <span class="ad-det">{{ ing.tipo_equipo_display }} {{ ing.marca }}{% if ing.tecnico_encargado %} · Téc.: {{ ing.tecnico_encargado_nombre }}{% endif %}</span>
-        </span>
-        <span class="ad-estado">{{ ing.get_subestado_reparacion_display }}</span>
-      </a>
-      {% empty %}
-      <p class="ad-vacio">Sin cambios de estado.</p>
-      {% endfor %}
-    </div>
-
-    <div class="ad-grupo ad-finalizados">
-      <h5><span aria-hidden="true">✅</span> Equipos finalizados <b>{{ dia.finalizados|length }}</b></h5>
-      {% for sal in dia.finalizados %}
-      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=sal.ingreso.pk %}">
-        <span class="ad-cod">{{ sal.ingreso.codigo_equipo }}</span>
-        <span class="ad-info">
-          <span class="ad-cli">{{ sal.ingreso.cliente.nombres }}</span>
-          <span class="ad-det">{{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }}{% if sal.tecnico_reparo %} · Téc.: {{ sal.tecnico_reparo_nombre }}{% endif %}</span>
-        </span>
-        <span class="ad-estado">{{ sal.get_estado_reparacion_display }}</span>
-      </a>
-      {% empty %}
-      <p class="ad-vacio">Sin equipos finalizados.</p>
-      {% endfor %}
-    </div>
-
-    <div class="ad-grupo ad-fuera">
-      <h5><span aria-hidden="true">🚪</span> Equipos fuera de la oficina <b>{{ dia.fuera_oficina|length }}</b></h5>
-      {% for sal in dia.fuera_oficina %}
-      <a class="ad-fila" href="{% url 'econotec:ingreso_detalle' pk=sal.ingreso.pk %}">
-        <span class="ad-cod">{{ sal.ingreso.codigo_equipo }}</span>
-        <span class="ad-info">
-          <span class="ad-cli">{{ sal.ingreso.cliente.nombres }}</span>
-          <span class="ad-det">{{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }} · Finalizado {{ sal.fecha_salida|date:"d/m/Y" }}</span>
-        </span>
-        <span class="ad-estado">{{ sal.estado_operativo_display }}</span>
-      </a>
-      {% empty %}
-      <p class="ad-vacio">Ningún equipo salió de la oficina.</p>
-      {% endfor %}
-    </div>
+  {% if dia.total %}
+  <div class="ec-list">
+    <div class="ec-row"><span>Código</span><span>Cliente</span><span>Equipo</span><span>Técnico</span><span>Estado</span></div>
+    {% for ing in dia.ingresados %}
+      <a class="ec-row ec-in" href="{% url 'econotec:ingreso_detalle' pk=ing.pk %}" aria-label="Ingresados · {{ ing.codigo_equipo }} · {{ ing.cliente.nombres }} · {{ ing.tipo_equipo_display }} {{ ing.marca }} · {% if ing.tecnico_encargado %}{{ ing.tecnico_encargado_nombre }}{% else %}—{% endif %} · {{ ing.subestado_visual_display|default:ing.estado_visual_display }}">
+      <b>{{ ing.codigo_equipo }}</b><span>{{ ing.cliente.nombres }}</span>
+      <span>{{ ing.tipo_equipo_display }} {{ ing.marca }}</span><span><small>Técnico · </small>{% if ing.tecnico_encargado %}{{ ing.tecnico_encargado_nombre }}{% else %}—{% endif %}</span>
+      <strong>{{ ing.subestado_visual_display|default:ing.estado_visual_display }}</strong><i aria-hidden="true">›</i>
+    </a>
+    {% endfor %}
+    {% for ing in dia.actualizados %}
+      <a class="ec-row ec-change" href="{% url 'econotec:ingreso_detalle' pk=ing.pk %}" aria-label="Actualizados · {{ ing.codigo_equipo }} · {{ ing.cliente.nombres }} · {{ ing.tipo_equipo_display }} {{ ing.marca }} · {% if ing.tecnico_encargado %}{{ ing.tecnico_encargado_nombre }}{% else %}—{% endif %} · {{ ing.get_subestado_reparacion_display }}">
+      <b>{{ ing.codigo_equipo }}</b><span>{{ ing.cliente.nombres }}</span>
+      <span>{{ ing.tipo_equipo_display }} {{ ing.marca }}</span><span><small>Técnico · </small>{% if ing.tecnico_encargado %}{{ ing.tecnico_encargado_nombre }}{% else %}—{% endif %}</span>
+      <strong>{{ ing.get_subestado_reparacion_display }}</strong><i aria-hidden="true">›</i>
+    </a>
+    {% endfor %}
+    {% for sal in dia.finalizados %}
+      <a class="ec-row ec-done" href="{% url 'econotec:ingreso_detalle' pk=sal.ingreso.pk %}" aria-label="Finalizados · {{ sal.ingreso.codigo_equipo }} · {{ sal.ingreso.cliente.nombres }} · {{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }} · {% if sal.tecnico_reparo %}{{ sal.tecnico_reparo_nombre }}{% else %}—{% endif %} · {{ sal.get_estado_reparacion_display }}">
+      <b>{{ sal.ingreso.codigo_equipo }}</b><span>{{ sal.ingreso.cliente.nombres }}</span>
+      <span>{{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }}</span><span><small>Técnico · </small>{% if sal.tecnico_reparo %}{{ sal.tecnico_reparo_nombre }}{% else %}—{% endif %}</span>
+      <strong>{{ sal.get_estado_reparacion_display }}</strong><i aria-hidden="true">›</i>
+    </a>
+    {% endfor %}
+    {% for sal in dia.fuera_oficina %}
+      <a class="ec-row ec-out" href="{% url 'econotec:ingreso_detalle' pk=sal.ingreso.pk %}" aria-label="Fuera de oficina · {{ sal.ingreso.codigo_equipo }} · {{ sal.ingreso.cliente.nombres }} · {{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }} · Finalizado {{ sal.fecha_salida|date:"d/m/Y" }} · — · {{ sal.estado_operativo_display }}">
+      <b>{{ sal.ingreso.codigo_equipo }}</b><span>{{ sal.ingreso.cliente.nombres }}</span>
+      <span>{{ sal.ingreso.tipo_equipo_display }} {{ sal.ingreso.marca }} · Finalizado {{ sal.fecha_salida|date:"d/m/Y" }}</span><span><small>Técnico · </small>—</span>
+      <strong>{{ sal.estado_operativo_display }}</strong><i aria-hidden="true">›</i>
+    </a>
+    {% endfor %}
   </div>
+  {% else %}
+  <p class="ec-empty">Sin movimientos registrados.</p>
+  {% endif %}
 </div>

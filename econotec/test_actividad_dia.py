@@ -70,15 +70,18 @@ class ActividadEquiposDiaTests(TestCase):
         self.assertEqual(ayer['finalizados'], [])
         self.assertEqual(ayer['fuera_oficina'], [])
 
-    def test_inicio_muestra_el_apartado_plegado(self):
+    def test_inicio_muestra_el_apartado_abierto_en_hoy(self):
         ingreso = self.crear_ingreso()
         respuesta = self.client.get(reverse('econotec:bienvenida'))
         self.assertContains(respuesta, 'Equipos trabajados hoy y ayer')
-        self.assertContains(respuesta, 'id="actividad-dia-cuerpo" hidden')
+        self.assertContains(respuesta, 'id="actividad-dia-cuerpo">')
+        # Se ve Hoy; Ayer aparece con su botón.
+        self.assertContains(respuesta, 'id="ec-hoy">')
+        self.assertContains(respuesta, 'id="ec-ayer" hidden')
         self.assertContains(respuesta, self.ayer.strftime('%d/%m/%Y'))
         self.assertContains(respuesta, ingreso.codigo_equipo)
         contenido = respuesta.content.decode()
-        # El saludo y el buscador van primero; el apartado plegable, después.
+        # El saludo y el buscador van primero; el apartado, después.
         self.assertLess(contenido.index('saludo-tiempo'), contenido.index('actividad-dia-btn'))
 
 
@@ -236,7 +239,7 @@ class VentasProductoDiaTests(ActividadEquiposDiaTests):
                 self.assertContains(inicio, 'id="ventas-dia-cuerpo" hidden')
                 self.assertContains(inicio, venta.codigo_equipo)
                 self.assertContains(inicio, '1 x Cargador')
-                self.assertContains(inicio, 'Ventas hoy <b>1</b>')
+                self.assertContains(inicio, 'Ventas hoy <b>1 · $30,00</b>')
                 self.assertContains(inicio, 'A domicilio <b>1</b>')
                 contenido = inicio.content.decode()
                 # Va debajo del saludo y de «Equipos trabajados hoy y ayer».
@@ -310,7 +313,7 @@ class EquiposEnOficinaSemanaTests(ActividadEquiposDiaTests):
         self.crear_semana()
         inicio = self.client.get(reverse('econotec:bienvenida'))
         self.assertContains(inicio, 'Equipos en oficina esta semana')
-        self.assertContains(inicio, 'id="semana-oficina-cuerpo" hidden')
+        self.assertContains(inicio, 'id="semana-oficina-cuerpo">')
         self.assertContains(inicio, 'Guayaquil y Quito')
         self.assertContains(inicio, 'Entraron <b>2</b>')
         self.assertContains(inicio, 'En oficina <b>3</b>')
