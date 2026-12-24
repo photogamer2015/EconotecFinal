@@ -1,0 +1,131 @@
+{# Diseño del Inicio para el Ranking de Técnicos. Va aparte y solo dentro de .rk-tecnicos porque ranking_estilos.html #}
+{# y las tarjetas de técnico también se usan en el Registro Administrativo. Solo en pantalla. #}
+<style>
+@media screen {
+  /* Tarjetas de sección */
+  .rk-tecnicos .rank-card{margin:0 0 16px;padding:0 16px 16px;border:1px solid var(--border-color);border-left:4px solid var(--primary);border-radius:16px;box-shadow:0 3px 12px #162e2910}
+  .rk-tecnicos .rank-head{margin:0 -16px 14px;padding:12px 16px;border-bottom:1px solid var(--border-color)}
+  .rk-tecnicos .rank-head h3,.rk-tecnicos .rank-card.ingress-rank>summary h3{display:flex;align-items:center;gap:10px;margin:0;padding:0;border:0;font-size:18px;font-weight:750;line-height:1.25;letter-spacing:0;text-transform:none;color:var(--text-main)}
+  .rk-tecnicos .rank-head h3 .ec-i,.rk-tecnicos .ingress-rank>summary .ec-i{color:var(--primary)}
+  .rk-tecnicos .rank-section-note{margin:0 0 12px;font-size:13px;font-weight:500}
+  .rk-tecnicos .btn-guia,.rk-tecnicos .chip-cuadre{min-height:36px;padding:7px 13px;border-radius:10px;font-size:13px;font-weight:700}
+
+  /* Filtro del período */
+  .rk-tecnicos .filter-bar{margin:0;padding:0;border-radius:0;background:none;box-shadow:none}
+  .rk-tecnicos .modo-opciones{gap:2px;padding:3px;border:0;border-radius:11px}
+  .rk-tecnicos .modo-opcion span{padding:7px 16px;border-radius:9px;font-size:14px;font-weight:750;text-align:center;color:var(--text-main)}
+  .rk-tecnicos .modo-opcion input:checked+span{background:var(--card-bg);color:var(--primary-dark);box-shadow:inset 0 0 0 1px var(--primary)}
+  .rk-tecnicos .modo-opcion input:focus-visible+span{box-shadow:var(--ring)}
+  .rk-tecnicos .periodo-fila .form-input,.rk-tecnicos .periodo-fila .btn{min-height:42px;border-radius:10px}
+
+  .rk-tecnicos .periodo-fila .btn{display:inline-flex;align-items:center;justify-content:center}
+
+  /* Totales */
+  .rk-tecnicos .totales-head{margin:0}
+  .container .rk-tecnicos .stats-row{gap:10px;margin:0 0 14px}
+  .rk-tecnicos .ec-card-body>.stats-row:last-child{margin-bottom:0}
+  .container .rk-tecnicos .stats-row .stat-card{--ink:var(--tint-orange-fg);--wash:var(--tint-orange-bg);padding:12px 14px;border:0;border-radius:10px;background:color-mix(in srgb,var(--wash) 65%,var(--card-bg));box-shadow:none}
+  .container .rk-tecnicos .stats-row .stat-card.es-azul{--ink:var(--tint-blue-fg);--wash:var(--tint-blue-bg)}
+  .container .rk-tecnicos .stats-row .stat-card.es-verde{--ink:var(--tint-green-fg);--wash:var(--tint-green-bg)}
+  .container .rk-tecnicos .stats-row .stat-card.es-morado{--ink:var(--tint-purple-fg);--wash:var(--tint-purple-bg)}
+  .container .rk-tecnicos .stats-row .stat-card.es-ambar{--ink:var(--tint-amber-fg);--wash:var(--tint-amber-bg)}
+  .container .rk-tecnicos .stats-row .stat-card.es-gris{--ink:var(--text-soft);--wash:var(--surface-muted)}
+  .rk-tecnicos .stat-card .label{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text-soft)}
+  .container .rk-tecnicos .stats-row .stat-card .value{margin-top:3px;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-.02em;color:var(--ink);overflow-wrap:anywhere}
+  .rk-tecnicos .stat-card .value small{font-size:14px;color:var(--text-muted)}
+  .rk-tecnicos .stat-card .nota{margin-top:3px;font-size:12px;font-weight:500}
+
+  .rk-tecnicos .btn-foco{min-width:0;min-height:0}
+  .rk-tecnicos .rank-card .ec-vacio h3{margin:8px 0 4px;padding:0;border:0;font-size:16px;text-transform:none;color:var(--text-main)}
+
+  /* Medallas, como en el Ranking de clientes */
+  .rk-tecnicos .medal{flex:none;width:36px;height:34px;border-radius:9px;line-height:34px;font-size:15px}
+  .rk-tecnicos .medal.gold{background:#f6c945;color:#4a3500}
+  .rk-tecnicos .medal.silver{background:#cfd6da;color:#2c383e}
+  .rk-tecnicos .medal.bronze{background:#dca06d;color:#40210a}
+  .rk-tecnicos .medal.normal{background:var(--surface-muted);color:var(--text-muted)}
+
+  /* Tabla de posiciones */
+  .rk-tecnicos .competencia{padding:0;border:0;border-radius:0;background:none}
+  .rk-tecnicos .competencia-regla,.rk-tecnicos .competencia-pie{font-size:13px;font-weight:500}
+  .rk-tecnicos .competencia-lista{gap:0;border:1px solid var(--border-color);border-radius:10px;overflow:hidden}
+  .rk-tecnicos .competidor{padding:10px 14px;border:0;border-bottom:1px solid var(--border-color);border-radius:0;background:none}
+  .rk-tecnicos .competidor:last-child{border-bottom:0}
+  .rk-tecnicos .competidor:hover{background:var(--hover-bg)}
+  .rk-tecnicos .competidor-nota{font-size:12.5px;font-weight:500}
+
+  /* Tarjeta de cada técnico */
+  .rk-tecnicos .rank-meta{margin-bottom:14px;font-size:13px;font-weight:500}
+  .rk-tecnicos .rank-legend .efecto-icono{display:inline-grid;place-items:center;gap:0}
+  .rk-tecnicos .tech-list{gap:12px;grid-template-columns:minmax(0,1fr)}
+  .rk-tecnicos .tech-card.tech-card{padding:16px;border-left-width:4px;border-radius:12px;background:var(--card-bg);box-shadow:none}
+  .rk-tecnicos .tech-name{font-size:17px;font-weight:750}
+  .rk-tecnicos .tech-sub{font-size:13px;font-weight:500}
+  .rk-tecnicos .kpi-label{font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}
+  .rk-tecnicos .kpi-value{font-size:26px}
+  .rk-tecnicos .trend{font-weight:650}
+  .rk-tecnicos .trend.same{font-weight:500}
+  .rk-tecnicos .tech-block{border-radius:10px}
+  .rk-tecnicos .tech-block-title{font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--text-main)}
+  .rk-tecnicos .tech-nivel,.rk-tecnicos .tech-card__body,.rk-tecnicos .tech-meses{margin-top:12px;gap:12px}
+  .rk-tecnicos :is(.nivel-nota,.ubi-label,.mes-datos dt,.tech-mes-detalle){font-weight:500}
+  .rk-tecnicos :is(.parte,.puntos-desglose li,.ubicacion-item,.mes-datos .separador){border-top-style:solid}
+  .rk-tecnicos .ubicacion-item .btn{border-radius:8px}
+  .rk-tecnicos .grupos{gap:10px}
+  .rk-tecnicos .parte{gap:5px}
+  .rk-tecnicos .parte-valor{gap:4px}
+  .rk-tecnicos .parte>span:first-child{min-width:0;overflow-wrap:anywhere}
+  .rk-tecnicos .mes-tile{border-radius:10px}
+  .rk-tecnicos .mes-tile.total{border-width:1px}
+
+  /* Tipos de equipo */
+  .rk-tecnicos .rk-tipos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+  .rk-tecnicos .rk-tipos small{display:block;margin-top:3px;font-size:12px;color:var(--text-muted)}
+  .rk-tecnicos .rk-tipos .ec-cifra{grid-column:auto}
+
+  /* Ranking de ingresos: cerrado hasta que se abre */
+  .rk-tecnicos .rank-card.ingress-rank.ingress-rank{padding:0;border-color:var(--border-color);border-left-color:var(--primary);overflow:hidden}
+  .rk-tecnicos .ingress-rank>summary{padding:12px 16px}
+  .rk-tecnicos .ingress-rank>summary:hover{background:var(--hover-bg)}
+  .rk-tecnicos .ingress-rank>summary h3::after{margin-left:auto;font-size:13px;font-weight:600;color:var(--text-muted)}
+  .rk-tecnicos .ingress-rank[open]>summary{border-bottom:1px solid var(--border-color)}
+  .rk-tecnicos .ingress-cuerpo{padding:14px 16px 16px}
+  .rk-tecnicos .ec-tabla.ec-tabla table>thead>tr>th{padding:10px;font-size:13px;line-height:1.3;white-space:normal !important}
+  .rk-tecnicos .ec-tabla .btn{white-space:nowrap}
+  .rk-tecnicos .ec-tabla .efectividad-bar{min-width:105px}
+  .rk-tecnicos .ec-tabla .efectividad-bar .bar{background:var(--surface-muted)}
+  @media (min-width:761px){.rk-tecnicos .ec-tabla.ec-tabla table>tbody>tr>td{padding:9px 10px}}
+  .rk-tecnicos .ec-tabla small{display:block;color:var(--text-muted)}
+{% if mostrar_valores_monetarios %}  /* Dinero y equipos de cada técnico: solo administrador */
+  .rk-tecnicos .chip-enlace{min-height:36px;padding:7px 13px;border-radius:10px;font-size:13px;font-weight:700}
+  .rk-tecnicos :is(.dinero dt,.dinero-nota){font-weight:500}
+  .rk-tecnicos .dinero .separador{border-top-style:solid}
+  .container .rk-tecnicos .stats-row.rk-dinero{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .rk-tecnicos .fila-titulo{margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
+  .rk-tecnicos .equipos-tecnico{border-radius:10px;background:var(--surface-muted)}
+  .rk-tecnicos .dinero+.meter{margin-top:10px}
+  .rk-tecnicos .dinero-nota{margin-top:5px}
+  .rk-tecnicos .equipos-tecnico .tabla-scroll{border:1px solid var(--border-color);border-radius:10px;background:var(--card-bg)}
+  .rk-tecnicos .equipos-tecnico .tabla-admin>thead>tr>th.table-context-cell.table-context-cell,.rk-tecnicos .equipos-tecnico .tabla-admin>thead>tr>th{padding:10px 12px;background:var(--surface-muted);color:var(--text-soft);font-size:13px;font-weight:700;letter-spacing:0;text-transform:none}
+  .rk-tecnicos .equipos-tecnico .tabla-admin>tbody>tr:nth-child(n),.rk-tecnicos .equipos-tecnico .tabla-admin>tbody>tr:nth-child(n)>td.table-context-cell.table-context-cell{background:var(--card-bg)}
+  .rk-tecnicos .equipos-tecnico .tabla-admin>tbody>tr:nth-child(n):is(:hover,:focus-within),.rk-tecnicos .equipos-tecnico .tabla-admin>tbody>tr:nth-child(n):is(:hover,:focus-within)>td.table-context-cell.table-context-cell{background:var(--hover-bg)}
+  .rk-tecnicos .equipos-tecnico .tabla-admin>tbody>tr>td{padding:10px 12px;font-size:13px}
+  .rk-tecnicos .equipos-tecnico .tabla-admin>tbody>tr>td:nth-child(4){min-width:150px}
+{% endif %}
+}
+@media screen and (max-width:760px) {
+  .rk-tecnicos .rank-card{padding:0 10px 10px}
+  .rk-tecnicos .rank-head{margin:0 -10px 10px;padding:10px}
+  .rk-tecnicos .ingress-rank>summary,.rk-tecnicos .ingress-cuerpo{padding:10px}
+  .container .rk-tecnicos .stats-row.stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rk-tecnicos .btn-foco{width:30px;height:30px}
+  .container .rk-tecnicos .stats-row .stat-card{padding:11px 12px}
+  .container .rk-tecnicos .stats-row .stat-card:last-child:nth-child(odd){grid-column:1/-1}
+  .container .rk-tecnicos .stats-row .stat-card .value{font-size:20px}
+  .rk-tecnicos .totales-acciones{width:100%}
+  .rk-tecnicos .totales-acciones>:is(button,a){flex:1 1 auto;justify-content:center;min-height:42px}
+  .rk-tecnicos .modo-opciones{border-radius:11px}
+  .rk-tecnicos .tech-card.tech-card{padding:12px}
+  .rk-tecnicos .ec-tabla .efectividad-bar{flex:1}
+}
+</style>
