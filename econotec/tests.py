@@ -5354,6 +5354,41 @@ class VentasTests(TestCase):
         self.assertEqual(ingreso.estado, 'entregado')
         self.assertEqual(ingreso.subestado_entregado, 'no_quiso_reparar')
 
+    def test_finalizacion_rapida_exige_el_reporte_del_tecnico(self):
+        self.activar_sede_guayaquil()
+        mensaje = 'Escribe el reporte del técnico'
+        for estado in (IngresoEquipoForm.ESTADO_NO_QUISO_REPARAR, IngresoEquipoForm.ESTADO_NO_SE_PUDO_REPARAR):
+            estado_datos = {
+                'ing-estado': estado,
+                'ing-subestado_reparacion': '',
+                'ing-subestado_entregado': '',
+                'ing-valor_acordado_estado': 'no',
+                'ing-valor_acordado': '',
+            }
+            with self.subTest(estado=estado, pantalla='editar'):
+                ingreso = self.crear_ingreso_reparacion(estado='en_reparacion', subestado_entregado='')
+                url = reverse('econotec:ingreso_editar', kwargs={'pk': ingreso.pk})
+                self.assertRegex(
+                    self.client.get(url).content.decode(),
+                    r'<textarea[^>]*name="salida-reporte_tecnico"[^>]*\srequired',
+                )
+                data = self.ingreso_edit_post_data(
+                    ingreso, **estado_datos, confirmar_finalizacion_con_pago='1',
+                )
+                data.update(self.salida_rapida_post_data(reporte_tecnico=' '))
+                self.assertContains(self.client.post(url, data), mensaje)
+                ingreso.refresh_from_db()
+                self.assertEqual(ingreso.estado, 'en_reparacion')
+                self.assertFalse(SalidaEquipo.objects.filter(ingreso=ingreso).exists())
+            with self.subTest(estado=estado, pantalla='nuevo'):
+                total = IngresoEquipo.objects.count()
+                data = self.ingreso_registro_post_data(**estado_datos)
+                data.update(self.salida_rapida_post_data(reporte_tecnico='...'))
+                self.assertContains(
+                    self.client.post(reverse('econotec:ingreso_registrar'), data), mensaje,
+                )
+                self.assertEqual(IngresoEquipo.objects.count(), total)
+
     def test_editar_ingreso_finaliza_negativo_con_cobro_adicional(self):
         ingreso = self.crear_ingreso_reparacion(
             valor_acordado=Decimal('40.00'),

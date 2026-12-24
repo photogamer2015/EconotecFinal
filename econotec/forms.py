@@ -1556,6 +1556,7 @@ class BancoRepuestosMixin:
 class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.ModelForm):
     ESTADOS_REVISION_PENDIENTE = ('cliente_no_acepta', 'no_reparable')
     ESTADO_REVISION = 'revision'
+    MENSAJE_REPORTE = 'Escribe el reporte del técnico: qué se le realizó al equipo.'
     # En Revisión el valor adicional es opcional y se suma al valor acordado.
     ESTADOS_COBRO_ADICIONAL = ('pendiente_retiro', *ESTADOS_REVISION_PENDIENTE, ESTADO_REVISION)
     # «Cliente no quiso reparar» (directo o como subcategoría de Revisión):
@@ -1724,7 +1725,11 @@ class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.Mod
         # Finalizar / Editar finalización: pregunta obligatoria de repuestos.
         # Las otras vías (finalización rápida, hoja móvil, EconoBot) no la piden.
         self.pedir_repuestos = kwargs.pop('pedir_repuestos', False)
+        # Finalizar, Editar finalización y finalización rápida: el reporte del
+        # técnico es obligatorio.
+        pedir_reporte = kwargs.pop('pedir_reporte', False)
         super().__init__(*args, **kwargs)
+        self._preparar_reporte(pedir_reporte)
         self._preparar_repuestos()
         self._domicilio_elegido = ''
         self._era_domicilio = bool(self.instance and self.instance.finalizado_a_domicilio)
@@ -2178,6 +2183,20 @@ class SalidaEquipoForm(BancoRepuestosMixin, RetencionFacturaFormMixin, forms.Mod
         self._clean_asesora_factura(cleaned)
         self._clean_repuestos(cleaned)
         return cleaned
+
+    def _preparar_reporte(self, obligatorio):
+        campo = self.fields['reporte_tecnico']
+        campo.required = obligatorio
+        if obligatorio:
+            campo.error_messages['required'] = self.MENSAJE_REPORTE
+            campo.widget.attrs['placeholder'] = 'Escribe qué se le realizó al equipo (obligatorio)'
+
+    def clean_reporte_tecnico(self):
+        reporte = self.cleaned_data.get('reporte_tecnico') or ''
+        # Texto libre, pero texto: «.», «-» o «123» no cuentan como reporte.
+        if self.fields['reporte_tecnico'].required and not any(c.isalpha() for c in reporte):
+            raise forms.ValidationError(self.MENSAJE_REPORTE)
+        return reporte
 
     def _preparar_repuestos(self):
         self.repuestos_caja = []

@@ -216,7 +216,8 @@ class FlujoFinalizar(Flujo):
             'reporte_tecnico', 'Reporte del técnico',
             ('¿Qué se le hizo al equipo? (reporte del técnico)'
              + (f'\nReporte actual: «{tx.norm(actual)[:160]}». Escribe «mantener» para dejarlo igual.' if actual else '')),
-            tipo='texto_largo', opcional=True,
+            # Obligatorio al finalizar; solo se puede omitir si ya hay uno escrito.
+            tipo='texto_largo', opcional=bool(actual),
             sugerencias=['Mantener el reporte actual'] if actual else [],
         ))
         if resultado == 'pendiente_retiro' or negativo or es_revision(resultado):
@@ -369,7 +370,8 @@ class FlujoFinalizar(Flujo):
         if ingreso.valor_acordado is None and valor not in (None, ''):
             # Solo en memoria: se valida el saldo tal como quedará al registrar el valor primero.
             ingreso.valor_acordado = _decimal(valor)
-        return SalidaEquipoForm(self.campos_salida(), instance=SalidaEquipo(ingreso=ingreso), pedir_repuestos=True)
+        return SalidaEquipoForm(self.campos_salida(), instance=SalidaEquipo(ingreso=ingreso),
+                                pedir_repuestos=True, pedir_reporte=True)
 
     def errores_salida(self):
         return self.cache('errores_salida', self._errores_salida)
