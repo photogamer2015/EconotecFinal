@@ -4641,6 +4641,20 @@ class VentasTests(TestCase):
         response = self.client.get(url, {'q': 'guevara', 'sede': 'quito'})
         self.assertContains(response, 'No hay clientes con ese filtro')
 
+    def test_ficha_cliente_muestra_datos_totales_y_equipos(self):
+        cliente = self.cliente_existente
+        url = reverse('econotec:cliente_detalle', args=[cliente.pk])
+        self.assertContains(self.client.get(url), 'Este cliente aún no tiene equipos registrados.')
+
+        ingreso = self.crear_ingreso_reparacion()
+        response = self.client.get(url)
+        self.assertEqual(response.context['total_equipos'], 1)
+        for texto in (cliente.nombres, cliente.cedula, 'WhatsApp', 'Correo', 'Sector', 'Cliente desde',
+                      'Pagado', 'Total acordado histórico', ingreso.codigo_equipo,
+                      ingreso.estado_visual_display):
+            self.assertContains(response, texto)
+        self.assertContains(response, f'href="{reverse("econotec:ingreso_detalle", args=[ingreso.pk])}"')
+
     def test_busqueda_lista_equipos_ignora_tildes_y_mayusculas(self):
         self.cliente_existente.nombres = 'Yandri Guevará'
         self.cliente_existente.save(update_fields=['nombres'])
