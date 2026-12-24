@@ -1,0 +1,32 @@
+{# Columna del ranking de una sede. Recibe: sede, letra, clase y clientes (con total_ingresos). #}
+<section class="ec-card rk-sede {{ clase }}" aria-label="Ranking de la sede {{ sede }}">
+    <div class="ec-card-head">
+        <div class="ec-card-titulo">
+            <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-trofeo"/></svg>
+            <h2>Sede {{ sede }} ({{ letra }})</h2>
+        </div>
+    </div>
+    <div class="ec-card-body">
+        {% if clientes %}
+        <ol class="rk-lista">
+            {% for c in clientes %}
+            <li class="rk-fila{% if forloop.counter <= 3 %} rk-{{ forloop.counter }}{% endif %}">
+                <span class="rk-puesto">{% if forloop.counter <= 3 %}{{ forloop.counter }}º{% else %}#{{ forloop.counter }}{% endif %}</span>
+                <div class="rk-cliente">
+                    <strong>{{ c.nombres }}</strong>
+                    <small><span>Cel: {{ c.whatsapp|default:"Sin WhatsApp" }}</span> <span>ID: {{ c.cedula }}</span></small>
+                </div>
+                <span class="ec-pill">{{ c.total_ingresos }} equipo{{ c.total_ingresos|pluralize }}</span>
+                <a href="{% url 'econotec:cliente_detalle' pk=c.pk %}" class="btn btn-sm btn-secondary no-print" aria-label="Ver a {{ c.nombres }}">Ver</a>
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <div class="ec-vacio">
+            <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-trofeo"/></svg>
+            <h3>No hay clientes recurrentes</h3>
+            <p>En la sede {{ sede }}.</p>
+        </div>
+        {% endif %}
+    </div>
+</section>
