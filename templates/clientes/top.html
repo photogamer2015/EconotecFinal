@@ -3,255 +3,61 @@
 {% block title %}Top 10 Clientes Recurrentes — Econotec{% endblock %}
 
 {% block content %}
+{% include 'includes/iconos_inicio.html' %}
+{% include 'includes/estilo_apartados.html' %}
 <style>
-    .sede-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 24px;
-        margin-top: 24px;
-    }
-    
-    @media (max-width: 900px) {
-        .sede-grid {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    .sede-column {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-    }
-
-    .sede-title {
-        font-size: 20px;
-        font-weight: 800;
-        color: var(--text-main);
-        padding-bottom: 12px;
-        border-bottom: 2px solid var(--border-color);
-        margin-bottom: 8px;
-    }
-    
-    .ranking-card {
-        background: var(--card-bg);
-        border-radius: 16px;
-        box-shadow: var(--shadow);
-        padding: 20px;
-        display: flex;
-        align-items: center;
-        gap: 20px;
-        transition: transform 0.2s, box-shadow 0.2s;
-        border: 1px solid var(--border-color);
-        position: relative;
-        overflow: hidden;
-    }
-    
-    .ranking-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-        border-color: var(--primary);
-    }
-    
-    .rank-number {
-        font-size: 28px;
-        font-weight: 900;
-        color: var(--text-muted);
-        min-width: 50px;
-        text-align: center;
-    }
-    
-    .rank-1 .rank-number { color: #FFD700; font-size: 36px; text-shadow: 0 2px 4px rgba(255, 215, 0, 0.3); }
-    .rank-2 .rank-number { color: #C0C0C0; font-size: 32px; text-shadow: 0 2px 4px rgba(192, 192, 192, 0.3); }
-    .rank-3 .rank-number { color: #CD7F32; font-size: 32px; text-shadow: 0 2px 4px rgba(205, 127, 50, 0.3); }
-    
-    .rank-1 {
-        background: linear-gradient(135deg, rgba(255,215,0,0.1) 0%, var(--card-bg) 100%);
-        border: 2px solid rgba(255, 215, 0, 0.5);
-    }
-    .rank-2 {
-        background: linear-gradient(135deg, rgba(192,192,192,0.1) 0%, var(--card-bg) 100%);
-        border: 1px solid rgba(192, 192, 192, 0.5);
-    }
-    .rank-3 {
-        background: linear-gradient(135deg, rgba(205,127,50,0.1) 0%, var(--card-bg) 100%);
-        border: 1px solid rgba(205, 127, 50, 0.5);
-    }
-
-    [data-theme="dark"] .rank-1 {
-        background: linear-gradient(135deg, rgba(255,215,0,0.15) 0%, var(--card-bg) 100%);
-    }
-    [data-theme="dark"] .rank-2 {
-        background: linear-gradient(135deg, rgba(192,192,192,0.15) 0%, var(--card-bg) 100%);
-    }
-    [data-theme="dark"] .rank-3 {
-        background: linear-gradient(135deg, rgba(205,127,50,0.15) 0%, var(--card-bg) 100%);
-    }
-    
-    .client-info {
-        flex: 1;
-    }
-    
-    .client-name {
-        font-size: 18px;
-        font-weight: 700;
-        color: var(--text-main);
-        margin-bottom: 4px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    
-    .client-details {
-        font-size: 13px;
-        color: var(--text-muted);
-        display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
-    }
-    
-    .client-stat {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-    }
-    
-    .stat-badge {
-        background: var(--primary-light);
-        color: var(--primary-dark);
-        padding: 8px 16px;
-        border-radius: 20px;
-        font-weight: 800;
-        font-size: 14px;
-        text-align: center;
-        box-shadow: inset 0 0 0 1px rgba(249, 118, 24, 0.2);
-        white-space: nowrap;
-    }
-    
-    .action-btn {
-        background: var(--primary);
-        color: white;
-        padding: 10px 16px;
-        border-radius: 12px;
-        font-weight: 600;
-        font-size: 13px;
-        text-decoration: none;
-        transition: background 0.2s, transform 0.1s;
-        white-space: nowrap;
-    }
-    
-    .action-btn:hover {
-        background: var(--primary-dark);
-        transform: scale(1.02);
-    }
+  .rk-sedes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .rk-lista{list-style:none;margin:0;padding:0}
+  .rk-fila{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border-color)}
+  .rk-fila:last-child{border-bottom:0}
+  .rk-puesto{flex:none;width:38px;font-weight:800;text-align:center}
+  .rk-cliente{flex:1;min-width:0}
+  .rk-cliente strong{display:block;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
+  .rk-cliente small{display:flex;flex-wrap:wrap;gap:0 12px;margin-top:2px;font-size:12.5px}
+  @media screen {
+    .rk-cabecera .ec-card-head{border-bottom:0}
+    .rk-cabecera .btn{border-radius:10px}
+    .rk-sede.es-quito{border-left-color:var(--tint-blue-fg)}
+    .rk-sede.es-quito .ec-card-titulo{color:var(--tint-blue-fg)}
+    .rk-lista{border:1px solid var(--border-color);border-radius:10px;overflow:hidden}
+    .rk-fila:hover,.rk-fila:focus-within{background:var(--hover-bg)}
+    .rk-puesto{padding:6px 0;border-radius:9px;background:var(--surface-muted);color:var(--text-muted);font-size:14px}
+    .rk-1 .rk-puesto{background:#f6c945;color:#4a3500}
+    .rk-2 .rk-puesto{background:#cfd6da;color:#2c383e}
+    .rk-3 .rk-puesto{background:#dca06d;color:#40210a}
+    .rk-cliente strong{color:var(--text-main)}
+    .rk-cliente small{color:var(--text-muted)}
+  }
+  @media screen and (max-width:1100px) {
+    .rk-sedes{grid-template-columns:minmax(0,1fr);gap:0}
+  }
+  @media screen and (max-width:760px) {
+    .rk-cabecera .btn{width:100%;justify-content:center;min-height:42px}
+    .rk-fila{gap:9px;padding:10px 8px}
+    .rk-fila .btn{min-height:42px}
+  }
+  @media print {
+    .rk-fila{padding:6px 0;border-color:#ddd;color:#000;break-inside:avoid}
+  }
 </style>
-
 <div class="crumb">
     <a href="{% url 'econotec:bienvenida' %}">Inicio</a> / Top 10 Clientes
 </div>
 
-<div class="toolbar" style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 10px;">
-    <div>
-        <h2 class="page-title">Top 10 Clientes <span class="accent">Recurrentes</span></h2>
-        <p class="page-subtitle">Ranking de los clientes con mayor número de equipos ingresados, separado por sede.</p>
+<section class="ec-card rk-cabecera" aria-label="Top 10 clientes recurrentes">
+    <div class="ec-card-head">
+        <div class="ec-card-titulo">
+            <svg class="ec-i no-print" aria-hidden="true"><use href="#ic-trofeo"/></svg>
+            <h2>Top 10 Clientes Recurrentes
+                <small>Ranking de los clientes con mayor número de equipos ingresados, separado por sede.</small>
+            </h2>
+        </div>
+        <a href="{% url 'econotec:cliente_lista' %}" class="btn btn-secondary no-print">Directorio completo</a>
     </div>
-    <div style="display: flex; align-items: center; gap: 8px;">
-        <a href="{% url 'econotec:cliente_lista' %}" class="btn btn-secondary">Directorio completo</a>
-    </div>
-</div>
+</section>
 
-<div class="sede-grid">
-    <!-- COLUMNA GUAYAQUIL -->
-    <div class="sede-column">
-        <div class="sede-title" style="color: #d7642f;">Sede Guayaquil (G)</div>
-        {% if clientes_guayaquil %}
-            {% for c in clientes_guayaquil %}
-                <div class="ranking-card {% if forloop.counter == 1 %}rank-1{% elif forloop.counter == 2 %}rank-2{% elif forloop.counter == 3 %}rank-3{% endif %}">
-                    
-                    <div class="rank-number">
-                        {% if forloop.counter == 1 %}
-                            1º
-                        {% elif forloop.counter == 2 %}
-                            2º
-                        {% elif forloop.counter == 3 %}
-                            3º
-                        {% else %}
-                            #{{ forloop.counter }}
-                        {% endif %}
-                    </div>
-                    
-                    <div class="client-info">
-                        <div class="client-name">
-                            {{ c.nombres }}
-                        </div>
-                        <div class="client-details">
-                            <span class="client-stat"><strong>Cel:</strong> {{ c.whatsapp|default:"Sin WhatsApp" }}</span>
-                            <span class="client-stat"><strong>ID:</strong> {{ c.cedula }}</span>
-                        </div>
-                    </div>
-                    
-                    <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
-                        <div class="stat-badge">
-                            {{ c.total_ingresos }} equipos
-                        </div>
-                        <a href="{% url 'econotec:cliente_detalle' pk=c.pk %}" class="action-btn">
-                            Ver
-                        </a>
-                    </div>
-                </div>
-            {% endfor %}
-        {% else %}
-            <div class="empty-state">
-                <h3>No hay clientes recurrentes</h3>
-                <p>En la sede Guayaquil.</p>
-            </div>
-        {% endif %}
-    </div>
-
-    <!-- COLUMNA QUITO -->
-    <div class="sede-column">
-        <div class="sede-title" style="color: #1976d2;">Sede Quito (U)</div>
-        {% if clientes_quito %}
-            {% for c in clientes_quito %}
-                <div class="ranking-card {% if forloop.counter == 1 %}rank-1{% elif forloop.counter == 2 %}rank-2{% elif forloop.counter == 3 %}rank-3{% endif %}">
-                    
-                    <div class="rank-number">
-                        {% if forloop.counter == 1 %}
-                            1º
-                        {% elif forloop.counter == 2 %}
-                            2º
-                        {% elif forloop.counter == 3 %}
-                            3º
-                        {% else %}
-                            #{{ forloop.counter }}
-                        {% endif %}
-                    </div>
-                    
-                    <div class="client-info">
-                        <div class="client-name">
-                            {{ c.nombres }}
-                        </div>
-                        <div class="client-details">
-                            <span class="client-stat"><strong>Cel:</strong> {{ c.whatsapp|default:"Sin WhatsApp" }}</span>
-                            <span class="client-stat"><strong>ID:</strong> {{ c.cedula }}</span>
-                        </div>
-                    </div>
-                    
-                    <div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-end;">
-                        <div class="stat-badge">
-                            {{ c.total_ingresos }} equipos
-                        </div>
-                        <a href="{% url 'econotec:cliente_detalle' pk=c.pk %}" class="action-btn">
-                            Ver
-                        </a>
-                    </div>
-                </div>
-            {% endfor %}
-        {% else %}
-            <div class="empty-state">
-                <h3>No hay clientes recurrentes</h3>
-                <p>En la sede Quito.</p>
-            </div>
-        {% endif %}
-    </div>
+<div class="rk-sedes">
+    {% include 'clientes/_ranking_sede.html' with sede='Guayaquil' letra='G' clase='es-guayaquil' clientes=clientes_guayaquil only %}
+    {% include 'clientes/_ranking_sede.html' with sede='Quito' letra='U' clase='es-quito' clientes=clientes_quito only %}
 </div>
 {% endblock %}

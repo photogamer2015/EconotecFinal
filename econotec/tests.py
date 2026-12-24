@@ -4606,6 +4606,12 @@ class VentasTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(guayaquil[biomedics.pk], 5)
         self.assertEqual(quito[biomedics.pk], 2)
+        for texto in ('Sede Guayaquil (G)', 'Sede Quito (U)', 'BIOMEDICIS', 'Cel: 0967792636',
+                      'ID: 0993018740001', '5 equipos', '2 equipos'):
+            self.assertContains(response, texto)
+        self.assertContains(
+            response, f'href="{reverse("econotec:cliente_detalle", args=[biomedics.pk])}"', count=2,
+        )
 
     def test_busqueda_clientes_ignora_tildes_y_mayusculas(self):
         self.cliente_existente.nombres = 'Yandri Guevará'
