@@ -1,5 +1,5 @@
 {# Diseño de «Equipos trabajados» del inicio para las demás pantallas: tarjeta, cabecera, botones de filtro y lista. #}
-{# Solo en pantalla: la impresión conserva su propio formato. En celular cada fila pasa a tarjeta (usa data-label). #}
+{# El diseño es solo de pantalla; al imprimir, la tabla se ajusta al ancho de la hoja. En celular cada fila pasa a tarjeta (usa data-label). #}
 <style>
 @media screen {
   html:not([data-theme="dark"]) body{background-color:#e4ebe8}
@@ -54,5 +54,15 @@
   .ec-tabla.ec-tabla table>tbody>tr>td{display:flex;gap:10px;padding:3px 0;border:0;text-align:left;width:auto;min-width:0;max-width:none !important}
   .ec-tabla.ec-tabla table>tbody>tr>td[data-label]::before{content:attr(data-label);flex:0 0 88px;font-size:12.5px;color:var(--text-muted)}
   .ec-tabla.ec-tabla td>.btn{flex:1;justify-content:center;min-height:42px;margin-top:5px}
+}
+@media print {
+  .ec-card-titulo h2 small{display:block;margin:2px 0 10px;font-size:11pt;font-weight:400}
+  .ec-tabla.table-wrap.table-wrap{overflow:visible !important;border:0;border-radius:0;box-shadow:none}
+  .ec-tabla.ec-tabla table{width:100% !important;min-width:0 !important}
+  .ec-tabla.ec-tabla :is(th,td){padding:6px;font-size:9.5pt;letter-spacing:0;white-space:normal !important;overflow-wrap:break-word;max-width:none !important}
+  .ec-tabla.ec-tabla td.ec-largo{overflow-wrap:anywhere}
+  .ec-tabla.ec-tabla td.ec-fijo{white-space:nowrap !important}
+  .ec-tabla.ec-tabla tr{break-inside:avoid}
+  .ec-tabla.ec-tabla tbody>tr:last-child>td{border-bottom:1px solid #ddd}
 }
 </style>
