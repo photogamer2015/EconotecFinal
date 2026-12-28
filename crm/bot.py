@@ -168,14 +168,14 @@ def responder(conv, texto, op=None, decision=None, estado="bot"):
     """Genera, guarda y devuelve la respuesta del bot. None si el bot está apagado o pausado en ese chat.
     `decision` fuerza una acción (p. ej. la bienvenida al abrir el chat)."""
     from . import services
-    from .models import Canal
+    from .models import CANALES_BANDEJA, CANALES_META
 
     cfg = Configuracion.actual()
-    if not cfg.bot_activo or not conv.bot_activo:
+    if not cfg.bot_para(conv.canal) or not conv.bot_activo:
         return None
-    es_wa = conv.canal == Canal.WHATSAPP
-    tipo = Actividad.Tipo.WHATSAPP if es_wa else Actividad.Tipo.WEB
-    donde = "WhatsApp" if es_wa else "el chat web"
+    en_bandeja = conv.canal in CANALES_BANDEJA  # WhatsApp, Messenger o Instagram: se sigue en este mismo chat
+    tipo = services.CANAL_A_TIPO.get(conv.canal, Actividad.Tipo.WEB) if en_bandeja else Actividad.Tipo.WEB
+    donde = conv.get_canal_display() if en_bandeja else "el chat web"
     primera = not conv.mensajes.filter(entrante=False, bot=True).exists()
     d = decision or analizar(texto, conv.bot_estado, primera)
     a = d["accion"]
@@ -235,9 +235,13 @@ def responder(conv, texto, op=None, decision=None, estado="bot"):
 
     vars_ = services.variables(contacto, op, cfg=cfg)
     respuesta = _texto(d, texto, vars_, cfg)
-    if es_wa and a == "asesor":  # en WhatsApp no hay «botón de WhatsApp»: el asesor sigue en este mismo chat
+    if en_bandeja and a == "asesor":  # aquí no hay «botón de WhatsApp»: el asesor sigue en este mismo chat
         respuesta = services.render("Perfecto {nombre}. *{asesor}* de Econotec te atenderá por aquí en breve.", vars_)
-    if es_wa and a == "llamada":
+    if a == "llamada" and conv.canal in CANALES_META:
+        if not contacto.telefono:
+            respuesta = respuesta.replace("Te llamaremos al número que nos dejaste.",
+                                          "Escríbenos por aquí el número al que debemos llamarte.")
+    elif en_bandeja and a == "llamada":
         respuesta = respuesta.replace("al número que nos dejaste", "a este mismo número")
     return _enviar(conv, respuesta, estado)
 

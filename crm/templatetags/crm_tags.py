@@ -59,6 +59,20 @@ def wa_ico():
     return mark_safe(f'<svg class="ico wa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="{WA_PATH}"/></svg>')
 
 
+MSG_PATH = "M12 1.8C6.1 1.8 1.6 6.1 1.6 11.9c0 3 1.2 5.6 3.3 7.4.2.2.3.4.3.6l.1 1.9c0 .6.6 1 1.2.7l2.1-.9c.2-.1.4-.1.5 0 1 .3 2 .4 2.9.4 5.9 0 10.4-4.3 10.4-10.1S17.9 1.8 12 1.8zm6.2 7.8-3 4.8c-.5.8-1.5 1-2.3.4l-2.4-1.8a.6.6 0 0 0-.8 0l-3.2 2.5c-.4.3-1-.2-.7-.7l3-4.8c.5-.8 1.5-1 2.3-.4l2.4 1.8c.2.2.5.2.8 0l3.2-2.5c.4-.3 1 .2.7.7z"
+
+
+@register.simple_tag
+def canal_ico(canal):
+    """Ícono del canal de un chat."""
+    if canal == "messenger":
+        return mark_safe(f'<svg class="ico wa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="{MSG_PATH}"/></svg>')
+    if canal == "instagram":
+        return mark_safe('<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/>'
+                         '<circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r=".6" fill="currentColor"/></svg>')
+    return wa_ico()
+
+
 @register.simple_tag
 def ico(nombre):
     return mark_safe(f'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{ICONOS.get(nombre, "")}</svg>')

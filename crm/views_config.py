@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from . import bot, services, whatsapp_qr
 from . import notificaciones as notif
 from .forms import CategoriaForm, ConfiguracionForm, EtiquetaForm, RespuestaForm
-from .models import Categoria, Configuracion, Etiqueta, Oportunidad, Respuesta, Rol
+from .models import CANALES_META, Categoria, Configuracion, Conversacion, Etiqueta, Oportunidad, Respuesta, Rol
 from .roles import es_supervisor, rol_requerido
 
 NT = notif.Tipo
@@ -22,6 +22,9 @@ def whatsapp(request):
     form = ConfiguracionForm(request.POST or None, instance=cfg)
     if request.method == "POST" and form.is_valid():
         form.save()
+        for canal in CANALES_META:  # canal apagado: sus chats pasan a Humano y la asesora vuelve a recibir los avisos
+            if f"bot_{canal}" in form.changed_data and not form.cleaned_data[f"bot_{canal}"]:
+                Conversacion.objects.filter(canal=canal, bot_activo=True).update(bot_activo=False, bot_estado="")
         if form.changed_data:
             nombres = ", ".join(str(form.fields[c].label).lower() for c in form.changed_data)
             notif.notificar(request.user, NT.CONFIG, f"{notif.nombre(request.user)} cambió la configuración de WhatsApp: {nombres}.",

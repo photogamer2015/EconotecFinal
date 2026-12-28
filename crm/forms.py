@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from .models import SEDES_CRM, Actividad, Canal, Categoria, Configuracion, Contacto, Etiqueta, Oportunidad, Respuesta, Rol, Seguimiento
+from .models import CANALES_META, SEDES_CRM, Actividad, Canal, Categoria, Configuracion, Contacto, Etiqueta, Oportunidad, Respuesta, Rol, Seguimiento
 
 User = get_user_model()
 
@@ -47,7 +47,8 @@ class OportunidadForm(forms.Form):
     telefono = forms.CharField(label="Teléfono / WhatsApp", max_length=30, required=False)
     email = forms.EmailField(label="Correo", required=False)
     servicio = forms.ChoiceField(label="Categoría / pipeline")
-    canal = forms.ChoiceField(label="Canal de origen", choices=Canal.choices, initial=Canal.MANUAL)
+    canal = forms.ChoiceField(label="Canal de origen", choices=[c for c in Canal.choices if c[0] not in CANALES_META],
+                              initial=Canal.MANUAL)
     valor = forms.DecimalField(label="Valor estimado (USD)", min_value=0, initial=0, decimal_places=2)
     responsable = UserChoice(label="Responsable", queryset=User.objects.none(), required=False)
     etiquetas = EtiquetasField()
@@ -142,7 +143,8 @@ class UsuarioEditarForm(forms.Form):
 
 
 # ---------------------------------------------------------------- WhatsApp sin API, bot y etiquetas
-CANALES_REGISTRO = [c for c in Canal.choices if c[0] != Canal.CHAT]
+# Messenger e Instagram no se registran a mano: sin un mensaje del cliente no hay a dónde responderle.
+CANALES_REGISTRO = [c for c in Canal.choices if c[0] not in (Canal.CHAT, *CANALES_META)]
 CANALES_CON_TELEFONO = (Canal.WHATSAPP, Canal.LLAMADA)
 
 
@@ -257,16 +259,28 @@ class CategoriaForm(forms.ModelForm):
         labels = {"activa": "Activa (aparece como pipeline)", "descripcion": "Lo que responde el bot al elegir esta categoría"}
 
 
+AVISO_DOBLE_BOT = (
+    "if(this.checked&&!confirm('Si Whapify u otro bot sigue conectado a esta cuenta, el cliente recibirá dos respuestas. "
+    "¿Ya lo desconectaste?'))this.checked=false"
+)
+
+
 class ConfiguracionForm(forms.ModelForm):
     class Meta:
         model = Configuracion
-        fields = ["numero_whatsapp", "mensaje_boton", "horario", "bot_activo", "bienvenida", "no_entendi"]
+        fields = ["numero_whatsapp", "mensaje_boton", "horario", "bot_activo", "bot_messenger", "bot_instagram",
+                  "bienvenida", "no_entendi"]
         widgets = {"mensaje_boton": forms.Textarea(attrs={"rows": 2}), "bienvenida": forms.Textarea(attrs={"rows": 3}),
-                   "no_entendi": forms.Textarea(attrs={"rows": 2})}
+                   "no_entendi": forms.Textarea(attrs={"rows": 2}),
+                   "bot_messenger": forms.CheckboxInput(attrs={"onchange": AVISO_DOBLE_BOT}),
+                   "bot_instagram": forms.CheckboxInput(attrs={"onchange": AVISO_DOBLE_BOT})}
         labels = {"horario": "Horario de atención", "mensaje_boton": "Mensaje del botón de la página web",
-                  "bot_activo": "Bot de WhatsApp activo (responde solo en el WhatsApp vinculado por QR)",
+                  "bot_activo": "Bot activo (interruptor general; responde en WhatsApp)",
+                  "bot_messenger": "Bot también en Messenger", "bot_instagram": "Bot también en Instagram",
                   "bienvenida": "Bot: mensaje de bienvenida", "no_entendi": "Bot: cuando no entiende"}
         help_texts = {"horario": "Se usa en los mensajes con la variable {horario}.",
+                      "bot_messenger": "Enciéndelo solo después de quitar la página de Facebook de Whapify.",
+                      "bot_instagram": "Enciéndelo solo después de quitar la cuenta de Instagram de Whapify.",
                       "bienvenida": "Variables: {nombre} {menu} {horario}. {menu} muestra las categorías numeradas."}
 
     def __init__(self, *args, **kwargs):

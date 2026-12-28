@@ -68,4 +68,5 @@ urlpatterns = [
     path("api/boton/registrar/", views_api.boton_registrar, name="api_boton_registrar"),
     path("api/whatsapp/qr/entrante/", views_api.whatsapp_qr_entrante, name="api_whatsapp_qr"),
     path("api/whatsapp/webhook/", views_api.whatsapp_api_webhook, name="api_whatsapp_webhook"),
+    path("api/meta/webhook/", views_api.meta_webhook, name="api_meta_webhook"),
 ]

@@ -2,7 +2,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from . import whatsapp_api, whatsapp_qr
-from .models import Notificacion
+from .models import CANALES_BANDEJA, Notificacion
 from .roles import conversaciones_visibles, es_admin, es_supervisor, puede_entrar, rol_de, seguimientos_visibles
 
 
@@ -24,7 +24,7 @@ def crm_global(request):
         "es_supervisor": es_supervisor(u),
         "nav_pendientes": seguimientos_visibles(u).filter(completado=False, fecha_hora__lte=fin_dia).count(),
         "nav_notif": Notificacion.objects.filter(destinatario=u, leida=False).count(),
-        "nav_chats": conversaciones_visibles(u).filter(canal="whatsapp").aggregate(s=Sum("no_leidos"))["s"] or 0,
+        "nav_chats": conversaciones_visibles(u).filter(canal__in=CANALES_BANDEJA).aggregate(s=Sum("no_leidos"))["s"] or 0,
         "wa_qr_activo": whatsapp_qr.activo(),
         "wa_api_activo": whatsapp_api.activo(),
         "wa_chats_activo": whatsapp_qr.activo() or whatsapp_api.activo(),

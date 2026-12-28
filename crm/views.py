@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 from . import services
 from . import notificaciones as notif
 from .forms import ActividadForm, ClienteForm, ContactoForm, OportunidadEditarForm, SeguimientoForm
-from .models import SEDES_CRM, Actividad, Canal, Categoria, Conversacion, Etiqueta, Oportunidad
+from .models import CANALES_BANDEJA, CANALES_META, SEDES_CRM, Actividad, Canal, Categoria, Conversacion, Etiqueta, Oportunidad
 from .roles import (
     actividades_visibles,
     conversaciones_visibles,
@@ -526,12 +526,12 @@ def pipeline_total(user):
     return oportunidades_visibles(user).filter(etapa__in=Oportunidad.ETAPAS_ABIERTAS).aggregate(s=Sum("valor"))["s"] or 0
 
 
-# ------------------------------------------------------------------ Chats de WhatsApp (vinculado por QR)
+# ------------------------------------------------------------------ Bandeja de entrada (WhatsApp, Messenger e Instagram)
 def _ultimo_mensaje_id(user):
     from .models import Mensaje
 
     return (
-        Mensaje.objects.filter(conversacion__in=conversaciones_visibles(user).filter(canal=Canal.WHATSAPP))
+        Mensaje.objects.filter(conversacion__in=conversaciones_visibles(user).filter(canal__in=CANALES_BANDEJA))
         .order_by("-id").values_list("id", flat=True).first()
     ) or 0
 
@@ -548,14 +548,14 @@ MODOS_CHAT = [("", "Todos"), ("humano", "Humano"), ("bot", "Bot")]
 
 
 def _chats_base(user):
-    """Chats de WhatsApp visibles con su último mensaje (texto, si entró y si fue del bot)."""
+    """Chats visibles de la bandeja con su último mensaje (texto, si entró y si fue del bot)."""
     from django.db.models import OuterRef, Subquery
 
     from .models import Mensaje
 
     ult = Mensaje.objects.filter(conversacion=OuterRef("pk")).order_by("-fecha", "-id")
     return (
-        conversaciones_visibles(user).filter(canal=Canal.WHATSAPP)
+        conversaciones_visibles(user).filter(canal__in=CANALES_BANDEJA)
         .select_related("contacto", "asignado")
         .annotate(
             ult_texto=Subquery(ult.values("texto")[:1]),
@@ -579,18 +579,44 @@ def _params_chat(request):
     """Filtro, modo y búsqueda actuales, para no perderlos al cambiar de chat."""
     from urllib.parse import urlencode
 
-    p = {k: request.GET.get(k, "").strip() for k in ("f", "modo", "q")}
+    p = {k: request.GET.get(k, "").strip() for k in ("f", "modo", "q", "canal", "asesora")}
+    if p["canal"] not in CANALES_BANDEJA:
+        p["canal"] = ""
+    if not p["asesora"].isdigit() or not es_supervisor(request.user):
+        p["asesora"] = ""
     return p, urlencode({k: v for k, v in p.items() if v})
+
+
+def _enlace_chats(p, **cambios):
+    """Enlace a la lista cambiando un filtro y conservando los demás."""
+    from urllib.parse import urlencode
+
+    return "?" + urlencode({k: v for k, v in {**p, **cambios}.items() if v})
+
+
+def _conexion(canal):
+    """Estado de conexión del canal del chat abierto (para el aviso de arriba y el botón Enviar)."""
+    from . import meta_api, whatsapp_api, whatsapp_qr
+
+    if canal in CANALES_META:
+        return {"estado": "conectado" if meta_api.activo(canal) else "pendiente"}
+    if whatsapp_api.activo():
+        return {"estado": "conectado", "numero": "API oficial"}
+    return whatsapp_qr.estado() if whatsapp_qr.activo() else {"estado": "apagado"}
 
 
 @crm_requerido
 def bandeja(request, pk=None):
-    """Bandeja de WhatsApp (estilo Whapify): filtros, Humano/Bot, chat y panel del cliente."""
-    from . import whatsapp_api, whatsapp_qr
+    """Bandeja de entrada: WhatsApp, Messenger e Instagram con filtros, Humano/Bot, chat y panel del cliente."""
     from .roles import usuarios_crm
 
     p, params = _params_chat(request)
-    base = _chats_base(request.user)
+    visibles = _chats_base(request.user)
+    base = visibles
+    if p["canal"]:
+        base = base.filter(canal=p["canal"])
+    if p["asesora"]:
+        base = base.filter(asignado_id=int(p["asesora"]))
     conteos = {clave: _filtrar_chats(base, clave, request.user).count() for clave, _, _ in FILTROS_CHAT}
     convs = _filtrar_chats(base, p["f"], request.user)
     if p["modo"] == "humano":
@@ -603,7 +629,7 @@ def bandeja(request, pk=None):
 
     activa = None
     if pk:
-        activa = base.filter(pk=pk).first()
+        activa = visibles.filter(pk=pk).first()
         if activa is None:
             return redirect("crm:bandeja")
     elif request.method == "GET":
@@ -617,7 +643,7 @@ def bandeja(request, pk=None):
         texto = request.POST.get("texto", "").strip()
         if texto:
             rid = request.POST.get("respuesta", "")
-            por_wa_me = request.POST.get("via") == "wa"
+            por_wa_me = request.POST.get("via") == "wa" and activa.canal == Canal.WHATSAPP
             ok, estado = services.responder_conversacion(
                 activa, request.user, texto, int(rid) if rid.isdigit() else None, enviar_qr=not por_wa_me
             )
@@ -634,8 +660,8 @@ def bandeja(request, pk=None):
     if activa:
         op = (activa.contacto.oportunidades.filter(etapa__in=Oportunidad.ETAPAS_ABIERTAS).first()
               or activa.contacto.oportunidades.first())
-    wa = ({"estado": "conectado", "numero": "API oficial"} if whatsapp_api.activo()
-          else whatsapp_qr.estado() if whatsapp_qr.activo() else {"estado": "apagado"})
+    canal = activa.canal if activa else p["canal"] or Canal.WHATSAPP
+    wa = _conexion(canal)
     primer = activa.mensajes.order_by("fecha").first() if activa else None
     return render(request, "crm/bandeja.html", {
         "convs": convs[:150],
@@ -646,10 +672,18 @@ def bandeja(request, pk=None):
         "total_mensajes": activa.mensajes.count() if activa else 0,
         "ultimo_id": _ultimo_mensaje_id(request.user),
         "wa": wa,
-        "envio_directo": wa.get("estado") == "conectado",
+        "canal": canal,
+        "canal_nombre": Canal(canal).label,
+        "canal_meta": canal in CANALES_META,
+        "canales": [(c.value, c.label) for c in CANALES_BANDEJA],
+        "bot_permitido": services.Configuracion.actual().bot_para(canal),
+        "identidad": activa.contacto.identidades.filter(canal=canal).first() if activa else None,
+        # En Messenger e Instagram no existe la alternativa de abrir wa.me: siempre sale por el CRM.
+        "envio_directo": canal in CANALES_META or wa.get("estado") == "conectado",
         "plantillas": services.plantillas_para(activa.contacto, op, request.user) if activa else [],
-        "filtros": [(c, n, i, conteos[c]) for c, n, i in FILTROS_CHAT],
-        "modos": MODOS_CHAT,
+        "filtros": [{"clave": c, "nombre": n, "icono": i, "n": conteos[c],
+                     "url": _enlace_chats(p, f="" if c == "todo" else c)} for c, n, i in FILTROS_CHAT],
+        "modos": [(v, n, _enlace_chats(p, modo=v)) for v, n in MODOS_CHAT],
         "p": p,
         "params": params,
         "asesoras": usuarios_crm(),
@@ -680,7 +714,7 @@ def bandeja_accion(request, pk):
         conv.delete()
         Actividad.objects.create(oportunidad=op, contacto=contacto, usuario=request.user,
                                  tipo=Actividad.Tipo.SISTEMA,
-                                 detalle=f"Chat de WhatsApp eliminado ({n} mensaje{'s' if n != 1 else ''}).")
+                                 detalle=f"Chat de {conv.get_canal_display()} eliminado ({n} mensaje{'s' if n != 1 else ''}).")
         messages.success(request, f"Chat de {contacto.nombre} eliminado. El cliente sigue en Clientes.")
         return redirect(reverse("crm:bandeja") + (f"?{params}" if params else ""))
     elif accion == "asignar":
@@ -702,6 +736,9 @@ def bandeja_accion(request, pk):
     elif accion == "seguimiento":
         conv.seguimiento = not conv.seguimiento
         conv.save(update_fields=["seguimiento"])
+    elif accion == "bot" and not conv.bot_activo and conv.canal in CANALES_META and not (
+            services.Configuracion.actual().bot_para(conv.canal)):
+        messages.warning(request, f"El bot está apagado en {conv.get_canal_display()}. Se enciende en Ajustes de WhatsApp.")
     elif accion == "bot":
         conv.bot_activo = not conv.bot_activo
         conv.bot_estado = ""
@@ -734,9 +771,10 @@ def bandeja_accion(request, pk):
 def bandeja_bot(request, pk):
     """Compatibilidad: activa o pausa el bot en una conversación."""
     conv = get_object_or_404(conversaciones_visibles(request.user), pk=pk)
-    conv.bot_activo = not conv.bot_activo
-    conv.bot_estado = ""
-    conv.save(update_fields=["bot_activo", "bot_estado"])
+    if conv.bot_activo or conv.canal not in CANALES_META or services.Configuracion.actual().bot_para(conv.canal):
+        conv.bot_activo = not conv.bot_activo
+        conv.bot_estado = ""
+        conv.save(update_fields=["bot_activo", "bot_estado"])
     return redirect("crm:bandeja_conv", pk=conv.pk)
 
 

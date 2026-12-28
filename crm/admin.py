@@ -1,6 +1,8 @@
 from django.contrib import admin
 
-from .models import Actividad, Contacto, Conversacion, Mensaje, Oportunidad, Perfil, Seguimiento
+from .models import (
+    Actividad, Contacto, Conversacion, IdentidadCanal, Mensaje, Oportunidad, OrigenAnuncio, Perfil, Seguimiento,
+)
 
 
 
@@ -33,6 +35,18 @@ class MensajeInline(admin.TabularInline):
 class ConversacionAdmin(admin.ModelAdmin):
     list_display = ("contacto", "canal", "no_leidos", "ultimo_mensaje")
     inlines = [MensajeInline]
+
+
+@admin.register(IdentidadCanal)
+class IdentidadCanalAdmin(admin.ModelAdmin):
+    list_display = ("contacto", "canal", "usuario", "creado")
+    list_filter = ("canal",)
+
+
+@admin.register(OrigenAnuncio)
+class OrigenAnuncioAdmin(admin.ModelAdmin):
+    list_display = ("fecha", "contacto", "canal", "titulo", "anuncio_id")
+    list_filter = ("canal",)
 
 
 @admin.register(Actividad)

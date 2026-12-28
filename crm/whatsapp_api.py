@@ -18,7 +18,7 @@ Y en Meta for Developers → WhatsApp → Configuración → Webhook:
 
 Con la API activa:
   • Mensaje que llega → se registra el cliente/oportunidad y responde el bot (si está activo).
-  • La asesora responde desde «Chats de WhatsApp» o la ficha → sale solo por la API, sin abrir WhatsApp.
+  • La asesora responde desde «Bandeja de entrada» o la ficha → sale solo por la API, sin abrir WhatsApp.
 """
 import json
 import logging
