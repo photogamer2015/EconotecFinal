@@ -597,14 +597,14 @@ def _correr(flujo, nodo_id, ctx, respuesta=None, ejecucion=None):
     return pausa
 
 
-def al_recibir(conv, texto, op=None, chat_nuevo=False):
+def al_recibir(conv, texto, op=None, chat_nuevo=False, estado="enviado por WhatsApp"):
     """
-    Un mensaje de WhatsApp llegó. Devuelve la lista de respuestas del flujo (ya guardadas en el chat)
+    Llegó un mensaje de WhatsApp, Messenger o Instagram. Devuelve la lista de respuestas del flujo (ya guardadas en el chat)
     o None si ningún flujo lo atendió (entonces responde EconoBot).
     """
     from .models import Configuracion, Flujo
 
-    if not Configuracion.actual().bot_activo or not conv.bot_activo:
+    if not Configuracion.actual().bot_para(conv.canal) or not conv.bot_activo:
         return None
     ctx = Contexto(conv=conv, op=op, chat_nuevo=chat_nuevo)
     ctx.texto = texto
@@ -614,7 +614,7 @@ def al_recibir(conv, texto, op=None, chat_nuevo=False):
             vencida = est.actualizado < timezone.now() - ESPERA_MAXIMA
             if est.esperando in ("respuesta", "opciones") and not vencida and est.flujo.activo:
                 _correr(est.flujo, est.nodo, ctx, respuesta=texto, ejecucion=est.ejecucion)
-                return _guardar_salidas(conv, ctx)
+                return _guardar_salidas(conv, ctx, estado)
             if est.esperando == "espera" and not vencida:
                 return []  # el flujo está en una espera programada: no interrumpir
             _limpiar(conv, abandonado=True)
@@ -622,7 +622,7 @@ def al_recibir(conv, texto, op=None, chat_nuevo=False):
             for nid, nodo in Grafo(flujo.datos).disparadores():
                 if coincide(nodo, "mensaje", ctx):
                     _correr(flujo, nid, ctx)
-                    return _guardar_salidas(conv, ctx)
+                    return _guardar_salidas(conv, ctx, estado)
     return None
 
 
@@ -640,17 +640,12 @@ def _guardar_salidas(conv, ctx, estado="enviado por WhatsApp"):
 
 def _enviar_ahora(conv, ctx):
     """Para flujos que no vienen de un mensaje (cambio de etapa, espera vencida, sin responder)."""
-    from . import whatsapp_api, whatsapp_qr
+    from . import services
     from .models import Mensaje
 
     for t in ctx.salidas:
-        if whatsapp_api.activo():
-            ok, estado = whatsapp_api.enviar(conv.contacto.telefono, t)
-        elif whatsapp_qr.activo():
-            ok, estado = whatsapp_qr.enviar(conv.contacto.telefono, t)
-        else:
-            ok, estado = False, "pendiente: WhatsApp no conectado"
-        Mensaje.objects.create(conversacion=conv, entrante=False, texto=t, bot=True, estado_envio=estado)
+        services.enviar_mensaje(Mensaje.objects.create(
+            conversacion=conv, entrante=False, texto=t, bot=True, estado_envio="enviando"))
     if ctx.salidas:
         conv.ultimo_mensaje = timezone.now()
         conv.save(update_fields=["ultimo_mensaje"])
@@ -674,12 +669,15 @@ def al_cambiar_etapa(op, etapa):
 
 def procesar_pendientes():
     """Cron (cada minuto): esperas vencidas y disparador «cliente sin responder X tiempo»."""
-    from .models import Canal, Conversacion, EstadoFlujo, Flujo, Mensaje, Oportunidad
+    from .models import CANALES_META, Canal, Configuracion, Conversacion, EstadoFlujo, Flujo, Oportunidad
 
     hechos = 0
     for est in EstadoFlujo.objects.filter(esperando="espera", reanudar_en__lte=timezone.now()).select_related(
             "flujo", "conversacion__contacto"):
         conv = est.conversacion
+        if conv.canal in CANALES_META and not (conv.bot_activo and Configuracion.actual().bot_para(conv.canal)):
+            _limpiar(conv, abandonado=True)  # se apagó el bot o ya atiende una persona
+            continue
         op = conv.contacto.oportunidades.filter(etapa__in=Oportunidad.ETAPAS_ABIERTAS).first()
         ctx = Contexto(conv=conv, op=op)
         grafo = Grafo(est.flujo.datos)

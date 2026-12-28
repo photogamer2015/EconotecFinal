@@ -49,7 +49,7 @@ class RolesTests(BaseCRM):
         for nombre in ("crm:dashboard", "crm:clientes", "crm:oportunidades"):
             r = self.client.get(reverse(nombre))
             self.assertContains(r, f'<a href="{reverse("crm:bandeja")}" class="">', msg_prefix=nombre)
-            self.assertContains(r, "<span>Chats de WhatsApp</span>", msg_prefix=nombre)
+            self.assertContains(r, "<span>Bandeja de entrada</span>", msg_prefix=nombre)
             self.assertContains(r, f'<a href="{reverse("crm:oportunidades")}"', msg_prefix=nombre)
 
     def test_sin_sesion_va_al_login(self):

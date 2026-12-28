@@ -6,10 +6,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import services, whatsapp_api, whatsapp_qr
+from . import meta_api, services, whatsapp_api, whatsapp_qr
 from . import notificaciones as notif
 from .forms import UsuarioEditarForm
-from .models import Canal, Configuracion, Oportunidad, Perfil, Rol
+from .models import CANALES_META, Canal, Configuracion, Oportunidad, Perfil, Rol
 from .roles import rol_de, rol_requerido, usuarios_crm
 
 User = get_user_model()
@@ -103,7 +103,7 @@ def integraciones(request):
         {
             "clave": "whatsapp", "nombre": "Bot de WhatsApp (código QR)",
             "ok": whatsapp_qr.estado().get("estado") == "conectado",
-            "detalle": "El número se vincula escaneando un QR, como WhatsApp Web. Los mensajes llegan solos a «Chats de WhatsApp» "
+            "detalle": "El número se vincula escaneando un QR, como WhatsApp Web. Los mensajes llegan solos a «Bandeja de entrada» "
                        "y el bot responde. No usa la API de Meta: pensado para pocos mensajes.",
             "url": "",
             "falta": "Quita WA_QR_ACTIVO=False del .env para encenderlo."
@@ -116,19 +116,31 @@ def integraciones(request):
             "clave": "whatsapp", "nombre": "WhatsApp Business API (oficial)",
             "ok": whatsapp_api.activo(),
             "pendiente": not whatsapp_api.activo(),
-            "detalle": "API oficial de Meta: los mensajes llegan solos a «Chats de WhatsApp», el bot responde y las asesoras "
+            "detalle": "API oficial de Meta: los mensajes llegan solos a «Bandeja de entrada», el bot responde y las asesoras "
                        "contestan desde el CRM sin abrir WhatsApp. Ya está lista en el sistema: solo falta poner las claves.",
             "url": base + reverse("crm:api_whatsapp_webhook"),
             "falta": "Pendiente de conectar: define " + ", ".join(whatsapp_api.estado()["faltan"] or ["las claves"])
                      + " en .env y registra el webhook en Meta for Developers.",
         },
     ]
+    estado += [_tarjeta_meta(canal, base) for canal in CANALES_META]
     from .models import Categoria
 
     return render(request, "crm/integraciones.html", {
         "estado": estado, "base": base,
         "categorias": Categoria.objects.filter(activa=True).values_list("nombre", flat=True),
     })
+
+
+def _tarjeta_meta(canal, base):
+    e = meta_api.estado(canal)
+    return {
+        "clave": canal.value, "nombre": canal.label, "ok": e["activo"],
+        "detalle": f"API oficial de Meta: los mensajes de {canal.label} llegan a «Bandeja de entrada» y se responden desde "
+                   "ahí. El bot empieza apagado en este canal; se enciende en «Ajustes de WhatsApp».",
+        "url": base + reverse("crm:api_meta_webhook"),
+        "falta": "Define " + ", ".join(e["faltan"]) + " en .env y registra el webhook en Meta for Developers.",
+    }
 
 
 @rol_requerido(Rol.ADMIN, Rol.GERENTE)

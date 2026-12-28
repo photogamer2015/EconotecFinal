@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 User = settings.AUTH_USER_MODEL
 
@@ -13,6 +16,8 @@ class Rol(models.TextChoices):
 
 class Canal(models.TextChoices):
     WHATSAPP = "whatsapp", "WhatsApp"
+    MESSENGER = "messenger", "Messenger"
+    INSTAGRAM = "instagram", "Instagram"
     LLAMADA = "llamada", "Llamada telefónica"
     CORREO = "correo", "Correo"
     WEB = "web", "Página web"
@@ -22,6 +27,11 @@ class Canal(models.TextChoices):
     CHAT = "chat", "Chat web"
     MANUAL = "manual", "Otro"
 
+
+CANALES_META = (Canal.MESSENGER, Canal.INSTAGRAM)  # llegan por la API de Meta (crm/meta_api.py)
+CANALES_BANDEJA = (Canal.WHATSAPP, *CANALES_META)  # los que se atienden en la Bandeja de entrada
+PLAZO_META = timedelta(hours=24)  # Meta deja responder hasta 24 h después del último mensaje del cliente…
+PLAZO_META_ANUNCIO = timedelta(days=7)  # …o 7 días si el chat empezó en un anuncio
 
 SEDES_CRM = [("guayaquil", "Guayaquil"), ("quito", "Quito")]
 
@@ -194,6 +204,22 @@ class Conversacion(models.Model):
     def __str__(self):
         return f"{self.contacto} vía {self.get_canal_display()}"
 
+    @cached_property
+    def plazo_hasta(self):
+        """Hasta cuándo deja Meta responder en Messenger e Instagram (None = sin plazo)."""
+        if self.canal not in CANALES_META:
+            return None
+        ultimo = self.mensajes.filter(entrante=True).order_by("-fecha").values_list("fecha", flat=True).first()
+        anuncio = self.origenes_anuncio.order_by("-fecha").values_list("fecha", flat=True).first()
+        plazos = [ultimo + PLAZO_META] if ultimo else []
+        if anuncio:
+            plazos.append(anuncio + PLAZO_META_ANUNCIO)
+        return max(plazos) if plazos else None
+
+    @property
+    def plazo_vencido(self):
+        return self.canal in CANALES_META and (self.plazo_hasta is None or self.plazo_hasta < timezone.now())
+
 
 class Mensaje(models.Model):
     conversacion = models.ForeignKey(Conversacion, on_delete=models.CASCADE, related_name="mensajes")
@@ -209,6 +235,49 @@ class Mensaje(models.Model):
         ordering = ["fecha"]
 
 
+class IdentidadCanal(models.Model):
+    """Quién es un cliente en Messenger o Instagram, donde no hay teléfono. Va unida al contacto y no al chat:
+    si el chat se elimina y la persona vuelve a escribir, sigue siendo el mismo cliente."""
+
+    contacto = models.ForeignKey(Contacto, on_delete=models.CASCADE, related_name="identidades")
+    canal = models.CharField(max_length=10, choices=Canal.choices)
+    externo_id = models.CharField(max_length=100)
+    usuario = models.CharField(max_length=100, blank=True)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("canal", "externo_id")]
+        verbose_name = "identidad por canal"
+        verbose_name_plural = "identidades por canal"
+
+    def __str__(self):
+        return f"{self.contacto} en {self.get_canal_display()}"
+
+
+class OrigenAnuncio(models.Model):
+    """Anuncio desde el que un cliente abrió el chat."""
+
+    contacto = models.ForeignKey(Contacto, on_delete=models.CASCADE, related_name="origenes_anuncio")
+    conversacion = models.ForeignKey(Conversacion, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="origenes_anuncio")
+    oportunidad = models.ForeignKey("Oportunidad", null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="origenes_anuncio")
+    canal = models.CharField(max_length=10, choices=Canal.choices)
+    anuncio_id = models.CharField(max_length=100, blank=True, db_index=True)
+    titulo = models.CharField(max_length=255, blank=True)
+    ref = models.CharField(max_length=255, blank=True)
+    datos = models.JSONField(default=dict, blank=True)
+    fecha = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        verbose_name = "origen por anuncio"
+        verbose_name_plural = "orígenes por anuncio"
+
+    def __str__(self):
+        return self.titulo or self.anuncio_id or self.ref
+
+
 class Actividad(models.Model):
     """Bitácora: todo lo que pasa con un cliente queda registrado aquí."""
 
@@ -217,6 +286,8 @@ class Actividad(models.Model):
         REUNION = "reunion", "Reunión"
         CORREO = "correo", "Correo"
         WHATSAPP = "whatsapp", "WhatsApp"
+        MESSENGER = "messenger", "Messenger"
+        INSTAGRAM = "instagram", "Instagram"
         WEB = "web", "Página web"
         VISITA = "visita", "Visita"
         NOTA = "nota", "Nota"
@@ -332,6 +403,8 @@ class Configuracion(models.Model):
         "Variables: {nombre} {servicio} {empresa}",
     )
     bot_activo = models.BooleanField("bot de WhatsApp activo", default=True)
+    bot_messenger = models.BooleanField("bot activo en Messenger", default=False)
+    bot_instagram = models.BooleanField("bot activo en Instagram", default=False)
     bienvenida = models.TextField(
         default="¡Hola {nombre}! 👋 Bienvenido a *Econotec*, reparación de tecnología: laptops, PC, impresoras, celulares, consolas y más.\n\n{menu}"
     )
@@ -352,6 +425,11 @@ class Configuracion(models.Model):
 
     def __str__(self):
         return "Configuración de WhatsApp y bot"
+
+    def bot_para(self, canal):
+        """¿Puede responder el bot en este canal? El interruptor general manda sobre los demás."""
+        por_canal = {Canal.MESSENGER: self.bot_messenger, Canal.INSTAGRAM: self.bot_instagram}
+        return self.bot_activo and por_canal.get(canal, True)
 
     @classmethod
     def actual(cls):

@@ -8,7 +8,7 @@
   <div class="card-h"><h3>{% wa_ico %} WhatsApp Business API (oficial)</h3><span class="grow"></span>
     {% if wa_api_activo %}<span class="chip ok">Conectada</span>{% else %}<span class="chip pend">Ya mismo se conecta</span>{% endif %}
     <a class="btn sm" href="{% url 'crm:integraciones' %}">{% ico 'plug' %}Ver cómo conectar</a></div>
-  <p class="muted small" style="margin:6px 0 0">{% if wa_api_activo %}Los mensajes llegan solos a <i>Chats de WhatsApp</i>, EconoBot responde y las asesoras contestan desde el CRM sin abrir WhatsApp.{% else %}La API oficial de Meta ya está lista en el sistema; solo falta poner sus claves. Mientras tanto WhatsApp funciona igual: las asesoras abren el chat de cada cliente con un clic y el mensaje listo (wa.me), y si se vincula el QR, EconoBot responde solo.{% endif %}</p>
+  <p class="muted small" style="margin:6px 0 0">{% if wa_api_activo %}Los mensajes llegan solos a <i>Bandeja de entrada</i>, EconoBot responde y las asesoras contestan desde el CRM sin abrir WhatsApp.{% else %}La API oficial de Meta ya está lista en el sistema; solo falta poner sus claves. Mientras tanto WhatsApp funciona igual: las asesoras abren el chat de cada cliente con un clic y el mensaje listo (wa.me), y si se vincula el QR, EconoBot responde solo.{% endif %}</p>
 </div>
 
 <div class="card como">
@@ -22,7 +22,7 @@
   <ol class="pasos">
     <li><b>Llega un mensaje</b> al WhatsApp vinculado: se crea el cliente y su oportunidad, asignada a una asesora.</li>
     <li><b>El bot responde solo</b>: bienvenida con el menú de categorías, respuestas por palabra clave (precios, horario, pagos…), anota el equipo y la falla («laptop HP, no prende») y agenda una llamada si el cliente dice «sí».</li>
-    <li><b>Pasa a una asesora</b> cuando el cliente escribe «asesor» o cuando una asesora responde desde <i>Chats de WhatsApp</i>: el bot se calla en ese chat.</li>
+    <li><b>Pasa a una asesora</b> cuando el cliente escribe «asesor» o cuando una asesora responde desde <i>Bandeja de entrada</i>: el bot se calla en ese chat.</li>
   </ol>
   <p class="muted small" style="margin:6px 0 0">Sin el QR conectado, las asesoras siguen abriendo cada chat con un clic (enlace wa.me) como antes.</p>
 </div>

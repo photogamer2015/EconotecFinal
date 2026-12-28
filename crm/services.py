@@ -14,7 +14,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import notificaciones as notif
-from .models import Actividad, Canal, Categoria, Configuracion, Contacto, Conversacion, Mensaje, Oportunidad, Rol
+from .models import (
+    CANALES_META, Actividad, Canal, Categoria, Configuracion, Contacto, Conversacion, Mensaje, Oportunidad, Rol,
+)
 
 log = logging.getLogger(__name__)
 User = get_user_model()
@@ -24,6 +26,8 @@ CANAL_A_TIPO = {
     Canal.WEB: Actividad.Tipo.WEB,
     Canal.CHAT: Actividad.Tipo.WEB,
     Canal.WHATSAPP: Actividad.Tipo.WHATSAPP,
+    Canal.MESSENGER: Actividad.Tipo.MESSENGER,
+    Canal.INSTAGRAM: Actividad.Tipo.INSTAGRAM,
     Canal.CORREO: Actividad.Tipo.CORREO,
     Canal.MANUAL: Actividad.Tipo.NOTA,
 }
@@ -175,7 +179,8 @@ def buscar_o_crear_contacto(nombre, telefono="", email="", empresa=""):
 # ---------------------------------------------------------------- entrada
 @transaction.atomic
 def registrar_entrante(
-    canal, nombre, texto, telefono="", email="", empresa="", servicio="", externo_id=None, usuario=None, avisar=True
+    canal, nombre, texto, telefono="", email="", empresa="", servicio="", externo_id=None, usuario=None, avisar=True,
+    contacto=None,
 ):
     """
     Punto único de entrada: formulario web, chat web, WhatsApp registrado a mano y correo.
@@ -183,6 +188,7 @@ def registrar_entrante(
     no tiene una oportunidad abierta, crea una nueva y la asigna por rotación.
     `usuario`: quien registró el mensaje a mano (None si llegó solo).
     `avisar`: si es False no se avisa al responsable de cada mensaje (p. ej. mientras el bot atiende el chat).
+    `contacto`: el cliente, si ya se sabe quién es (Messenger e Instagram no traen teléfono).
     Devuelve (conversacion, oportunidad, creada).
     """
     if externo_id and Mensaje.objects.filter(externo_id=externo_id).exists():
@@ -190,7 +196,7 @@ def registrar_entrante(
         conv = msg.conversacion
         return conv, conv.contacto.oportunidades.first(), False
 
-    contacto = buscar_o_crear_contacto(nombre, telefono, email, empresa)
+    contacto = contacto or buscar_o_crear_contacto(nombre, telefono, email, empresa)
     enlazar_cliente_econotec(contacto)
     ahora = timezone.now()
     conv, _ = Conversacion.objects.get_or_create(contacto=contacto, canal=canal)
@@ -263,19 +269,55 @@ def enviar_correo(destino, asunto, texto):
         return False, "error al enviar"
 
 
+def enviar_por_canal(conv, texto):
+    """Única salida automática del CRM: manda el texto por el canal del chat. Devuelve (ok, estado, id externo)."""
+    from . import meta_api, whatsapp_api, whatsapp_qr
+
+    if conv.canal in CANALES_META:
+        identidad = conv.contacto.identidades.filter(canal=conv.canal).first()
+        if identidad is None:
+            return False, "error: sin identidad en este canal", ""
+        if conv.plazo_vencido:
+            return False, "error: venció el plazo de respuesta", ""
+        return meta_api.enviar(conv.canal, identidad.externo_id, texto)
+    if conv.canal != Canal.WHATSAPP:
+        return False, "error: canal sin envío automático", ""
+    if whatsapp_api.activo():
+        return *whatsapp_api.enviar(conv.contacto.telefono, texto), ""
+    if whatsapp_qr.activo():
+        return *whatsapp_qr.enviar(conv.contacto.telefono, texto), ""
+    return False, "pendiente: WhatsApp no conectado", ""
+
+
+def enviar_mensaje(mensaje):
+    """Envía un mensaje ya guardado en el chat y anota el resultado. Se guarda antes de enviar para que, si Meta
+    avisa enseguida de ese mismo mensaje, se reconozca como propio."""
+    ok, estado, externo_id = enviar_por_canal(mensaje.conversacion, mensaje.texto)
+    mensaje.estado_envio = estado
+    mensaje.externo_id = externo_id or None
+    mensaje.save(update_fields=["estado_envio", "externo_id"])
+    return ok, estado
+
+
 def responder_conversacion(conv, usuario, texto, respuesta_id=None, enviar_qr=True):
     """
     Responde y lo registra en la bitácora.
     - WhatsApp API oficial (cuando se conecte): sale sola por la API de Meta.
     - WhatsApp vinculado por QR: sale solo por el puente (whatsapp_qr/).
     - WhatsApp sin QR: el navegador del asesor abre WhatsApp con el texto (wa.me) y aquí queda el registro.
+    - Messenger e Instagram: sale por la API de Meta.
     - Chat web: el mensaje aparece en el chat de la página del cliente.
     - Correo / formulario web: se envía por correo.
     """
     from . import whatsapp_api, whatsapp_qr
 
     contacto = conv.contacto
-    if conv.canal == Canal.WHATSAPP and enviar_qr and whatsapp_api.activo():
+    guardado = False
+    if conv.canal in CANALES_META:
+        ok, estado = enviar_mensaje(Mensaje.objects.create(
+            conversacion=conv, entrante=False, texto=texto, autor=usuario, estado_envio="enviando"))
+        guardado = True
+    elif conv.canal == Canal.WHATSAPP and enviar_qr and whatsapp_api.activo():
         ok, estado = whatsapp_api.enviar(contacto.telefono, texto)  # API oficial de WhatsApp (Meta)
     elif conv.canal == Canal.WHATSAPP and enviar_qr and whatsapp_qr.activo():
         ok, estado = whatsapp_qr.enviar(contacto.telefono, texto)  # sale solo por el WhatsApp vinculado con QR
@@ -289,7 +331,8 @@ def responder_conversacion(conv, usuario, texto, respuesta_id=None, enviar_qr=Tr
         ok, estado = True, "abierto en WhatsApp"
     else:
         ok, estado = False, "sin dato de contacto para este canal"
-    Mensaje.objects.create(conversacion=conv, entrante=False, texto=texto, autor=usuario, estado_envio=estado)
+    if not guardado:
+        Mensaje.objects.create(conversacion=conv, entrante=False, texto=texto, autor=usuario, estado_envio=estado)
     conv.ultimo_mensaje = timezone.now()
     conv.bot_activo = False  # un asesor tomó la conversación: el bot deja de responder
     conv.bot_estado = ""

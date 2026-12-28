@@ -6,6 +6,7 @@ import logging
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import OperationalError
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
@@ -232,3 +233,41 @@ def whatsapp_api_webhook(request):
         for respuesta in r.get("respuestas", []):
             whatsapp_api.enviar(numero, respuesta)
     return JsonResponse({"ok": True})
+
+
+# ---------------------------------------------------------------- Messenger e Instagram (Meta)
+@csrf_exempt
+def meta_webhook(request):
+    """GET: verificación de Meta. POST: mensajes de Messenger e Instagram (firma obligatoria)."""
+    from . import meta_api, meta_entrada
+
+    if request.method == "GET":
+        if request.GET.get("hub.mode") == "subscribe" and meta_api.verificacion_valida(request.GET.get("hub.verify_token", "")):
+            return HttpResponse(request.GET.get("hub.challenge", ""), content_type="text/plain")
+        return HttpResponse("Verificación inválida", status=403)
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "Usa POST"}, status=405)
+    if not (meta_api.activo(Canal.MESSENGER) or meta_api.activo(Canal.INSTAGRAM)):
+        return JsonResponse({"ok": False, "error": "Messenger e Instagram sin conectar"}, status=404)
+    if not meta_api.firma_valida(request.body, request.headers.get("X-Hub-Signature-256", "")):
+        return JsonResponse({"ok": False, "error": "Firma inválida"}, status=403)
+    try:
+        payload = json.loads(request.body or "{}")
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "JSON inválido"}, status=400)
+    tareas, reintentar = [], False
+    for ev in meta_api.eventos(payload):
+        try:
+            tarea = meta_entrada.registrar(ev)
+        except OperationalError:  # base de datos ocupada: que Meta lo repita (los ya guardados no se duplican)
+            log.exception("Messenger/Instagram: base de datos no disponible")
+            reintentar = True
+            continue
+        except Exception:
+            log.exception("Messenger/Instagram: no se pudo registrar un evento")
+            continue
+        if tarea:
+            tareas.append(tarea)
+    if tareas:
+        meta_entrada.en_segundo_plano(meta_entrada.despues, tareas)
+    return JsonResponse({"ok": not reintentar}, status=500 if reintentar else 200)

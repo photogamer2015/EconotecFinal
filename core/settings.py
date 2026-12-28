@@ -100,6 +100,13 @@ WA_API_TOKEN = env('WA_API_TOKEN', default='')
 WA_API_PHONE_ID = env('WA_API_PHONE_ID', default='')
 WA_API_VERIFY_TOKEN = env('WA_API_VERIFY_TOKEN', default='')
 WA_API_APP_SECRET = env('WA_API_APP_SECRET', default='')
+# Messenger e Instagram (API de Meta). Vacío = sin conectar. Guía: docs/META_MESSENGER_INSTAGRAM.md
+META_APP_SECRET = env('META_APP_SECRET', default='')
+META_VERIFY_TOKEN = env('META_VERIFY_TOKEN', default='')
+META_PAGE_ID = env('META_PAGE_ID', default='')
+META_PAGE_TOKEN = env('META_PAGE_TOKEN', default='')
+META_IG_ID = env('META_IG_ID', default='')
+META_GRAPH_VERSION = env('META_GRAPH_VERSION', default='v27.0')
 # Formulario de la página web → crea clientes en el CRM.
 WEB_FORM_TOKEN = env('WEB_FORM_TOKEN', default='')
 CORS_FORM_ORIGINS = env.list('CORS_FORM_ORIGINS', default=[])
